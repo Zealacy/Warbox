@@ -1,0 +1,14 @@
+/* Streamlined HUD and nation panel */
+#top{gap:4px!important;left:8px;right:8px}
+#top button{padding:4px 7px!important;min-width:0!important}
+#rp{width:350px!important;max-width:min(36vw,350px)!important;padding:7px 8px!important}
+#rp>small{display:none!important}
+#rp h3{margin:8px 0 4px!important}
+#nd .statgrid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:3px!important}
+#nd .stat{padding:4px!important;font-size:7px!important}
+#nd .stat b{font-size:10px!important}
+#nd .branch{padding:4px!important;margin:3px 0!important}
+#nd .techlist{gap:3px!important;margin:3px 0!important}
+#lg{max-width:min(38vw,340px)!important;max-height:90px;overflow:hidden}
+#wbNationFlagBtn{font-size:8px!important;letter-spacing:.5px}
+@media(max-width:700px){#rp{max-width:none!important;width:auto!important}#nd .statgrid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}

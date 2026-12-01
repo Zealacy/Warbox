@@ -1,0 +1,2 @@
+#perfBtn{height:34px;padding:0 9px;font-size:8px;background:#33342a;border:3px solid #0e0f09;color:#f1e6b8;box-shadow:inset 0 0 0 2px #62644f;cursor:pointer}
+#perfBtn.on{background:#286b45;border-color:#111}

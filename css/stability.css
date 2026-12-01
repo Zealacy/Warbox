@@ -1,0 +1,9 @@
+#wbstability{position:fixed;z-index:99999;right:12px;bottom:12px;max-width:min(420px,calc(100vw - 24px));padding:10px 12px;background:#20251fee;color:#f4e9c4;border:2px solid #d6a94a;box-shadow:0 4px 18px #0009;font:12px/1.45 monospace;display:none}
+#wbstability strong{color:#ffd66b}
+#wbstability button{margin:7px 6px 0 0;padding:5px 8px;background:#424737;color:#fff;border:1px solid #a99b69;cursor:pointer;font:inherit}
+
+/* War-first title and gameplay presentation */
+#tabs [data-tab="war"]{filter:drop-shadow(0 0 3px #e4483b)}
+#tabs [data-tab="war"]::after{content:"";position:absolute}
+#wa{background:#8f2e25!important;border-color:#160d0b!important;color:#fff0d0!important;font-weight:900}
+#wa:hover{background:#c43b2c!important}

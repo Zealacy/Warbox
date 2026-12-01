@@ -1,0 +1,35 @@
+#controlsBtn{height:34px;padding:0 9px;font-size:8px;background:#3c3e32;border:3px solid #1b1c14;color:#f1e6b8;box-shadow:inset 0 3px 0 #5a5c48,inset 0 -3px 0 #25261c;cursor:pointer}
+#controlsBtn.on,#controlsBtn:hover{background:#e4483b}
+#controlsOverlay{position:absolute;z-index:30;inset:0;background:#080a08b8;display:none;align-items:center;justify-content:center;padding:18px}
+#controlsOverlay.show{display:flex}
+#controlsCard{width:min(520px,94vw);max-height:82vh;overflow:auto;background:#3c3e32;color:#f1e6b8;border:4px solid #17180f;box-shadow:inset 0 0 0 3px #66684e,7px 7px 0 #0009;padding:14px}
+#controlsCard h3{font-size:12px;margin:4px 0 12px;color:#f6e7a8}
+#controlsCard p{font-size:7px;line-height:1.8;color:#d5d0b2}
+.keyrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-top:2px solid #292a20;font-size:8px}
+.keyrow button{min-width:88px;padding:7px;background:#24251d;color:#fff0b8;border:3px solid #111}
+.keyrow button.listening{background:#a23b2f}
+#controlsCard .ctrlActions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}
+#controlsCard .ctrlActions button{padding:8px 10px;background:#28291f;color:#f1e6b8;border:3px solid #111;font-size:8px}
+#controlsCard{width:min(760px,94vw)}
+#keybindRows{display:grid;grid-template-columns:1fr 1fr;column-gap:18px}
+#fixedKeys{margin-top:10px;border-top:2px solid #292a20;padding-top:8px;font-size:7px;line-height:2;color:#d5d0b2}
+#fixedKeys b{color:#f6e7a8}
+@media(max-width:700px){#controlsCard{padding:10px}.keyrow{font-size:7px}#keybindRows{grid-template-columns:1fr}}
+/* settings: side-by-side columns */
+#more.show{display:flex!important;flex-direction:row;flex-wrap:nowrap;align-items:stretch;gap:10px;width:auto;min-width:100%;padding:2px 4px}
+#dock:has(#more.show){height:min(42vh,236px)}
+#panel:has(#more.show){overflow-x:auto;overflow-y:auto;align-items:flex-start}
+#more .sg{flex:none;width:236px;box-sizing:border-box;display:flex;flex-direction:column;gap:5px;background:#33342a;border:3px solid #17180f;box-shadow:inset 0 0 0 2px #52543f;padding:6px 7px}
+#more .sg h4{margin:0 0 2px;font:inherit;font-size:8px;color:#f6e7a8;letter-spacing:1px;text-transform:uppercase}
+#more .sg>label{flex-direction:row!important;align-items:center;justify-content:space-between;gap:6px;min-height:34px;margin:0;padding:3px 6px;width:100%;box-sizing:border-box}
+#more .sg>label input[type=range]{width:84px;margin:0}
+#more .sg>label button.pxsel{height:26px!important;min-width:100px;margin:0;font-size:7px!important}
+#more .sg>button{height:34px!important;min-height:34px;width:100%;margin:0;padding:0 6px;font-size:7px!important;box-sizing:border-box}
+#more .sg .hint{font-size:6px;line-height:1.9;color:#bdb89a}
+#more #controlsBtn{height:34px!important;width:100%;font-size:8px!important;border:3px solid #000}
+
+/* v45: slimmer, longer Nation view button */
+#vw{height:24px!important;min-width:150px;padding:0 22px!important;display:flex;align-items:center;justify-content:center;letter-spacing:.5px;box-shadow:inset 0 0 0 1px #62644f,0 2px 0 #0007!important}#dy,#pl{height:24px!important}
+
+/* v46: compact resource/vehicle info tabs */
+.rt{display:flex;flex-wrap:wrap;gap:2px;margin:6px 0 3px}.rt button{width:34px;height:22px;padding:0;display:grid;place-items:center;font-size:11px;line-height:1;background:#33342a;border:2px solid #1b1c14;border-radius:0;box-shadow:inset 0 0 0 1px #4b5d3c}.rt button.on{background:#d5402f;box-shadow:inset 0 0 0 1px #ff8f7c}.rtv{display:flex;justify-content:space-between;align-items:center;background:rgba(8,16,11,.35);border:1px solid #566247;padding:5px 8px;font-size:10px;color:#d7d3b9;margin-bottom:5px}.rtv b{font-size:14px;color:#ffe09a;font-variant-numeric:tabular-nums}
