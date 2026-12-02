@@ -1,0 +1,67 @@
+/* Guide box (tutorial steps / next objectives), welcome screen, lesson list and highlights. */
+#wbGuide{position:fixed;z-index:25;left:12px;top:132px;width:min(340px,calc(100vw - 24px));max-height:calc(100vh - 380px);min-height:0;overflow:auto;display:none;background:#2b2c22;border:3px solid #000;box-shadow:inset 0 0 0 2px #4d4f3d,0 4px 0 rgba(0,0,0,.45);color:#f1e6b8;font:400 8px/1.75 var(--px,monospace);scrollbar-width:thin;scrollbar-color:#8e7949 transparent}
+#wbGuide.show{display:block}
+#wbGuide .gh{display:flex;align-items:center;gap:6px;padding:6px 8px;background:#3a2f1b;border-bottom:3px solid #000;position:sticky;top:0;z-index:1}
+#wbGuide .gh b{flex:1;color:#ffd65a;letter-spacing:1px;font-weight:400}
+#wbGuide .gh small{color:#d9c48a;font-size:7px}
+#wbGuide .gh button{flex:none;padding:3px 6px}
+#wbGuide .gb{padding:8px 10px 10px}
+#wbGuide h4{margin:0 0 4px;font:400 9px/1.5 var(--px,monospace);color:#fff2c2}
+#wbGuide p{margin:0 0 6px}
+#wbGuide b.k{color:#ffd65a;font-weight:400}
+#wbGuide .wg-muted{color:#aeb08f}
+#wbGuide .prog{margin:6px 0 2px;display:flex;align-items:center;gap:6px;color:#d9c48a}
+#wbGuide .wg-bar{flex:1;height:8px;background:#1b1c14;border:2px solid #000}
+#wbGuide .wg-bar i{display:block;height:100%;width:0;background:#e4a43b;transition:width .25s}
+#wbGuide .row{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+#wbGuide button{font:400 7px var(--px,monospace);color:#f1e6b8;background:#3c3e32;border:3px solid #000;box-shadow:inset 0 2px 0 #5a5c48,inset 0 -2px 0 #25261c;padding:5px 7px;cursor:pointer;border-radius:0}
+#wbGuide button:hover{filter:brightness(1.18)}
+#wbGuide button.go{background:#e4a43b;color:#2b1a05;box-shadow:inset 0 2px 0 #ffd88a,inset 0 -2px 0 #a8711f}
+#wbGuide .ok{display:none;margin:6px 0 0;padding:5px 7px;background:#284a22;border:2px solid #000;color:#b9f09a}
+#wbGuide.done .ok{display:block}
+#wbGuide.done{box-shadow:inset 0 0 0 2px #6fbf55,0 4px 0 rgba(0,0,0,.45)}
+#wbGuide .tip{margin:0 0 8px;padding:6px 7px;background:#3d3522;border:2px solid #000;color:#f6e2a8}
+#wbGuide .tip button{float:right;margin:-2px 0 0 6px;padding:2px 5px}
+#wbGuide ul.obj{list-style:none;margin:0;padding:0}
+#wbGuide ul.obj li{display:flex;gap:7px;align-items:flex-start;padding:6px 0;border-top:1px solid rgba(160,145,105,.25)}
+#wbGuide ul.obj li:first-child{border-top:0;padding-top:0}
+#wbGuide ul.obj li>span{flex:1}
+#wbGuide ul.obj li em{display:block;font-style:normal;color:#aeb08f;font-size:7px;margin-top:2px}
+#wbGuide ul.obj li.alert{color:#ffb09a}
+#wbGuide ul.obj li.alert>i{color:#ff6a5a}
+#wbGuide ul.obj li>i{font-style:normal;color:#ffd65a;width:8px;flex:none}
+#wbGuide ul.obj li button{flex:none;align-self:center}
+#wbGuide .res{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 8px;margin:4px 0 6px}
+#wbGuide .res span{display:flex;justify-content:space-between;padding:2px 5px;background:rgba(0,0,0,.2)}
+#wbGuide .res span b{color:#ffd65a;font-weight:400}
+#wbGuidePill{position:fixed;z-index:25;left:12px;top:132px;display:none;font:400 7px var(--px,monospace);color:#2b1a05;background:#e4a43b;border:3px solid #000;box-shadow:inset 0 2px 0 #ffd88a,0 3px 0 rgba(0,0,0,.45);padding:6px 9px;cursor:pointer}
+#wbGuidePill.show{display:block}
+#wbGuideHi{position:fixed;z-index:10050;pointer-events:none;display:none;border:3px solid #ffd65a;box-shadow:0 0 0 2px #000,0 0 14px #ffd65a;animation:wbGuidePulse 1s steps(2) infinite}
+#wbGuideArrow{position:fixed;z-index:10051;pointer-events:none;display:none;width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;border-top:12px solid #ffd65a;filter:drop-shadow(0 2px 0 #000);animation:wbGuideBob .7s steps(2) infinite}
+#wbGuideArrow.up{border-top:0;border-bottom:12px solid #ffd65a}
+@keyframes wbGuidePulse{50%{border-color:#fff2c2;box-shadow:0 0 0 2px #000,0 0 4px #ffd65a}}
+@keyframes wbGuideBob{50%{transform:translateY(-4px)}}
+#wbWelcome,#wbLessons{position:fixed;inset:0;z-index:10060;display:none;align-items:center;justify-content:center;background:rgba(6,10,24,.78);padding:16px}
+#wbWelcome.show,#wbLessons.show{display:flex}
+#wbWelcome .card,#wbLessons .card{width:min(500px,100%);max-height:calc(100vh - 32px);overflow:auto;padding:18px;background:#2b2c22;border:4px solid #000;box-shadow:inset 0 0 0 4px #4d4f3d,0 8px 0 #0008;color:#f1e6b8;font:400 8px/1.9 var(--px,monospace)}
+#wbWelcome h2,#wbLessons h2{margin:0 0 10px;font:400 14px/1.4 var(--px,monospace);color:#ffd65a}
+#wbWelcome h3{margin:12px 0 4px;font:400 9px var(--px,monospace);color:#ffd65a}
+#wbWelcome p{margin:0 0 8px}
+#wbWelcome ul{margin:0 0 6px;padding-left:16px}
+#wbWelcome li{margin:3px 0}
+#wbWelcome .row,#wbLessons .row{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+#wbWelcome button,#wbLessons button{flex:1 1 160px;font:400 8px var(--px,monospace);color:#fff;background:#3c3e32;border:3px solid #000;box-shadow:inset 0 2px 0 #5a5c48,inset 0 -2px 0 #25261c;padding:10px;cursor:pointer;border-radius:0}
+#wbWelcome button.go,#wbLessons button.go{background:#e4a43b;color:#2b1a05;box-shadow:inset 0 2px 0 #ffd88a,inset 0 -2px 0 #a8711f}
+#wbWelcome button:hover,#wbLessons button:hover{filter:brightness(1.15)}
+#wbLessons ol{list-style:none;margin:0;padding:0}
+#wbLessons li{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid rgba(160,145,105,.25)}
+#wbLessons li>i{font-style:normal;width:14px;color:#aeb08f}
+#wbLessons li.done>i{color:#9be37a}
+#wbLessons li.cur>i{color:#ffd65a}
+#wbLessons li>span{flex:1}
+#wbLessons li small{display:block;color:#aeb08f;font-size:7px;line-height:1.6}
+#wbLessons li button{flex:none;padding:5px 8px;font-size:7px}
+@media(max-width:700px){
+ #wbGuide,#wbGuidePill{top:auto;bottom:150px;left:8px}
+ #wbGuide{width:calc(100vw - 16px);max-height:34vh}
+}

@@ -1,5 +1,6 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Warbox — Survival v7</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Warbox v11</title>
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/tutorial.css">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
 </head><body>
 <div id="st"><canvas id="c"></canvas>
@@ -10,7 +11,7 @@
 <div id="more"><input id="sp" type="hidden" value="6"><label>Brush <input id="br" type="range" min="1" max="8" value="2"></label><label>World <select id="worldSize" title="Choose map dimensions"><option value="320x180">320 × 180</option><option value="480x270" selected>480 × 270</option><option value="640x360">640 × 360</option><option value="800x450">800 × 450</option><option value="custom">Custom…</option></select></label><button id="ores" title="Show ore deposits, or hide them so the land shows as plain mountains / ground"> Ores: SHOWN</button><button id="nw">◈ New world</button><button id="wa"> All-out war</button><button id="pa"> Peace</button></div></div></div>
 <div id="pi" class="hidden solo"></div><div id="rp" class="hidden"><h3>Nations</h3><div id="nl"><small>Place at least 10 people close together on land to found a nation.</small></div>
 <h3>Selected nation</h3><div id="nd"><small>Select a nation to inspect its population, age, technology, and intelligence.</small></div><h3>Selected nation orders</h3><div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><small>Draft</small><input id="dr" type="range" min="0" max="100" value="35" style="width:90px"><span id="dv">35%</span><button id="rc">Delete selected rally</button></div><div id="rl"></div>
-<small>Click a nation or a person to inspect them. Use the nation panel to boost tech or intelligence. Workers travel to individual trees, stone outcrops, ore deposits, and crop patches. Every resource has finite reserves and visibly shrinks as it is harvested. Supply trucks move resources between capital and outpost stockpiles. You can plant several rally flags: click a flag to select it (soldiers gather at the selected flag) and delete it with Delete or the nation panel; if a flag is across the water, ships ferry soldiers there. Bombers keep attacking, switching to a fresh target whenever one is destroyed. Harbors launch ships that carry real people: troop ships load soldiers at the pier, sail around islands and land them on an enemy beach, while merchant ships carry traders and cargo and must tie up at a partner's harbor to trade; warships also battle at sea; modern aircraft conduct animated bombing runs against enemy settlements. Industrial nations launch trucks, cars, and tanks; aviation research and airports unlock visible planes; navigation unlocks merchant ships and warships that sail on water routes. Districts grow outward from city centers. Each culture has unique architecture and military traits. Trade pacts exchange real resources; wars and broken alliances are remembered. Technologies modify production, defenses, and combat. Evolution is deliberately slow unless you enable the boost. Nations may start wars automatically when they judge a rival weaker. The flag tool sets a rally point. Wheel zooms; right-drag or hand tool pans.</small></div></div></div>
+<small>Click a nation or a person to inspect them. Rally flags: click a flag to select it (soldiers gather at the selected flag) and press Delete to remove it. A flag across the water makes ships ferry soldiers there.</small></div></div></div>
 <script src="js/game.js"></script>
 
 <!-- v31: customizable keyboard controls -->
@@ -20,7 +21,7 @@
   <h3> CONTROLS</h3>
   <p>Choose a command, then press the key you want to assign. Changes are saved on this device. Click outside this panel or press Escape to close.</p>
   <div id="keybindRows"></div>
-  <div id="fixedKeys"><b>FIXED KEYS</b><br>1–9: pick tool slot in current tab · V: nation / town view · Esc: release possessed person or close<br>While possessing: WASD / arrows move · F strike · E greet · J dash · K kick · Q spell</div>
+  <div id="fixedKeys"><b>FIXED KEYS</b><br>B: Build menu · W: War tab · F: nation flag · V: nation / town names<br>1–9: pick a tool in the current tab · Esc: menu or close · Ctrl+S: save</div>
   <div class="ctrlActions"><button id="resetBinds">RESET DEFAULTS</button><button id="closeControls">CLOSE</button></div>
  </div>
 </div>
@@ -48,3 +49,6 @@
 
 <link rel="stylesheet" href="css/streamlined-ui.css">
 <script src="js/event-feed.js"></script>
+
+<!-- v11: welcome screen, interactive tutorial and next-objectives panel -->
+<script src="js/tutorial.js"></script>

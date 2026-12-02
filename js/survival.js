@@ -84,8 +84,7 @@ const css=document.createElement('style');css.textContent=`
 #title .menu button:hover,#title .back:hover{background:#e4a43b;color:#2b1a05}
 #title .menu #tSingle{height:60px;font-size:14px;color:#fff;background:#e4483b;box-shadow:inset 0 4px 0 #ff8f7c,inset 0 -4px 0 #a8281c,0 4px 0 #000}
 #title .menu #tSingle:hover{background:#e4483b;color:#fff;filter:brightness(1.12)}
-#title .menu #tMulti{height:54px;color:#c9c9b8;border-color:#171811;background:#292b24}
-#title .menu #tMulti:hover{background:#34372d;color:#fff}
+#title .menu #tMulti{font:400 7px var(--px);letter-spacing:1px;line-height:1.6}
 #title .head{font:400 12px var(--px);letter-spacing:2px;color:#ffd65a;margin:2px 0 4px}
 #title .back{height:34px;font-size:8px;margin-top:10px}
 #title #tSetup .lab{margin-top:8px}
@@ -93,11 +92,10 @@ const css=document.createElement('style');css.textContent=`
 const kids=[...card.children],tip=card.querySelector('.tip');
 const setup=document.createElement('div');setup.id='tSetup';setup.style.display='none';
 const main=document.createElement('div');main.id='tMain';main.className='menu';
-const head=document.createElement('div');head.className='head';head.textContent='WARBOX';
+const head=document.createElement('div');head.className='head';head.textContent='CIVILIZATION SURVIVAL · '+WARBOX_VERSION.toUpperCase();
 const single=document.createElement('button');single.id='tSingle';single.textContent='SINGLE PLAYER';
-const multi=document.createElement('button');multi.id='tMulti';multi.textContent='MULTIPLAYER';
-const multiNote=document.createElement('div');multiNote.id='tMultiNote';multiNote.className='tip';multiNote.style.cssText='display:none;text-align:center;margin:0;color:#ffd65a';multiNote.textContent='MULTIPLAYER IS IN DEVELOPMENT';
-main.append(head,single,multi,multiNote);
+const multi=document.createElement('div');multi.id='tMulti';multi.className='tip';multi.style.cssText='text-align:center;margin:0;color:#9a9c84';multi.textContent='MULTIPLAYER: COMING IN A FUTURE UPDATE';
+main.append(head,single,multi);
 const setupHead=document.createElement('div');setupHead.className='head';setupHead.textContent='WORLD CREATOR';
 setup.append(setupHead);
 for(const k of kids){if(k.classList.contains('lab')||k.classList.contains('seg'))setup.appendChild(k)}
@@ -105,7 +103,6 @@ go.textContent='CREATE WORLD';setup.appendChild(go);
 const back=document.createElement('button');back.className='back';back.textContent=' BACK';setup.appendChild(back);
 card.insertBefore(main,tip);card.insertBefore(setup,tip);
 single.onclick=()=>{main.style.display='none';setup.style.display='block'};
-multi.onclick=()=>{multiNote.style.display=multiNote.style.display==='none'?'block':'none'};
 back.onclick=()=>{setup.style.display='none';main.style.display='flex'};
 /* Singleplayer uses the original Survival rules. Creative mode is removed. */
 window.WB_MODE='survival';
@@ -120,7 +117,7 @@ window.WB_SPAWNED=0;let applied=false;
 const css=document.createElement('style');css.textContent=`#wbQuota{position:fixed;z-index:21;left:50%;bottom:150px;transform:translateX(-50%);display:none;padding:6px 12px;font:400 8px var(--px);letter-spacing:1px;color:#f1e6b8;background:#2b2c22;border:3px solid #000;box-shadow:inset 0 0 0 2px #4d4f3d}`;document.head.appendChild(css);
 const hud=document.createElement('div');hud.id='wbQuota';document.body.appendChild(hud);
 const surv=()=>window.WB_MODE==='survival';
-function updHud(){const placingPeople=surv()&&tool==='human';const count=Math.min(50,window.WB_SPAWNED||0);hud.style.display=placingPeople?'block':'none';hud.textContent='PEOPLE PLACED: '+count+' / 50'+(count>=50?' · LIMIT REACHED':'')}
+function updHud(){const placingPeople=surv()&&tool==='human'&&window.WB_PLAYER==null;const max=FOUNDING_SETTLER_MAX,count=Math.min(max,window.WB_SPAWNED||0);hud.style.display=placingPeople?'block':'none';hud.textContent='SETTLERS PLACED: '+count+' / '+max+(count>=max?' · ALL PLACED':count>=FOUNDING_POPULATION_MIN?' · READY TO FOUND':' · NEED '+FOUNDING_POPULATION_MIN)}
 function filterTb(){if(!surv())return;const tb=document.getElementById('tb');if(!tb)return;tb.querySelectorAll('[data-t]').forEach(b=>{if(!ALLOW.has(b.dataset.t))b.remove()});tb.querySelectorAll('.grp').forEach(g=>{if(!g.children.length)g.remove()});if(!tb.querySelector('[data-t="pan"]')){const g=document.createElement('div');g.className='grp';g.innerHTML=slot('pan');tb.insertBefore(g,tb.firstChild)}}
 const _showTab=showTab;showTab=function(id){if(surv()&&!KEEP_TABS.includes(id))id='races';_showTab(id);filterTb()};
 const _setTool=setTool;setTool=function(t){if(surv()&&!ALLOW.has(t))t='pan';_setTool(t);updHud()};
@@ -972,24 +969,33 @@ setInterval(()=>{if(!surv())return;if(window.WB_PLAYER!=null)applyDifficulty()},
 /* Survival founding: the player chooses the capital site after gathering the founding group. */
 const $=id=>document.getElementById(id),surv=()=>window.WB_MODE==='survival';
 let pending=null,armed=false;
-const css=document.createElement('style');css.textContent=`#wbFoundingChoice{position:fixed;z-index:10020;left:50%;top:18px;transform:translateX(-50%);width:min(520px,calc(100vw - 28px));padding:12px 15px;background:#302f25;border:4px solid #090a07;box-shadow:inset 0 0 0 2px #77704b,0 5px 18px #000b;color:#f4e7b9;font:400 9px/1.7 var(--px);display:none;text-align:center;pointer-events:none}#wbFoundingChoice b{color:#ffd65a}#wbFoundingChoice small{display:block;color:#c4c09d;font:400 8px/1.6 var(--px);margin-top:4px}`;document.head.appendChild(css);
-const panel=document.createElement('div');panel.id='wbFoundingChoice';panel.innerHTML='<b>CHOOSE YOUR CAPITAL LOCATION</b><small>Your people are placed. Click suitable open land to found your nation, or switch back to Human to place more people first.</small>';document.body.appendChild(panel);
+const css=document.createElement('style');css.textContent=`#wbFoundingChoice{position:fixed;z-index:10020;left:50%;top:18px;transform:translateX(-50%);width:min(520px,calc(100vw - 28px));padding:12px 15px;background:#302f25;border:4px solid #090a07;box-shadow:inset 0 0 0 2px #77704b,0 5px 18px #000b;color:#f4e7b9;font:400 9px/1.7 var(--px);display:none;text-align:center;pointer-events:none}#wbFoundingChoice b{color:#ffd65a}#wbFoundingChoice small{display:block;color:#c4c09d;font:400 8px/1.6 var(--px);margin-top:4px}#wbFoundingChoice button{pointer-events:auto;margin-top:8px;font:400 8px var(--px);color:#2b1a05;background:#e4a43b;border:3px solid #000;padding:7px 12px;cursor:pointer}#wbFoundingChoice button:hover{filter:brightness(1.12)}`;document.head.appendChild(css);
+const panel=document.createElement('div');panel.id='wbFoundingChoice';document.body.appendChild(panel);
+let panelKey='';
+function showPanel(count,choosing){
+ const key=count+'|'+choosing;if(key===panelKey&&panel.style.display==='block')return;panelKey=key;
+ panel.innerHTML=choosing
+  ?'<b>CHOOSE YOUR CAPITAL</b><small>Click open land near your '+count+' settlers. Your town hall and '+STARTER_HOME_COUNT+' houses will be built there.</small>'
+  :'<b>'+count+' SETTLERS READY</b><small>Place more (up to '+FOUNDING_SETTLER_MAX+') or choose where your capital goes.</small><button type="button" id="wbChooseCapital">CHOOSE CAPITAL SITE</button>';
+ panel.style.display='block';
+ const b=document.getElementById('wbChooseCapital');if(b)b.onclick=()=>{try{setTool('pan')}catch(e){}cluster()};
+}
 function cluster(){
- if(!surv()||window.WB_PLAYER!=null||!Array.isArray(P))return;
+ if(!surv()||window.WB_PLAYER!=null||!Array.isArray(P)){if(panel.style.display!=='none'){panel.style.display='none';panelKey=''}return}
  // Rebuild the founding group every scan so people added after the first ten are included.
- if(tool!=='pan'){
-  pending=null;armed=false;panel.style.display='none';window.WB_FOUNDING_PENDING=false;return;
- }
  const free=P.filter(p=>p&&p.hp>0&&!p.n&&!p.s);
- if(free.length>=10){pending=free.slice();armed=true;panel.style.display='block';window.WB_FOUNDING_PENDING=true;}
- else{pending=null;armed=false;panel.style.display='none';window.WB_FOUNDING_PENDING=false;}
+ if(free.length<FOUNDING_POPULATION_MIN){pending=null;armed=false;panel.style.display='none';panelKey='';window.WB_FOUNDING_PENDING=false;return}
+ // While the Human tool is active, clicks place settlers; any other tool arms the capital choice.
+ const choosing=tool!=='human';
+ pending=choosing?free.slice():null;armed=choosing;window.WB_FOUNDING_PENDING=choosing;
+ showPanel(free.length,choosing);
 }
 function validSite(x,y){
  const ix=((x|0)%W+W)%W,iy=y|0;if(iy<4||iy>=H-4)return{ok:false,why:'Choose land away from the edge of the map.'};
  if(typeof walk==='function'&&!walk(x,y))return{ok:false,why:'Choose open, buildable land.'};
  if(typeof ter!=='undefined'&&ter[iy*W+ix]<2)return{ok:false,why:'Your capital must be placed on land.'};
  if(typeof Hs!=='undefined'&&Hs.some(h=>Math.hypot((((h.x-x)+W/2)%W+W)%W-W/2,h.y-y)<4))return{ok:false,why:'That area is too close to another settlement. Choose another site.'};
- const settlers=P.filter(p=>p&&p.hp>0&&!p.n&&!p.s).length;const homeCount=Math.max(13,Math.ceil(settlers/Math.max(1,homeCapacityPerHouse({era:0}))));
+ const settlers=P.filter(p=>p&&p.hp>0&&!p.n&&!p.s).length;const homeCount=Math.max(STARTER_HOME_COUNT,Math.ceil(settlers/Math.max(1,homeCapacityPerHouse({era:0}))));
  const sites=typeof findFoundingHomeSites==='function'?findFoundingHomeSites(x,y,homeCount):null;
  if(!sites||sites.length<homeCount)return{ok:false,why:'There is not enough suitable land nearby for homes for everyone you placed. Try a wider, flatter area.'};
  return{ok:true,sites};
@@ -997,7 +1003,7 @@ function validSite(x,y){
 function worldPoint(e){const r=cv.getBoundingClientRect();return{x:wrapXf(((e.clientX-r.left)*cv.width/r.width)/z+cam.x),y:((e.clientY-r.top)*cv.height/r.height)/z+cam.y}}
 function foundAt(x,y){
  const v=validSite(x,y);if(!v.ok){if(typeof log==='function')log(v.why);return false}
- const settlers=P.filter(p=>p&&p.hp>0&&!p.n&&!p.s);if(settlers.length<10){panel.style.display='none';pending=null;armed=false;window.WB_FOUNDING_PENDING=false;return false}
+ const settlers=P.filter(p=>p&&p.hp>0&&!p.n&&!p.s);if(settlers.length<FOUNDING_POPULATION_MIN){panel.style.display='none';pending=null;armed=false;window.WB_FOUNDING_PENDING=false;return false}
  let n;try{n=window.newNation()}catch(e){if(typeof log==='function')log('Could not establish a nation at this location.');return false}
  if(!n)return false;
  n._foundingHomeSites=v.sites;
@@ -1006,12 +1012,12 @@ function foundAt(x,y){
  delete n._foundingHomeSites;
  settlers.forEach((q,i)=>{q.n=n.id;q.homeId=homes[Math.floor(i/homeCapacityPerHouse(n))].id;q.sex=q.sex||(i%2===0?'male':'female');q.ageDays=Math.max(ADULT_AGE_DAYS+1,q.ageDays||300);q.lifeExpectancy=Math.max(q.lifeExpectancy||MIN_LIFESPAN_DAYS,q.ageDays+250);q.motherId=null;q.fatherId=null});
  n.nextBirthDay=day+200;n.pop=settlers.length;n.housingCapacity=homes.length*homeCapacityPerHouse(n);n.housingUsed=settlers.length;n.foundingHousingAllowance=settlers.length;
- window.WB_PLAYER=n.id; n.nextBuildAttempt=n.nextSpecial=n.nextDistrictCheck=1e9; n.stock.wood+=12;n.stock.stone+=8;n.stock.iron+=4;n.stock.gold+=6;
+ window.WB_PLAYER=n.id; n.nextBuildAttempt=n.nextSpecial=n.nextDistrictCheck=1e9; n.stock.food+=30;n.stock.wood+=12;n.stock.stone+=8;n.stock.iron+=4;n.stock.gold+=6; // enough food to last until the first farm produces
  if(window.WB_SESSION&&window.WB_SESSION.record)window.WB_SESSION.record('nation.founded',n,{name:n.name,x:+x.toFixed(2),y:+y.toFixed(2)});
  window.WB_SPAWNED=Math.max(window.WB_SPAWNED||0,P.length);
  pending=null;armed=false;window.WB_FOUNDING_PENDING=false;panel.style.display='none';
  if(window.WBMode&&window.WBMode.updHud)window.WBMode.updHud();
- if(typeof log==='function'){log('You chose the homeland for '+n.name+'. Your nation was founded with '+settlers.length+' settlers.');log('Your capital begins with '+homes.length+' homes, a farm and a granary.');}
+ if(typeof log==='function'){log('You chose the homeland for '+n.name+'. Your nation was founded with '+settlers.length+' settlers.');log('Your capital begins with a town hall and '+homes.length+' houses (room for '+homes.length*homeCapacityPerHouse(n)+' people). Build a farm next so your people have food.');}
  if(typeof pnl==='function')pnl(1);return true;
 }
 // Scan periodically so the founding prompt appears as soon as ten settlers are gathered.
@@ -1125,85 +1131,6 @@ window.WBFounding={cancel(){pending=null;armed=false;window.WB_FOUNDING_PENDING=
  window.WB_BUILDING_FAMILIES=families.map(f=>({id:f.id,name:f.name,description:f.desc}));
 })();
 
-
-
-/* ===== Survival player guidance: optional milestone checklist ===== */
-(function(){
- 'use strict';
- const $=id=>document.getElementById(id);
- const panel=$('rp');
- if(!panel)return;
- const guide=document.createElement('section');
- guide.id='wbMilestones';
- guide.innerHTML='<div class="wbm-head"><div><b>SUGGESTED ACTIONS</b><small id="wbm-count">Your next goals</small></div><button type="button" id="wbm-toggle" aria-expanded="true" aria-controls="wbm-body">HIDE</button></div><div id="wbm-body" class="wbm-body"></div>';
- const nl=$('nl'),firstHeading=panel.querySelector('h3');
- if(firstHeading)panel.insertBefore(guide,firstHeading);else if(nl)panel.insertBefore(guide,nl);
- const style=document.createElement('style');
- style.textContent=`
- #wbMilestones{margin:7px 0 12px;padding:8px;background:var(--pn2,rgba(38,56,46,.92));border:1px solid var(--bd,#796849);color:var(--tx,#f4ebd0);font:inherit}
- #wbMilestones .wbm-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
- #wbMilestones .wbm-head b{display:block;color:var(--ac,#e8b85d);font-size:10px;letter-spacing:.08em}
- #wbMilestones .wbm-head small{display:block;opacity:.75;margin-top:2px;font-size:9px}
- #wbMilestones button{font:inherit;font-size:9px;padding:4px 7px;cursor:pointer}
- #wbMilestones .wbm-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:8px}
- #wbMilestones .wbm-item{display:flex;gap:6px;align-items:flex-start;padding:5px;background:rgba(0,0,0,.14);border:1px solid rgba(160,145,105,.22);font-size:9px;line-height:1.4}
- #wbMilestones .wbm-mark{flex:0 0 14px;width:14px;height:14px;display:grid;place-items:center;border:1px solid var(--bd,#796849);color:#9be37a;font-weight:bold}
- #wbMilestones .wbm-item.done .wbm-mark{background:rgba(110,170,90,.18);border-color:#789b60}
- #wbMilestones .wbm-item b{display:block;font-size:9px;color:var(--tx,#f4ebd0)}
- #wbMilestones .wbm-item i{font-style:normal;color:var(--ac,#e8b85d);float:right}
- #wbMilestones .wbm-item small{display:block;opacity:.72;font-size:8px;margin-top:2px}
- #wbMilestones .wbm-empty{font-size:9px;line-height:1.6;opacity:.85}
- @media(max-width:520px){#wbMilestones .wbm-body{grid-template-columns:1fr}}
- `;
- document.head.appendChild(style);
- const body=$('wbm-body'),count=$('wbm-count'),toggle=$('wbm-toggle');
- let collapsed=false,lastKey='';
- toggle.addEventListener('click',()=>{collapsed=!collapsed;body.style.display=collapsed?'none':'grid';toggle.textContent=collapsed?'SHOW':'HIDE';toggle.setAttribute('aria-expanded',String(!collapsed))});
- const has=(n,names)=>Hs.some(h=>h&&h.n===n.id&&h.stage>=2&&names.includes(h.type));
- function render(){
-  const survival=window.WB_MODE==='survival';
-  guide.style.display=survival?'block':'none';
-  if(!survival)return;
-  const id=window.WB_PLAYER,n=id&&typeof N!=='undefined'?N[id]:null;
-  if(!n){
-   const free=typeof P!=='undefined'?P.filter(p=>p&&p.hp>0&&!p.n).length:0;
-   const msg=free>=10?'Place at least 10 settlers close together on suitable land. You will then choose the exact location for your capital.':'Your starting settlers are gathering. Place at least 10 people close together on suitable land to begin founding.';
-   const key='unfounded|'+msg;
-   if(key!==lastKey){lastKey=key;count.textContent='First objective · establish a homeland';body.innerHTML='<div class="wbm-empty">'+msg+'</div>'}
-   return;
-  }
-  const housing=typeof housingCapacity==='function'?housingCapacity(n):(+n.housingCapacity||0);
-  const settlements=(n.districts||[]).filter(h=>h&&Hs.includes(h)).length+1;
-  const cnt=names=>Hs.filter(h=>h&&h.n===n.id&&h.stage>=2&&names.includes(h.type)).length;
-  const st=k=>Math.floor((n.stock&&n.stock[k])||0),techs=n.unlocked?n.unlocked.size:0,era=n.era||0;
-  const FARMS=['Farm','Mechanized Farm','Automated Farm'],FORGE=['Blacksmith','Ironworks','Factory'];
-  // [title, hint, current, target, group] — shown in order; first unfinished goals are "active"
-  const C=window.WB_CONQ||{};
-  const goals=[
-   ['Farms','Build 2 farms',cnt(FARMS),2],
-   ['Barracks','Build a Barracks',cnt(['Barracks','Castle']),1],
-   ['Blacksmith','Build a Blacksmith',cnt(FORGE),1],
-   ['Army','Train 25 soldiers',n.sol||0,25],
-   ['Citizens','Reach 80 citizens',n.pop,80],
-   ['Expand','Found a 2nd settlement',settlements,2],
-   ['Research','Unlock 4 technologies',techs,4],
-   ['Garage','Build a Garage for vehicles',cnt(['Garage','Factory']),1],
-   ['Conquest','Destroy rival nations',C.dead||0,Math.max(1,C.total||1)]
-  ].map(g=>({t:g[0],h:g[1],c:Math.max(0,g[2]),m:g[3],k:g[4],d:g[2]>=g[3]}));
-  const done=goals.filter(g=>g.d).length,active=goals.filter(g=>!g.d).slice(0,4);window.WB_GOALS=active;
-  const key=n.id+'|'+goals.map(g=>g.d?1:0).join('')+'|'+active.map(g=>Math.floor(g.c)).join(',');
-  if(key===lastKey)return;lastKey=key;
-  count.textContent=done+'/'+goals.length+' complete · '+(active.length?'next: '+active[0].t:'all goals achieved');
-  const fmt=g=>g.k==='pct'?Math.min(100,Math.round(g.c))+'%':Math.min(Math.floor(g.c),g.m)+'/'+g.m;
-  const row=g=>'<div class="wbm-item '+(g.d?'done':'')+'"><span class="wbm-mark">'+(g.d?'✓':'·')+'</span><span><b>'+g.t+(g.d?'':' <i>'+fmt(g)+'</i>')+'</b><small>'+g.h+'</small>'+(g.d?'':'<em style="display:block;height:3px;margin-top:3px;background:rgba(0,0,0,.35)"><u style="display:block;height:100%;width:'+Math.min(100,g.c/g.m*100)+'%;background:var(--ac,#e8b85d)"></u></em>')+'</span></div>';
-  body.innerHTML=active.map(row).join('')+(done?'<div class="wbm-empty" style="grid-column:1/-1">Completed: '+goals.filter(g=>g.d).map(g=>g.t).join(' · ')+'</div>':'');
- }
- const base=window.pnl;
- if(typeof base==='function')window.pnl=function(){const out=base.apply(this,arguments);render();return out};
- document.addEventListener('click',e=>{if(e.target.closest('#wbBuilder,#nd,#nl'))setTimeout(render,80);if(e.target.closest('#tMode'))setTimeout(render,0)});
- document.addEventListener('change',e=>{if(e.target.closest('#wbBuilder'))setTimeout(render,80)});
- render();
-})();
 
 
 /* ===== War tab: sword icon, rally + war powers (stances, levy, elite, battle cry, medics, war/peace) ===== */
@@ -1728,6 +1655,7 @@ window.WBFounding={cancel(){pending=null;armed=false;window.WB_FOUNDING_PENDING=
  let draft=null,target=null,first=false;
  function open(n,isFirst){target=n;first=!!isFirst;draft=Object.assign({},n.flag||randomFlag());render();ed.classList.add('show')}
  function close(){ed.classList.remove('show')}
+ addEventListener('keydown',e=>{if(e.key==='Escape'&&ed.classList.contains('show')){close();e.stopImmediatePropagation()}},true);
  function render(){
   const slotRow=(key,label)=>'<div class="slot"><b>'+label+'</b><div class="row" style="flex:1">'+PAL.map(c=>'<button class="sw'+(draft[key]===c?' on':'')+'" data-k="'+key+'" data-c="'+c+'" style="background:'+c+'"></button>').join('')+'</div><input type="color" data-k="'+key+'" value="'+draft[key]+'"></div>';
   ed.innerHTML='<div class="card"><h2>'+(first?'DESIGN YOUR FLAG':'EDIT YOUR FLAG')+'</h2><div class="wrap"><div><canvas class="pv" id="wbFlagPv" width="32" height="20"></canvas><div class="row"><button class="b" data-a="rand">RANDOMIZE</button></div><div class="row" style="margin-top:6px"><button class="b go" data-a="save">'+(first?'RAISE THE FLAG':'SAVE FLAG')+'</button>'+(first?'':'<button class="b" data-a="cancel">CANCEL</button>')+'</div><h4 style="margin-top:10px">YOUR COLOURS THEME</h4><div style="color:#aeb08f">Your primary colour tints your homes, borders and banners.</div></div><div>'
@@ -1748,7 +1676,7 @@ window.WBFounding={cancel(){pending=null;armed=false;window.WB_FOUNDING_PENDING=
  const flagAction=()=>{const n=N[window.WB_PLAYER];if(surv()&&n)open(n,false);else try{toast('Found your nation first.')}catch(e){}};
  setInterval(()=>{
   const n=surv()&&window.WB_PLAYER!=null?N[window.WB_PLAYER]:null;
-  if(n&&!n._flagSet&&!n._flagAsked&&!ed.classList.contains('show')&&!document.querySelector('#title:not(.gone)')){n._flagAsked=true;open(n,true)}
+  if(n&&!n._flagSet&&!n._flagAsked){n._flagAsked=true}
  },700);
  window.WarboxFlag={open};
  const nationPanel=document.getElementById('nd');
@@ -1878,85 +1806,18 @@ const boosted=new Set();
 })();
 
 
-/* ===== Advisor: always tells the player what to do next, warns about danger, one-click attack ===== */
+/* ===== Auto-pause when the tab is hidden, and menu shortcuts (B build, W war, F flag) ===== */
 (function(){
  'use strict';
- const $=id=>document.getElementById(id);
  const surv=()=>window.WB_MODE==='survival';
- const player=()=>surv()&&window.WB_PLAYER!=null?N[window.WB_PLAYER]:null;
- const css=document.createElement('style');
- css.textContent=`#wbAdv{position:fixed;left:12px;top:132px;z-index:19;display:none;width:min(330px,60vw);padding:8px 10px;background:linear-gradient(#34362b,#22231a);border:3px solid #15160f;box-shadow:inset 0 0 0 2px #8a6d3b,0 4px 0 rgba(0,0,0,.4);font:400 8px/1.7 var(--px,monospace);color:#f1e6b8}
- #wbAdv .t{color:#ffd65a;letter-spacing:1px}#wbAdv .w{color:#ff8a6a;margin-top:3px}#wbAdv .r{display:flex;gap:5px;margin-top:6px}
- #wbAdv button{font:400 8px var(--px,monospace);color:#fff;background:#3c3e32;border:3px solid #000;padding:5px 8px;cursor:pointer;box-shadow:inset 0 2px 0 #5a5c48}
- #wbAdv button.atk{background:#c33f2c;box-shadow:inset 0 2px 0 #ff8a6a,inset 0 -3px 0 #8a2a1c}#wbAdv button:hover{filter:brightness(1.15)}
- #wbAdv.pulse{animation:wbPulseB .9s steps(2) infinite}@keyframes wbPulseB{50%{border-color:#ff6a5a}}
- @media(max-width:700px){#wbAdv{top:auto;bottom:150px}}`;
- document.head.appendChild(css);
- const box=document.createElement('div');box.id='wbAdv';document.body.appendChild(box);
- let lastHtml='',warnAt=0;
- const dist=(a,b)=>Math.hypot(dX(a.x,b.x),a.y-b.y);
- function nearestRival(me){let b=null,bd=1e9;const c=me.cityCenter;if(!c)return null;for(const o of N){if(!o||o.id===me.id||!o.cityCenter)continue;const d=dist(c,o.cityCenter);if(d<bd){bd=d;b=o}}return b}
- function attack(){
-  const me=player();if(!me)return;
-  let t=[...me.en].map(i=>N[i]).filter(Boolean)[0]||nearestRival(me);
-  if(!t){try{toast('No rivals left.')}catch(e){}return}
-  if(!me.en.has(t.id))setWar(me.id,t.id,true);
-  me._stance='push';
-  if(window.WarCmd)try{WarCmd.run('w_levy')}catch(e){}
-  try{toast('Attacking '+t.name+'! Army set to PUSH.');log('You march on '+t.name+'.')}catch(e){}
- }
-
- function buildIt(){
-  const BI={Farms:['Farm','Mechanized Farm','Automated Farm'],Barracks:['Barracks'],Blacksmith:['Blacksmith','Ironworks'],Garage:['Garage'],Expand:['District Hall'],Citizens:['Cottage','Manor','Worker Housing','Apartment']};
-  const g=(window.WB_GOALS||[])[0];if(!g||!BI[g.t])return;
-  const cards=[...document.querySelectorAll('#wbBuilder button.bb[data-act="build"]')].filter(b=>BI[g.t].includes(b.dataset.v)&&!b.disabled);
-  if(!cards.length){try{toast('Not available yet. Research the needed technology first.')}catch(e){}showTab('build');return}
-  cards[0].click();try{toast('Click the map where you want it built.')}catch(e){}
- }
- // pause automatically when the tab/window is hidden
  let autoPaused=false;
  document.addEventListener('visibilitychange',()=>{try{if(document.hidden){if(surv()&&!paused){paused=true;autoPaused=true}}else if(autoPaused){paused=false;autoPaused=false}}catch(e){}});
- function threat(me){
-  let best=null,bd=14;
-  for(const p of P){if(!p||p.hp<=0||!p.s||!me.en.has(p.n))continue;
-   for(const h of me.hs){if(h.hp<=0||h.stage<2)continue;const d=dist(p,h);if(d<bd){bd=d;best=h}}}
-  return best}
- function update(){
-  if(!surv()){box.style.display='none';return}
-  const me=player();let t='',w='',btn='';
-  if(!me){
-   const free=P.filter(p=>p&&!p.n&&p.hp>0).length;
-   t='STEP 1 · FOUND YOUR NATION';w=free?free+' settlers placed. Keep placing until you have 10 or more.':'Pick the Human tool, then click or drag on green land to place people.';
-  }else{
-   const food=Math.floor(me.stock.food||0),hc=typeof housingCapacity==='function'?housingCapacity(me):0;
-   const g=(window.WB_GOALS||[])[0],th=threat(me);
-   if(th){w=' ENEMY ATTACKING YOUR BUILDINGS! Raise Levy, Elite Guard or Battle Cry in the War tab.'}
-   else if(food<4&&me.pop>12)w=' Food is running out. Build more Farms.';
-   else if(hc&&hc<me.pop)w=' Not enough homes. Build houses before you grow.';
-   else if(window.WBFleet&&window.WBFleet.hint(me))w=window.WBFleet.hint(me);
-   if(!me.en.size&&me.sol>=12)t='READY? · Your army can attack. Press ATTACK.';
-   else if(g)t='NEXT · '+g.t.toUpperCase()+': '+g.h;
-   else t='All goals done. Crush your rivals!';
-   const BI={Farms:['Farm','Mechanized Farm','Automated Farm'],Barracks:['Barracks'],Blacksmith:['Blacksmith','Ironworks'],Garage:['Garage'],Expand:['District Hall'],Citizens:['Cottage','Manor','Worker Housing','Apartment']};
-   const bi=g&&BI[g.t]&&!th?'<button class="atk" style="background:#4b9a3a" data-a="bi">BUILD IT</button>':'';
-   btn=bi+'<button data-a="build">OPEN BUILD</button><button data-a="war">WAR TAB</button><button class="atk" data-a="atk"> ATTACK NEAREST</button>';
-  }
-  const html='<div class="t">'+t+'</div>'+(w?'<div class="w">'+w+'</div>':'')+(btn?'<div class="r">'+btn+'</div>':'');
-  box.classList.toggle('pulse',!!w&&w.indexOf('')===0);
-  if(html!==lastHtml){lastHtml=html;box.innerHTML=html}
-  box.style.display='block'}
- box.addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;const a=b.dataset.a;
-  if(a==='bi')buildIt();else if(a==='build')showTab('build');else if(a==='war')showTab('war');else if(a==='atk')attack()});
- setInterval(update,900);
- // keyboard shortcuts
  addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||e.altKey||/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||''))return;
-  if(document.querySelector('#title:not(.gone)')||document.querySelector('#wbOv.show,#wbFlagEd.show,#wbEnd.show,#wbTour.show'))return;
+  if(document.querySelector('#title:not(.gone)')||document.querySelector('#wbOv.show,#wbFlagEd.show,#wbEnd.show,#wbWelcome.show,#wbLessons.show'))return;
   const k=e.key.toLowerCase();
   if(k==='b'&&surv())showTab('build');else if(k==='w'&&surv())showTab('war');else if(k==='f'&&surv())document.getElementById('wbNationFlagBtn')?.click();
-  else if(k==='a'&&surv()&&player())attack();
-  });
- window.WBAdvisor={attack};
+ });
 })();
 
 /* ===== Pixel icon set: replaces emoji in the UI with game-style sprites ===== */
@@ -2011,7 +1872,7 @@ setTimeout(()=>conv(document.body),300);
 })();
 
 /* ===== Flags in nations list ===== */
-(function(){const c=document.createElement('style');c.textContent='#toast{top:140px!important;bottom:auto!important;transform:translateX(-50%)!important;max-width:min(420px,60vw)!important;padding:6px 12px!important;font-size:12px!important;opacity:.96}#toast *{font-size:inherit}';document.head.appendChild(c)})();
+(function(){const c=document.createElement('style');c.textContent='#toast{top:140px!important;bottom:auto!important;transform:translateX(-50%)!important;max-width:min(420px,60vw)!important;padding:6px 12px!important;font-size:12px!important}#toast *{font-size:inherit}';document.head.appendChild(c)})();
 
 (function(){const C={};const css=document.createElement('style');css.textContent='[data-i]>i{width:24px!important;height:16px!important;border:2px solid #000;image-rendering:pixelated;background-size:100% 100%!important;display:inline-block}';document.head.appendChild(css);
 function url(n){const f=n.flag;if(!f||!window.WBFlag)return null;const k=f.sig||JSON.stringify(f);if(!C[k]){try{C[k]=WBFlag.canvas(f,6,4,4).toDataURL()}catch(e){return null}}return C[k]}
@@ -2474,8 +2335,7 @@ setInterval(()=>{document.querySelectorAll('[data-i]>i').forEach(el=>{const n=N[
  /* power tooltips / hint */
  #hint{font-family:var(--px)}
  /* pixel-stepped animations for DOM elements */
- #wbTourHi{transition:none}
- #wbOv.show .card,#wbTourTip{animation:wbPop .18s steps(3)}
+ #wbOv.show .card{animation:wbPop .18s steps(3)}
  @keyframes wbPop{from{transform:scale(.85);opacity:0}to{transform:none;opacity:1}}
  #wbShop.show{animation:wbSlide .2s steps(4)}
  @keyframes wbSlide{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
@@ -2570,122 +2430,29 @@ setInterval(()=>{document.querySelectorAll('[data-i]>i').forEach(el=>{const n=N[
  #wbMenuBtn,#wbHelpBtn{flex:none;padding:4px 8px}#tHelp{width:100%;margin-top:8px;flex:none}`;
  document.head.appendChild(css);
  const ov=document.createElement('div');ov.id='wbOv';document.body.appendChild(ov);
- const close=()=>ov.classList.remove('show');
+ let pausedBefore=null;
+ const close=()=>{ov.classList.remove('show');if(pausedBefore!==null){try{paused=pausedBefore}catch(e){}pausedBefore=null}};
  const show=h=>{ov.innerHTML='<div class="card">'+h+'</div>';ov.classList.add('show')};
  ov.addEventListener('click',e=>{if(e.target===ov)close()});
- addEventListener('keydown',e=>{if(e.key==='Escape'&&ov.classList.contains('show'))close()});
  const HINTS='<h2>HOW TO PLAY</h2><ol>'
- +'<li><b>Place settlers.</b> Pick the  tool and click on grassland to place 10+ people close together.</li>'
- +'<li><b>Found your capital.</b> Choose a site; your people build homes, farms and a granary on their own.</li>'
- +'<li><b>Build.</b> Use the builder panel on the Nations tab. Cards show costs; red means you lack a resource.</li>'
- +'<li><b>Follow the milestones</b> at the top of the Nations panel: they list your next goals with progress.</li>'
- +'<li><b>Research &amp; grow.</b> Spend gold on technology to unlock new buildings and eras.</li>'
- +'<li><b>Wage war.</b> Plant a ⚑ rally flag so soldiers gather, then use War Command: stances, levy, elite guard, battle cry.</li></ol>'
- +'<ul><li>Drag to pan, wheel to zoom. Hotkeys: <b>B</b> build, <b>W</b> war, <b>A</b> attack nearest rival, <b>F</b> flag, <b>1-4</b> speed.</li><li> SAVE or Ctrl+S saves; autosave runs every 2 minutes.</li><li>Keep food above zero and homes above population.</li></ul>';
- function helpOpen(first){show(HINTS+'<div class="row"><button class="gold" id="wbHelpOk">'+(first?'LET’S PLAY':'CLOSE')+'</button></div>');$('wbHelpOk').onclick=close}
- function menuOpen(){show('<h2>PAUSED</h2><div class="row" style="flex-direction:column"><button class="gold" id="wbR">RESUME</button><button id="wbH">HOW TO PLAY</button><button id="wbS">SAVE GAME</button><button class="red" id="wbX">SAVE &amp; EXIT TO HOME SCREEN</button><button id="wbX2">EXIT WITHOUT SAVING</button></div>');
-  $('wbR').onclick=close;$('wbH').onclick=()=>helpOpen(false);
+ +'<li><b>Place settlers.</b> Pick the HUMAN tool and click open land to place 10 to 20 people.</li>'
+ +'<li><b>Found your capital.</b> Press CHOOSE CAPITAL SITE, then click open land. You start with a town hall and 5 houses.</li>'
+ +'<li><b>Build.</b> Open the Build menu (hammer, or B). Farms make food, houses hold people, camps and quarries gather wood and stone.</li>'
+ +'<li><b>Grow.</b> People are born when there is food and a free place in a home. Adults find jobs on their own.</li>'
+ +'<li><b>Research.</b> The Research section of the Build menu unlocks better buildings and the next era.</li>'
+ +'<li><b>Defend.</b> A Barracks trains soldiers; a rally flag (War tab, or W) tells them where to gather. War and peace are declared from the War tab.</li></ol>'
+ +'<ul><li>Drag to move the map, scroll or pinch to zoom, click to select. Space pauses.</li><li>Shortcuts: <b>B</b> build, <b>W</b> war, <b>F</b> flag, <b>Esc</b> menu, <b>Ctrl+S</b> save. Autosave runs every 2 minutes.</li><li>The objectives panel on the left always suggests a useful next step.</li></ul>';
+ const lessons=()=>{close();if(window.WBTutorial)window.WBTutorial.openLessons()};
+ function helpOpen(){show(HINTS+'<div class="row"><button class="gold" id="wbHelpT">TUTORIAL LESSONS</button><button id="wbHelpOk">CLOSE</button></div>');$('wbHelpOk').onclick=close;$('wbHelpT').onclick=lessons}
+ function menuOpen(){if(pausedBefore===null){try{pausedBefore=paused;paused=true}catch(e){}}show('<h2>PAUSED</h2><div class="row" style="flex-direction:column"><button class="gold" id="wbR">RESUME</button><button id="wbH">HOW TO PLAY</button><button id="wbT">TUTORIAL LESSONS</button><button id="wbS">SAVE GAME</button><button class="red" id="wbX">SAVE &amp; EXIT TO HOME SCREEN</button><button id="wbX2">EXIT WITHOUT SAVING</button></div>');
+  $('wbR').onclick=close;$('wbH').onclick=()=>helpOpen();$('wbT').onclick=lessons;
   $('wbS').onclick=()=>{if(window.WarboxSave)window.WarboxSave.open();close()};
   $('wbX').onclick=async()=>{try{if(window.WarboxSave&&(P.length||Hs.length))await window.WarboxSave.save('auto',true)}catch(e){}location.reload()};
   $('wbX2').onclick=()=>{if(confirm('Leave without saving? Unsaved progress will be lost.'))location.reload()}}
  const top=$('top');
- if(top){const m=document.createElement('button');m.id='wbMenuBtn';m.textContent='☰ MENU';m.title='Pause menu';m.onclick=menuOpen;const h=document.createElement('button');h.id='wbHelpBtn';h.textContent='? HELP';h.onclick=()=>helpOpen(false);top.appendChild(h);top.appendChild(m)}
+ if(top){const m=document.createElement('button');m.id='wbMenuBtn';m.textContent='☰ MENU';m.title='Pause menu';m.onclick=menuOpen;const h=document.createElement('button');h.id='wbHelpBtn';h.textContent='? HELP';h.onclick=()=>helpOpen();top.appendChild(h);top.appendChild(m)}
  const card=document.querySelector('#title .card');
- if(card){const b=document.createElement('button');b.id='tHelp';b.textContent='? HOW TO PLAY';b.onclick=()=>helpOpen(false);card.appendChild(b)}
- addEventListener('keydown',e=>{if(e.key==='Escape'&&!ov.classList.contains('show')&&!document.querySelector('#title:not(.gone)')&&!document.querySelector('#svOv.show'))menuOpen()});
- // first-time players: show hints once, after the title screen is dismissed
- let seen=false;try{seen=localStorage.getItem('warbox-hints')==='1'}catch(e){}
- if(!seen){const t=$('title');const iv=setInterval(()=>{if(!t||t.classList.contains('gone')||!document.body.contains(t)){clearInterval(iv);try{localStorage.setItem('warbox-hints','1')}catch(e){}setTimeout(()=>helpOpen(true),400)}},500)}
+ if(card){const b=document.createElement('button');b.id='tHelp';b.textContent='? HOW TO PLAY';b.onclick=()=>helpOpen();card.appendChild(b)}
+ addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(ov.classList.contains('show')){close();return}
+  if(!document.querySelector('#title:not(.gone)')&&!document.querySelector('#svOv.show,#controlsOverlay.show,#wbFlagEd.show,#wbWelcome.show,#wbLessons.show,#wbPlace[style*="block"]'))menuOpen()});
 })();
-
-
-/* ===== Interactive in-game tour: highlights the real controls ===== */
-(function(){
- 'use strict';
- const $=id=>document.getElementById(id);
- const css=document.createElement('style');
- css.textContent=`#wbTour{position:fixed;inset:0;z-index:300;display:none}#wbTour.show{display:block}
- #wbTourHi{position:fixed;border:3px solid #ffd65a;box-shadow:0 0 0 9999px rgba(6,10,24,.7),0 0 14px #ffd65a;pointer-events:none;transition:all .25s}
- #wbTourTip{position:fixed;width:min(300px,88vw);padding:12px;background:#2b2c22;border:4px solid #000;box-shadow:inset 0 0 0 3px #4d4f3d,0 6px 0 #0008;color:#f1e6b8;font:400 8px/1.8 var(--px,monospace)}
- #wbTourTip h3{margin:0 0 6px;font:400 10px var(--px,monospace);color:#ffd65a}
- #wbTourTip .r{display:flex;gap:5px;margin-top:8px;align-items:center}#wbTourTip .r span{flex:1;color:#aeb08f}
- #wbTourTip button{font:400 8px var(--px,monospace);color:#fff;background:#3c3e32;border:3px solid #000;padding:6px 9px;cursor:pointer}
- #wbTourTip button.go{background:#e4a43b;color:#2b1a05}`;
- document.head.appendChild(css);
- const root=document.createElement('div');root.id='wbTour';root.innerHTML='<div id="wbTourHi"></div><div id="wbTourTip"></div>';document.body.appendChild(root);
- const hi=$('wbTourHi'),tip=$('wbTourTip');
- const tab=t=>()=>{try{if(t==='nations'){const rp=$('rp');if(rp&&rp.classList.contains('hidden'))showTab('nations')}else showTab(t)}catch(e){}};
- const T=(sel,txt)=>()=>[...document.querySelectorAll(sel)].find(b=>new RegExp(txt,'i').test(b.textContent+' '+(b.title||'')));
- const B=(sel)=>()=>document.querySelector(sel);
- const STEPS=[
-  [B('#dy'),'Day & population','Shows the current day, your world population and the number of nations.'],
-  [B('#eraBadge'),'Era clock','The current world era. Click it to advance to the next era.'],
-  [B('#vw'),'Nation / town view','Switch map labels between nation names and individual town names (V).'],
-  [B('#pl'),'Pause / play','Freeze or resume the simulation. Space also toggles it.'],
-  [B('#tod'),'Time of day','Live clock showing whether it is day or night in your world.'],
-  [B('#snd'),'Sound','Turn music and effects on or off.'],
-  [B('#ledgerToggle'),'Realm ledger','Show or hide your realm statistics box.'],
-  [B('#perfBtn'),'Performance mode','Caps rendering at 30 FPS for smoother play on slower machines. Simulation speed is unchanged.'],
-  [B('#saveBtn'),'Save / load','Open save slots. Ctrl+S quick-saves, and autosave runs every 2 minutes.'],
-  [B('#wbMenuBtn'),'Menu','Pause menu: save, replay this tour, or exit to the home screen. Esc opens it too.'],
-  [B('#tabs [data-tab="war"]'),'War tab ','All military powers live here: rally flag, stances, levy, elite guard, battle cry, medics, war and peace.',tab('war')],
-  [B('#tb [data-t="rally"]'),'Rally flag','Pick it, then click land to plant a flag where your soldiers gather. Click a flag to select it.'],
-  [B('#tabs [data-tab="world"]'),'Terrain tab','Paint water, sand, dirt and mountains, or dig and raise land.'],
-  [B('#tabs [data-tab="nature"]'),'Nature tab','Plant trees, forests and crops, and seed ore, coal, gold and oil.'],
-  [B('#tabs [data-tab="nations"]'),'Nations tab','Opens or closes the Nations panel on the right.',tab('nations')],
-  [B('#wbMilestones'),'Survival milestones','Your next four goals with live progress bars. Completed goals collapse into a strip.'],
-  [B('#wbm-toggle'),'Hide / show goals','Collapse the milestone list when you want more room.'],
-  [B('#rc'),'Delete rally','Removes the selected rally flag.',tab('nations')],
-  [B('#dr'),'Draft slider','Sets what share of your citizens are drafted into the army.'],
-  [B('#tb [data-t="w_hold"]'),'Hold stance','Soldiers stay near your rally flag and only fight foes close to it.',tab('war')],
-  [B('#tb [data-t="w_hunt"]'),'Hunt stance','Default. Soldiers engage enemies they find.'],
-  [B('#tb [data-t="w_push"]'),'Push stance','Idle soldiers march on the nearest enemy town.'],
-  [B('#tb [data-t="w_levy"]'),'Levy','Instantly drafts 8 citizens into the army for food and gold.'],
-  [B('#tb [data-t="w_elite"]'),'Elite Guard','Upgrades 5 soldiers to heavy troops. Costs iron and gold.'],
-  [B('#tb [data-t="w_cry"]'),'Battle Cry','+30% army damage for a while, then a cooldown.'],
-  [B('#tb [data-t="w_medic"]'),'Field Medics','Heals your whole army by half its health.'],
-  [B('#tb [data-t="w_war"]'),'Declare War','Pick it, then click a rival nation on the map to declare war.'],
-  [B('#tb [data-t="w_peace"]'),'Sue for Peace','Pick it, then click a nation you are fighting to end the war.'],
-  [B('#tabs [data-tab="build"]'),'Build tab ','Opens the Structures shop: all buildings, upgrades, research, vehicles and your age path.',()=>{try{WarboxShop.toggle(true)}catch(e){}}],
-  [B('#tabs [data-tab="units"]'),'Unit Upgrades tab ','Level up soldiers, vehicles, ships and aircraft. Upgrades apply to units already alive and to new ones.',()=>{try{WarboxUnits.toggle(true)}catch(e){}}],
-  [B('#wbShop .sh-cats'),'Shop categories','Switch between Build, Upgrade, Research, Vehicles and Age.'],
-  [B('#wbShop .sh-res'),'Resources','Your current stock. Costs on cards turn red when you are short.'],
-  [B('#wbShop button.bb[data-act="build"]'),'Building card','Pick a building, then place it on the map. Hover any card for what it does.']
- ];
- let i=0,dir=1;
- function place(){
-  const s=STEPS[i];if(s[3])s[3]();
-  setTimeout(()=>{
-   const el=s[0]();const ok=el&&el.getBoundingClientRect().width>0&&getComputedStyle(el).visibility!=='hidden';
-   if(!ok){if(dir>0&&i<STEPS.length-1){i++;return place()}if(dir<0&&i>0){i--;return place()}}
-   if(ok){el.scrollIntoView({block:'nearest'});const r=el.getBoundingClientRect(),p=4;
-    hi.style.cssText+=';left:'+(r.left-p)+'px;top:'+(r.top-p)+'px;width:'+(r.width+2*p)+'px;height:'+(r.height+2*p)+'px';
-   }else hi.style.cssText+=';left:50%;top:50%;width:0;height:0';
-   const note=ok?'':'<br><span style="color:#ff8a6a">(Not available right now. Appears once you found a nation in Survival.)</span>';
-   tip.innerHTML='<h3>'+s[1]+'</h3>'+s[2]+note+'<div class="r"><span>'+(i+1)+' / '+STEPS.length+'</span>'+(i?'<button id="wtB">BACK</button>':'')+'<button class="go" id="wtN">'+(i<STEPS.length-1?'NEXT':'DONE')+'</button><button id="wtS">SKIP</button></div>';
-   const r=ok?el.getBoundingClientRect():{left:innerWidth/2-150,top:innerHeight/2-60,right:innerWidth/2+150,bottom:innerHeight/2};
-   const tw=Math.min(300,innerWidth*.88),th=tip.offsetHeight;
-   let x=r.left,y=r.bottom+12;if(x+tw>innerWidth-8)x=innerWidth-tw-8;if(x<8)x=8;
-   if(y+th>innerHeight-8)y=r.top-th-12;if(y<8)y=Math.max(8,Math.min(innerHeight-th-8,r.top+10));
-   if(ok&&r.width>innerWidth*.5&&r.height>innerHeight*.5){x=8;y=innerHeight-th-8}
-   tip.style.left=x+'px';tip.style.top=y+'px';
-   $('wtN').onclick=()=>{dir=1;if(i<STEPS.length-1){i++;place()}else end()};
-   const b=$('wtB');if(b)b.onclick=()=>{dir=-1;i--;place()};
-   $('wtS').onclick=end;
-  },80);
- }
- function end(){root.classList.remove('show');try{localStorage.setItem('warbox-tour','1')}catch(e){}}
- window.WarboxTour={start(){if(document.querySelector('#title:not(.gone)'))return;i=0;dir=1;root.classList.add('show');place()}};
- addEventListener('keydown',e=>{if(e.key==='Escape'&&root.classList.contains('show')){e.stopImmediatePropagation();end()}},true);
- addEventListener('resize',()=>{if(root.classList.contains('show'))place()});
- // wire into the help screen + HELP button + menu
- const ovEl=$('wbOv');
- if(ovEl)new MutationObserver(()=>{
-  const card=ovEl.querySelector('.card');if(!card||card.querySelector('#wbTourGo'))return;
-  const row=card.querySelector('.row');if(!row||!card.querySelector('h2')||card.querySelector('h2').textContent!=='HOW TO PLAY')return;
-  if(document.querySelector('#title:not(.gone)'))return;
-  const b=document.createElement('button');b.id='wbTourGo';b.className='red';b.textContent='SHOW ME AROUND';
-  b.onclick=()=>{ovEl.classList.remove('show');setTimeout(()=>window.WarboxTour.start(),100)};row.insertBefore(b,row.firstChild)
- }).observe(ovEl,{childList:true});
-})();
-

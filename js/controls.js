@@ -1,10 +1,10 @@
 /* Warbox extension bundle: controls, settings and housing maintenance */
 
 (function(){
- const defaults={pan:'p',settings:'g',nations:'n',controls:'c',tab:'t',pause:' ',brushUp:']',brushDown:'[',ores:'o'};
+ const defaults={pan:'p',settings:'g',nations:'n',controls:'c',tab:'t',pause:' ',ores:'o'};
  let binds={...defaults};
  try{const saved=JSON.parse(localStorage.getItem('warbox-keybinds-v1')||'{}');for(const k of Object.keys(defaults))if(typeof saved[k]==='string'&&saved[k].length===1)binds[k]=saved[k].toLowerCase();if(binds.settings==='f')binds.settings='g';try{localStorage.setItem('warbox-keybinds-v1',JSON.stringify(binds))}catch(e){}}catch(e){}
- const names={pan:'Pan / select tool',settings:'Open / close Settings',nations:'Open / close Nations panel',controls:'Open / close Controls',tab:'Next tab',pause:'Pause / play',brushUp:'Bigger brush',brushDown:'Smaller brush',ores:'Show / hide ores'};
+ const names={pan:'Pan / select tool',settings:'Open / close Settings',nations:'Open / close Nations panel',controls:'Open / close Controls',tab:'Next tool tab',pause:'Pause / play',ores:'Show / hide ores'};
  const overlay=document.getElementById('controlsOverlay');
  const rows=document.getElementById('keybindRows');
  const btn=document.createElement('button');btn.id='controlsBtn';btn.textContent=' CONTROLS';btn.title='Customize keyboard controls';document.getElementById('top').appendChild(btn);
@@ -29,14 +29,14 @@
  }
  function toggleSettings(){
   const isOpen=document.getElementById('more').classList.contains('show');
-  showTab(isOpen?'world':'more');
+  showTab(isOpen?'races':'more');
  }
  function toggleNations(){showTab('nations')}
  const $$=id=>document.getElementById(id);
  function nudge(id,d){const s=$$(id);if(!s)return;s.value=Math.max(+s.min,Math.min(+s.max,+s.value+d));s.dispatchEvent(new Event('input',{bubbles:true}));s.dispatchEvent(new Event('change',{bubbles:true}))}
  function click(id){const b=$$(id);if(b)b.click()}
- function nextTab(){const order=['world','races','nature','powers','more'];const on=document.querySelector('#tabs [data-tab].on:not([data-tab=nations])');const i=order.indexOf(on?on.dataset.tab:'world');showTab(order[(i+1)%order.length])}
- const acts={pan:togglePan,settings:toggleSettings,nations:toggleNations,controls:()=>btn.click(),tab:nextTab,pause:()=>click('pl'),brushUp:()=>nudge('br',1),brushDown:()=>nudge('br',-1),ores:()=>click('ores')};
+ function nextTab(){const order=['races','war','more'];const on=document.querySelector('#tabs [data-tab].on:not([data-tab=nations]):not([data-tab=build])');const i=order.indexOf(on?on.dataset.tab:'races');showTab(order[(i+1)%order.length])}
+ const acts={pan:togglePan,settings:toggleSettings,nations:toggleNations,controls:()=>btn.click(),tab:nextTab,pause:()=>click('pl'),ores:()=>click('ores')};
  window.addEventListener('keydown',e=>{
   if(listening){
    if(e.key==='Escape'){listening=null;render();return}
@@ -47,7 +47,7 @@
    }
    e.preventDefault();e.stopImmediatePropagation();return;
   }
-  if(e.key==='Escape'&&overlay.classList.contains('show')){close();return}
+  if(e.key==='Escape'&&overlay.classList.contains('show')){close();e.stopImmediatePropagation();return}
   if(editableTarget(e.target)||e.ctrlKey||e.metaKey||e.altKey||e.repeat||overlay.classList.contains('show'))return;
   if(typeof mxPoss!=='undefined'&&mxPoss)return;
   const k=e.key.toLowerCase();
@@ -67,19 +67,17 @@
  const more=document.getElementById('more');if(!more)return;
  const node=id=>{const e=document.getElementById(id);if(!e)return null;return e.tagName==='BUTTON'&&e.parentElement===more||e.tagName==='BUTTON'&&e.id==='controlsBtn'?e:(e.closest('label')||e)};
  const groups=[
-  ['Simulation',['br','fast','ores']],
-  ['World',['worldSize','mapType','nw','blankBtn']],
-  ['Weather',['wxSel','windSel','windDir']],
-  ['Life & War',['geneLaw','subList','wa','pa']],
-  
+  ['Map',['ores']],
   ['Controls',['controlsBtn']]
  ];
  const used=new Set();
+ const hold=document.createElement('div');hold.id='wbSandboxHold';hold.hidden=true;document.body.appendChild(hold);
+ ['br','fast','worldSize','mapType','nw','blankBtn','wxSel','windSel','windDir','geneLaw','subList','wa','pa'].forEach(id=>{const n=node(id);if(n&&!used.has(n)){used.add(n);hold.appendChild(n)}});
  groups.forEach(([title,ids])=>{
   const sec=document.createElement('div');sec.className='sg';
   const h=document.createElement('h4');h.textContent=title;sec.appendChild(h);
   ids.forEach(id=>{const n=node(id);if(n&&!used.has(n)){used.add(n);sec.appendChild(n)}});
-  if(title==='Controls'){const t=document.createElement('div');t.className='hint';t.innerHTML='Space pause · [ ] brush<br>O ores · T next tab<br>F settings · N nations · P pan · C controls';sec.appendChild(t)}
+  if(title==='Controls'){const t=document.createElement('div');t.className='hint';t.innerHTML='B build · W war · F flag<br>N nations · Esc menu · Space pause<br>CONTROLS lists every key';sec.appendChild(t)}
   if(sec.children.length>1)more.appendChild(sec);
  });
  const rest=[...more.children].filter(c=>!c.classList.contains('sg'));

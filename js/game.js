@@ -2,7 +2,7 @@ const $=i=>document.getElementById(i),G=6,R=Math.random;let W=480,H=270,T=6,GW=M
 const cv=$('c'),cx=cv.getContext('2d'),tc=document.createElement('canvas'),tcx=tc.getContext('2d'),oc=document.createElement('canvas'),ox=oc.getContext('2d'),mountainCanvas=document.createElement('canvas'),mctx=mountainCanvas.getContext('2d');
 tc.width=W*T;tc.height=H*T;oc.width=W;oc.height=H;mountainCanvas.width=W;mountainCanvas.height=H;let oi=ox.createImageData(W,H),mountainLayerDirty=true;
 const JOB_TRAIT={wood:'wood',stone:'stone',farm:'food',iron:'industry',gold:'trade',coal:'industry',copper:'industry',silver:'trade',oil:'industry',uranium:'research'};
-const ERAS=['Medieval','Gunpowder','Industrial','Modern'],ERA_TECH=[['Masonry','Farming','Blacksmithing','Trade'],['Gunpowder','Navigation','Advanced metallurgy','Printing'],['Steam power','Railways','Electricity','Mass production'],['Computing','Aviation','Medicine','Automation']],TECH_TREE=[{id:'agriculture',name:'Crop Rotation',branch:'Economy',age:0,req:[],effect:'food',desc:'More reliable food production'},{id:'forestry',name:'Managed Forestry',branch:'Economy',age:0,req:[],effect:'wood',desc:'Gather wood faster'},{id:'masonry',name:'Stone Masonry',branch:'Industry',age:0,req:[],effect:'stone',desc:'Unlock quarries and stone buildings'},{id:'smithing',name:'Ironworking',branch:'Military',age:0,req:[],effect:'iron',desc:'Unlock stronger troops and smithies'},{id:'trade',name:'Trade Routes',branch:'Diplomacy',age:0,req:[],effect:'trade',desc:'Trade improves relations and income'},{id:'irrigation',name:'Irrigation',branch:'Economy',age:1,req:['agriculture'],effect:'food',desc:'Boost farms and population support'},{id:'fortification',name:'Fortifications',branch:'Military',age:1,req:['masonry'],effect:'defense',desc:'Unlock castles and tougher buildings'},{id:'navigation',name:'Navigation',branch:'Diplomacy',age:1,req:['trade'],effect:'trade',desc:'Better diplomatic reach'},{id:'steam',name:'Steam Power',branch:'Industry',age:2,req:['masonry'],effect:'industry',desc:'Unlock factories and faster construction'},{id:'rail',name:'Rail Networks',branch:'Industry',age:2,req:['steam','trade'],effect:'trade',desc:'Improves resource logistics'},{id:'medicine',name:'Public Health',branch:'Society',age:2,req:['irrigation'],effect:'health',desc:'Improves population growth'},{id:'electricity',name:'Electricity',branch:'Industry',age:2,req:['steam'],effect:'industry',desc:'Unlocks power stations'},{id:'computing',name:'Computing',branch:'Industry',age:3,req:['electricity'],effect:'industry',desc:'Modern production boost'},{id:'aviation',name:'Aviation',branch:'Military',age:3,req:['rail'],effect:'military',desc:'Improves military strength'},{id:'automation',name:'Automation',branch:'Industry',age:3,req:['computing'],effect:'industry',desc:'Greatly improves production'}],BUILDING_TYPES=[['Cottage','Farm','Lumber Camp','Quarry','Blacksmith','Barracks','Market','Town Hall'],['Manor','Granary','Sawmill','Ironworks','Trading Post','Castle'],['Worker Housing','Mechanized Farm','Factory','Rail Depot','University','Hospital','City Hall'],['Apartment','Automated Farm','Power Plant','Research Lab','Hospital','Capital Complex']],ST=[{hp:34,d:.62,r:1.4,v:.1,c:30},{hp:48,d:1.3,r:5,v:.11,c:46},{hp:76,d:2.3,r:7,v:.14,c:34},{hp:136,d:4.6,r:10,v:.2,c:24}];
+const WARBOX_VERSION='v11',ERAS=['Medieval','Gunpowder','Industrial','Modern'],ERA_TECH=[['Masonry','Farming','Blacksmithing','Trade'],['Gunpowder','Navigation','Advanced metallurgy','Printing'],['Steam power','Railways','Electricity','Mass production'],['Computing','Aviation','Medicine','Automation']],TECH_TREE=[{id:'agriculture',name:'Crop Rotation',branch:'Economy',age:0,req:[],effect:'food',desc:'More reliable food production'},{id:'forestry',name:'Managed Forestry',branch:'Economy',age:0,req:[],effect:'wood',desc:'Gather wood faster'},{id:'masonry',name:'Stone Masonry',branch:'Industry',age:0,req:[],effect:'stone',desc:'Unlock quarries and stone buildings'},{id:'smithing',name:'Ironworking',branch:'Military',age:0,req:[],effect:'iron',desc:'Unlock stronger troops and smithies'},{id:'trade',name:'Trade Routes',branch:'Diplomacy',age:0,req:[],effect:'trade',desc:'Trade improves relations and income'},{id:'irrigation',name:'Irrigation',branch:'Economy',age:1,req:['agriculture'],effect:'food',desc:'Boost farms and population support'},{id:'fortification',name:'Fortifications',branch:'Military',age:1,req:['masonry'],effect:'defense',desc:'Unlock castles and tougher buildings'},{id:'navigation',name:'Navigation',branch:'Diplomacy',age:1,req:['trade'],effect:'trade',desc:'Better diplomatic reach'},{id:'steam',name:'Steam Power',branch:'Industry',age:2,req:['masonry'],effect:'industry',desc:'Unlock factories and faster construction'},{id:'rail',name:'Rail Networks',branch:'Industry',age:2,req:['steam','trade'],effect:'trade',desc:'Improves resource logistics'},{id:'medicine',name:'Public Health',branch:'Society',age:2,req:['irrigation'],effect:'health',desc:'Improves population growth'},{id:'electricity',name:'Electricity',branch:'Industry',age:2,req:['steam'],effect:'industry',desc:'Unlocks power stations'},{id:'computing',name:'Computing',branch:'Industry',age:3,req:['electricity'],effect:'industry',desc:'Modern production boost'},{id:'aviation',name:'Aviation',branch:'Military',age:3,req:['rail'],effect:'military',desc:'Improves military strength'},{id:'automation',name:'Automation',branch:'Industry',age:3,req:['computing'],effect:'industry',desc:'Greatly improves production'}],BUILDING_TYPES=[['Cottage','Farm','Lumber Camp','Quarry','Blacksmith','Barracks','Market','Town Hall'],['Manor','Granary','Sawmill','Ironworks','Trading Post','Castle'],['Worker Housing','Mechanized Farm','Factory','Rail Depot','University','Hospital','City Hall'],['Apartment','Automated Farm','Power Plant','Research Lab','Hospital','Capital Complex']],ST=[{hp:34,d:.62,r:1.4,v:.1,c:30},{hp:48,d:1.3,r:5,v:.11,c:46},{hp:76,d:2.3,r:7,v:.14,c:34},{hp:136,d:4.6,r:10,v:.2,c:24}];
 
 TECH_TREE.push(
 {id:'bronze',name:'Bronze Working',branch:'Industry',age:0,req:['smithing'],effect:'copper',desc:'Unlocks copper mining',cost:{}},
@@ -473,13 +473,14 @@ function drawMineRaw(m,time){
  if(stage>=3){cx.fillStyle='#d6b85f';cx.fillRect(x-.61,y-.05,.10,.10);cx.fillStyle='#f7de8b';cx.fillRect(x-.58,y-.03,.04,.05);cx.fillStyle='#707c75';cx.fillRect(x+.51,y-.08,.10,.14)}
 }
 // Random biome patchwork: every new world scatters regions of all ten seed biomes (generic, meadow, forest, taiga, tundra, jungle, desert, savanna, swamp, autumn).
+const NATURAL_BIOME_MAX=12;
 function assignRandomBiomes(seeds){
  const land=[];for(let i=0;i<W*H;i++)if(ter[i]===3)land.push(i);
  if(!land.length)return;
  const K=Math.max(10,Math.min(26,Math.round(land.length/2200))),minD=Math.sqrt(land.length/K)*.7,centers=[],deck=[];
  for(let tries=0;centers.length<K&&tries<K*80;tries++){const i=land[R()*land.length|0],x=i%W,y=i/W|0;if(centers.every(c=>hyW(dX(c.x,x),c.y-y)>=minD))centers.push({x,y,w:.75+R()*.7})}
  // Deal biomes from a shuffled deck so every biome appears before any repeats.
- for(const c of centers){if(!deck.length){for(let k=0;k<BIO.length;k++)deck.push(k);for(let k=deck.length-1;k>0;k--){const j=R()*(k+1)|0,t=deck[k];deck[k]=deck[j];deck[j]=t}}c.b=deck.pop()}
+ for(const c of centers){if(!deck.length){for(let k=0;k<BIO.length&&k<=NATURAL_BIOME_MAX;k++)deck.push(k);for(let k=deck.length-1;k>0;k--){const j=R()*(k+1)|0,t=deck[k];deck[k]=deck[j];deck[j]=t}}c.b=deck.pop()}
  const warp=mkN([[9,.6],[21,.4]]);
  for(const i of land){const x=i%W,y=i/W|0,wv=(warp(x,y)-.5)*14;let bd=1e9,bb=0;for(const c of centers){const d=hyW(dX(c.x,x),c.y-y)/c.w+wv;if(d<bd){bd=d;bb=c.b}}biome[i]=bb}
  // Dense biomes (forest, jungle, taiga, autumn, swamp) also get trees on open ground, not only on forest-noise patches.
@@ -535,7 +536,7 @@ function resize(){
 }
 function hsl(h){const l=.5,a=.35,f=n=>{const k=(n+h/30)%12;return Math.round(255*(l-a*Math.max(-1,Math.min(k-3,9-k,1))))};return[f(0),f(8),f(4)]}
 const NA=['Ar','Kor','Val','Mer','Thal','Zan','Bel','Dra','Ost','Ven'],NB=['ia','land','mark','gard','stan','heim','ora'];
-const HOME_CAPACITY_BY_ERA=[4,4,4,4],FOUNDING_POPULATION_MIN=10,FOUNDING_HOUSING_CAPACITY=20,STARTER_HOME_COUNT=5,ADULT_AGE_DAYS=2000,MIN_LIFESPAN_DAYS=9000,MAX_LIFESPAN_DAYS=11000,GLOBAL_POPULATION_LIMIT=1400;
+const HOME_CAPACITY_BY_ERA=[4,5,6,8],FOUNDING_POPULATION_MIN=10,FOUNDING_SETTLER_MAX=20,FOUNDING_HOUSING_CAPACITY=20,STARTER_HOME_COUNT=5,ADULT_AGE_DAYS=2000,MIN_LIFESPAN_DAYS=9000,MAX_LIFESPAN_DAYS=11000,GLOBAL_POPULATION_LIMIT=1400;
 function homeCapacityPerHouse(n){const era=Math.max(0,Math.min(3,Math.floor(n&&Number.isFinite(n.era)?n.era:0)));return HOME_CAPACITY_BY_ERA[era]}
 const HOME_BUILDING_TYPES=new Set(['Cottage','Manor','Worker Housing','Apartment','House','Dwelling']);
 let nextPersonId=1,nextBuildingId=1;
@@ -1845,7 +1846,7 @@ function nameAt(wx,wy){
 function use(e,first){useRaw(e,first);if(tool==='oil'||TT[tool]!==undefined||tool==='bomb'||tool==='kill'||tool==='tsar')oilDirty=true}
 function useRaw(e,first){const r=cv.getBoundingClientRect(),wx=wrapXf((e.clientX-r.left)/z+cam.x),wy=(e.clientY-r.top)/z+cam.y,br=+$('br').value;if(wy<0||wy>=H)return;
 if(tool==='name'&&first){let best=null,bd=1.65;for(const p of P){const d=hyW(dX(p.x,wx),p.y-wy);if(d<bd){bd=d;best=p}}if(best){const lineage=best.parentNames?' · child of '+best.parentNames.mother+' and '+best.parentNames.father:' · founder / parentage unknown';const raw=prompt('Name this person'+lineage+traitLine(best)+':',best.name||'');if(raw!==null){const name=String(raw).replace(/[<>"&]/g,'').trim().slice(0,18);if(name){best.name=name;log('Person named '+name+'.')}else{best.name='';log('Person name cleared.')}}}else nameAt(wx,wy)}
-else if(tool=='human'){const now=performance.now();if(!first&&now-lastSp<110)return;lastSp=now;for(let k=0;k<1+(br>>1)&&P.length<GLOBAL_POPULATION_LIMIT&&(window.WB_MODE!=='survival'||(window.WB_SPAWNED||0)<50);k++){const x=wx+(R()-.5)*br,y=wy+(R()-.5)*br;if(walk(x,y)){P.push(mkP(x,y,0));if(window.WB_MODE==='survival')window.WB_SPAWNED=Math.min(50,(window.WB_SPAWNED||0)+1)}}}
+else if(tool=='human'){const now=performance.now();if(!first&&now-lastSp<110)return;lastSp=now;for(let k=0;k<1+(br>>1)&&P.length<GLOBAL_POPULATION_LIMIT&&(window.WB_MODE!=='survival'||(window.WB_SPAWNED||0)<FOUNDING_SETTLER_MAX);k++){const x=wx+(R()-.5)*br,y=wy+(R()-.5)*br;if(walk(x,y)){P.push(mkP(x,y,0));if(window.WB_MODE==='survival')window.WB_SPAWNED=Math.min(FOUNDING_SETTLER_MAX,(window.WB_SPAWNED||0)+1)}}}
 else if(TT[tool]!==undefined){landCompDay=-9999;for(let y=Math.floor(wy-br);y<=wy+br;y++)for(let xu=Math.floor(wx-br);xu<=wx+br;xu++)for(let x=wrapXf(xu),_o=0;_o<1;_o++)if(y>=0&&y<H&&dX(x+.5,wx)**2+(y+.5-wy)**2<=br*br+.5){const i=y*W+x;ter[i]=TT[tool];siteQty[i]=TT[tool]===4?(5+(R()*4|0)):TT[tool]===5?(12+(R()*13|0)):0;siteMaxQty[i]=siteQty[i];biome[i]=0;topography[i]=TT[tool]===5?Math.max(topography[i],.82+R()*.16):topography[i];if(TT[tool]<2||TT[tool]===5)clearTreesTile(x,y);if(TT[tool]<2){resources[i]=0;resourceQty[i]=0;treeVariant[i]=0;resourceOffsetX[i]=0;resourceOffsetY[i]=0}dt(x,y)}if(tool==='mountain'){buildMountainPeaks();mountainLayerDirty=true;renderMountainLayer()}workNodesDay=-999}
 else if(['tree','forest','crop','iron','gold','coal','copper','silver','oil','uranium'].includes(tool)){
  const type=(tool==='tree'||tool==='forest')?1:tool==='iron'?2:tool==='gold'?3:tool==='crop'?4:RESID[tool];
@@ -3203,8 +3204,6 @@ BIO.push(
  TABS.find(t=>t[0]==='nature')[3].push(ids)}
 function mxBiomeTick(){for(const p of P){if(p.hp<=0)continue;const b=biome[(p.y|0)*W+(p.x|0)];if(b<13)continue;
  if(b===13){p.hp=Math.min(p.mh,p.hp+2);if(R()<.01)grantTrait(p,'blessed')}
- else if(b===14){if(R()<.05)pwInfect(p);if(R()<.008)pwZombie(p)}
- else if(b===15){if(R()<.08)mxMutate(p,p.sub||'Common')}
  else if(b===16){if(R()<.03)grantTrait(p,'lucky')}}}
 
 // ---- Weather ----
@@ -4101,12 +4100,6 @@ function say(h,s){tq.push([h,s]);if(!tb)nt()}
 function nt(){const q=tq.shift();if(!q){tb=false;return}tb=true;toast.innerHTML='<b>'+q[0]+'</b>'+q[1];toast.classList.add('s');setTimeout(()=>{toast.classList.remove('s');setTimeout(nt,450)},3200)}
 let met=[],flash=0;
 function land(){for(let i=0;i<60;i++){const x=R()*W,y=R()*H;if(walk(x,y))return[x,y]}return null}
-// Ambient world events; these are autonomous simulation events, not player mana powers.
-setInterval(()=>{if(paused||document.hidden||P.length<8)return;const r=R();
- if(r<.3){P.forEach(p=>p.hp=Math.min(p.mh||100,p.hp+60));say('Golden Age','A time of plenty heals the realm')}
- else if(r<.55){const l=land();if(l){say('Omen','A star falls from the heavens!');met.push({x:l[0]-14,y:l[1]-40,tx:l[0],ty:l[1],t:0})}}
- else if(r<.75){const l=land();if(l){for(const p of P)if(hyW(dX(p.x,l[0]),p.y-l[1])<12&&R()<.5)p.hp-=1.5;say('Outbreak','A mild illness passes through a distant village')}}
- else{for(let i=1;i<N.length;i++)if(N[i]&&N[i].stock)N[i].stock.food+=12;say('Bountiful Harvest','Granaries overflow in every nation')}},60000);
 // Realm Ledger stats only; achievement tracking and achievement popups are disabled.
 setInterval(()=>{
  const l=(i,v)=>$('l'+i).textContent=v;l(1,P.length);l(2,Math.max(0,N.length-1));l(3,ERAS[Math.max(0,...N.map(n=>n?n.era:0))]||'—');l(4,Hs.filter(h=>h.hp>0).length)
@@ -4127,8 +4120,7 @@ const _d=draw;draw=function(t){_d(t);const now=performance.now(),dt=(now-lt)/100
  cx.globalCompositeOperation='soft-light';cx.fillStyle='rgba(255,190,110,.22)';cx.fillRect(0,0,w,h);cx.globalCompositeOperation='source-over';
  const v=cx.createRadialGradient(w/2,h/2,Math.min(w,h)*.45,w/2,h/2,Math.max(w,h)*.78);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,10,.5)');cx.fillStyle=v;cx.fillRect(0,0,w,h)}
  if(flash>.02&&!window.RZ){cx.fillStyle='rgba(255,245,220,'+flash+')';cx.fillRect(0,0,w,h);flash*=.88}};
-document.title='Warbox — Space Age';
-setTimeout(()=>say('Realm Ledger','Use the Ledger button to show or hide world statistics'),1500);
+document.title='Warbox '+WARBOX_VERSION;
 })();
 // ---- v30: Globe view ----
 /* person panel: keep scroll position across re-renders */

@@ -222,3 +222,6 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges}
 canvas{image-rendering:pixelated!important;image-rendering:crisp-edges!important}
 #tb button.slot svg,.tab svg{shape-rendering:crispEdges;image-rendering:pixelated}
 #more .sg,#rp,#pi,#dock,#top button{border-radius:0!important}
+
+/* v11: the brush box only served sandbox terrain painting; Survival places settlers with a fixed brush */
+#lt{display:none!important}

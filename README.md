@@ -20,9 +20,12 @@ Saved games live in the browser that played them, tied to the address the game w
 | `css/performance.css`, `js/performance.js` | Lower rendering cost |
 | `css/stability.css`, `js/stability.js` | Keeps errors from freezing the game; recovers a lost canvas |
 | `js/load-governor.js` | Adaptive load governor |
-| `js/survival.js` | Title screen and Survival mode: player nation, builder, saves, war, upgrades, flags, advisor, hover help and tour |
+| `js/survival.js` | Title screen and Survival mode: founding, player nation, builder, saves, war, upgrades, flags, conquest and hover help |
 | `js/game-over.js` | Game Over screen |
 | `css/streamlined-ui.css`, `js/event-feed.js` | Streamlined HUD; event feed limited to your own nation |
+| `css/tutorial.css`, `js/tutorial.js` | Welcome screen, interactive tutorial and the "next objectives" panel |
+
+`docs/ROADMAP.md` holds the audit and the development plan. `CHANGELOG.md` lists what changed in each version.
 
 ## Single-file copy
 
