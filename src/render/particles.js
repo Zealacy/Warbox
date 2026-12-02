@@ -1,0 +1,96 @@
+// Visual-only effects. They never touch the simulation, so they may use Math.random freely.
+import { INK, rgba } from './palette.js';
+import { NATION_COLORS } from '../config.js';
+import { CELL, UNIT, FOOT_Y } from './sprites.js';
+
+const MAX = 2600;
+
+export class Particles {
+  constructor() { this.ground = []; this.air = []; }
+
+  push(list, p) { if (list.length < MAX) list.push(p); else list[(Math.random() * MAX) | 0] = p; }
+
+  fallen(x, y, color, age, role, face, sprites) {
+    const [sx, sy] = sprites.src(color, age, role, 0, face);
+    this.push(this.ground, { k: 'fallen', x, y, sx, sy, face, t: 0, life: 3.2, roll: face > 0 ? 1 : -1 });
+    for (let i = 0; i < 3; i++) this.push(this.air, { k: 'bit', x, y: y - 0.3, vx: (Math.random() - 0.5) * 2.4, vy: -1.5 - Math.random() * 1.5, col: NATION_COLORS[color].light, t: 0, life: 0.6 });
+  }
+  spark(x, y) { this.push(this.air, { k: 'spark', x: x + (Math.random() - 0.5) * 0.3, y: y - 0.35 - Math.random() * 0.3, t: 0, life: 0.22, r: 0.18 + Math.random() * 0.12 }); }
+  smoke(x, y, big) { this.push(this.air, { k: 'smoke', x, y: y - 0.4, vx: (Math.random() - 0.5) * 0.4, vy: -0.5, t: 0, life: big ? 1.3 : 0.8, r: big ? 0.5 : 0.22 }); }
+  flash(x, y) { this.push(this.air, { k: 'flash', x, y: y - 0.45, t: 0, life: 0.08 }); }
+  dust(x, y) { this.push(this.ground, { k: 'dust', x: x + (Math.random() - 0.5) * 0.4, y: y + 0.05, t: 0, life: 0.55, r: 0.12 + Math.random() * 0.1 }); }
+  boom(x, y, big) {
+    this.push(this.air, { k: 'boom', x, y, t: 0, life: big ? 0.5 : 0.32, r: big ? 0.95 : 0.5 });
+    this.push(this.ground, { k: 'scorch', x, y, t: 0, life: 6, r: big ? 0.7 : 0.35 });
+    for (let i = 0; i < (big ? 3 : 1); i++) this.smoke(x + (Math.random() - 0.5) * 0.8, y + (Math.random() - 0.5) * 0.5, false);
+    for (let i = 0; i < (big ? 8 : 4); i++) this.push(this.air, { k: 'bit', x, y: y - 0.2, vx: (Math.random() - 0.5) * 4, vy: -2 - Math.random() * 2.5, col: '#6b5a44', t: 0, life: 0.7 });
+  }
+  ring(x, y, col) { this.push(this.ground, { k: 'ring', x, y, t: 0, life: 0.6, col }); }
+  text(x, y, txt, col) { this.push(this.air, { k: 'text', x, y, txt, col, t: 0, life: 1.6 }); }
+  confetti(x, y, colors) {
+    for (let i = 0; i < 40; i++) this.push(this.air, { k: 'conf', x: x + (Math.random() - 0.5) * 2, y: y - 1, vx: (Math.random() - 0.5) * 5, vy: -4 - Math.random() * 4, col: colors[i % colors.length], t: 0, life: 1.6 + Math.random() * 0.6, rot: Math.random() * 6 });
+  }
+  wave(x, y, col) { this.push(this.ground, { k: 'wave', x, y, t: 0, life: 1.4, col }); }
+
+  update(dt) {
+    for (const list of [this.ground, this.air]) {
+      let w = 0;
+      for (const p of list) {
+        p.t += dt;
+        if (p.t >= p.life) continue;
+        if (p.vx !== undefined) { p.x += p.vx * dt; p.y += p.vy * dt; if (p.k === 'bit' || p.k === 'conf') p.vy += 9 * dt; }
+        list[w++] = p;
+      }
+      list.length = w;
+    }
+  }
+
+  draw(g, view, list, sprites) {
+    const ppt = view.ppt;
+    for (const p of list) {
+      const [sx, sy] = view.toScreen(p.x, p.y);
+      if (sx < -80 || sy < -80 || sx > view.w + 80 || sy > view.h + 80) continue;
+      const u = p.t / p.life;
+      switch (p.k) {
+        case 'fallen': {
+          const k = ppt / UNIT, a = u > 0.75 ? 1 - (u - 0.75) / 0.25 : 1;
+          const tip = Math.min(1, p.t / 0.18);
+          g.save(); g.globalAlpha = a; g.translate(sx, sy); g.rotate(p.roll * tip * Math.PI / 2 * 0.92);
+          g.drawImage(sprites.canvas, p.sx, p.sy, CELL, CELL, -CELL * k / 2, -FOOT_Y * k, CELL * k, CELL * k);
+          g.restore(); break;
+        }
+        case 'dust': g.fillStyle = rgba('#d8c7a0', 0.45 * (1 - u)); g.beginPath(); g.arc(sx, sy, p.r * ppt * (1 + u), 0, 6.283); g.fill(); break;
+        case 'scorch': g.fillStyle = rgba('#3a3028', 0.3 * (1 - u)); g.beginPath(); g.ellipse(sx, sy, p.r * ppt, p.r * ppt * 0.55, 0, 0, 6.283); g.fill(); break;
+        case 'ring': g.strokeStyle = rgba(p.col || '#ffffff', 1 - u); g.lineWidth = 3; g.beginPath(); g.ellipse(sx, sy, (0.3 + u * 0.9) * ppt, (0.15 + u * 0.45) * ppt, 0, 0, 6.283); g.stroke(); break;
+        case 'wave': g.strokeStyle = rgba(p.col, 0.8 * (1 - u)); g.lineWidth = 6 * (1 - u) + 2; g.beginPath(); g.ellipse(sx, sy, u * 9 * ppt, u * 5 * ppt, 0, 0, 6.283); g.stroke(); break;
+        case 'spark': {
+          const r = p.r * ppt * (0.6 + u); g.fillStyle = u < 0.5 ? '#fffbe0' : '#ffd24a';
+          g.beginPath(); g.moveTo(sx, sy - r); g.lineTo(sx + r * 0.3, sy - r * 0.3); g.lineTo(sx + r, sy); g.lineTo(sx + r * 0.3, sy + r * 0.3); g.lineTo(sx, sy + r); g.lineTo(sx - r * 0.3, sy + r * 0.3); g.lineTo(sx - r, sy); g.lineTo(sx - r * 0.3, sy - r * 0.3); g.closePath(); g.fill(); break;
+        }
+        case 'flash': g.fillStyle = '#fff1a8'; g.beginPath(); g.arc(sx, sy, 0.22 * ppt, 0, 6.283); g.fill(); break;
+        case 'smoke': g.fillStyle = rgba('#f4f1ea', 0.75 * (1 - u)); g.strokeStyle = rgba(INK, 0.35 * (1 - u)); g.lineWidth = 1.5; g.beginPath(); g.arc(sx, sy, p.r * ppt * (0.6 + u * 1.2), 0, 6.283); g.fill(); g.stroke(); break;
+        case 'boom': {
+          // cartoon blast: a hard ring, an orange fireball and a white-hot core, all shrinking fast
+          const r = p.r * ppt * (0.35 + u * 0.75), cy = sy - 0.25 * ppt;
+          g.strokeStyle = rgba(INK, 0.9 * (1 - u)); g.lineWidth = 3;
+          g.beginPath(); g.ellipse(sx, sy, r * 1.35, r * 0.6, 0, 0, 6.283); g.stroke();
+          if (u < 0.7) {
+            const k = 1 - u / 0.7;
+            g.fillStyle = '#ff7a2a'; g.beginPath(); g.arc(sx, cy, r * 0.9 * k + 2, 0, 6.283); g.fill(); g.lineWidth = 2.5; g.stroke();
+            g.fillStyle = '#ffd24a'; g.beginPath(); g.arc(sx, cy, r * 0.55 * k + 1, 0, 6.283); g.fill();
+            if (u < 0.25) { g.fillStyle = '#fffbe0'; g.beginPath(); g.arc(sx, cy, r * 0.3, 0, 6.283); g.fill(); }
+          }
+          break;
+        }
+        case 'bit': g.fillStyle = p.col; g.fillRect(sx - 2, sy - 2, 4, 4); break;
+        case 'conf': g.save(); g.translate(sx, sy); g.rotate(p.rot + u * 9); g.fillStyle = p.col; g.fillRect(-3, -2, 6, 4); g.restore(); break;
+        case 'text': {
+          g.globalAlpha = u > 0.7 ? 1 - (u - 0.7) / 0.3 : 1;
+          g.font = '700 15px Fredoka, "Trebuchet MS", system-ui, sans-serif'; g.textAlign = 'center';
+          const yy = sy - 18 - u * 26; g.lineWidth = 4; g.strokeStyle = INK; g.strokeText(p.txt, sx, yy); g.fillStyle = p.col || '#fff'; g.fillText(p.txt, sx, yy);
+          g.globalAlpha = 1; break;
+        }
+      }
+    }
+  }
+}

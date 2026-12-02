@@ -1,0 +1,78 @@
+// The fixed-step simulation: one call to step() advances the world by 1/20 s.
+// Same state + same commands = same result on every machine (no Math.random, no clocks, no trig).
+import { TICK_RATE, MAP_SIZES, TOTAL_WAR, MATCH_LIMIT, NATION_COLORS, ROLES } from '../config.js';
+import { blankState } from './state.js';
+import { rebuildIndex, buildGrid, updateSquads, updateSoldiers, updateProjectiles, cleanup, spawnSquad, orderSquads } from './units.js';
+import { hooks, tickWorld, postWorld, addNation, setCapital, spawnCamps, setWar } from './world.js';
+import { applyCommand } from './commands.js';
+import { aiTick, initAI } from './ai.js';
+
+export function step(state, commands) {
+  state.events.length = 0;
+  rebuildIndex(state);
+  if (commands && commands.length) for (const c of commands) applyCommand(state, c, hooks);
+  aiTick(state);
+  tickWorld(state);
+  buildGrid(state);
+  updateSquads(state, hooks);
+  updateSoldiers(state, hooks);
+  updateProjectiles(state, hooks);
+  cleanup(state, hooks);
+  rebuildIndex(state);
+  postWorld(state);
+  state.tick++;
+  return state.events;
+}
+
+const NAMES = ['Valdoria', 'Kesh', 'Orrin', 'Talmark', 'Brenna', 'Ulvan', 'Corvane', 'Dresh', 'Hallow', 'Mirren', 'Sarn', 'Tovak'];
+
+// A full match: single player (sp) or multiplayer (mp). players: [{name, team, human, ai:{personality, difficulty}, color}]
+export function createMatch({ seed, mode = 'sp', size = 'medium', type = 'continent', players, victory = 'conquest', totalWar = true }) {
+  const symmetry = mode === 'mp' ? (players.length > 2 ? 'mirror4' : 'rot180') : null;
+  const sizeKey = mode === 'mp' ? (players.length > 2 ? 'teams' : 'duel') : size;
+  const state = blankState({ seed, mode, map: { seed: String(seed), size: sizeKey, type, symmetry, players: players.length }, settings: { victory } });
+  const map = state.map;
+  if (totalWar) state.settings.totalWarAt = (mode === 'mp' ? TOTAL_WAR.multiplayerAt : TOTAL_WAR.singleplayerAt) * TICK_RATE;
+  if (mode === 'mp') state.settings.limitAt = MATCH_LIMIT.multiplayer * TICK_RATE;
+  players.forEach((p, k) => {
+    const N = addNation(state, { name: p.name || NAMES[k], color: p.color ?? (k + 1), team: p.team ?? k + 1, human: p.human, ai: p.ai ? initAI(p.ai) : null });
+    setCapital(state, N.id, map.starts[k]);
+  });
+  // everyone starts at war in multiplayer; in single player nations start at peace and declare war for reasons
+  for (const A of state.nations) for (const B of state.nations) {
+    if (A.id <= 0 || B.id <= 0 || A.id >= B.id) continue;
+    const war = mode === 'mp' && A.team !== B.team;
+    setWar(state, A.id, B.id, war);
+    A.rel[B.id] = B.rel[A.id] = war ? 'war' : 'peace';
+  }
+  spawnCamps(state);
+  // a starting guard at each capital
+  for (const N of state.nations) {
+    if (N.id === 0) continue;
+    const M = map.regions[N.capital];
+    spawnSquad(state, N.id, 'line', M.cx - 1.4, M.cy + 1.8, { home: N.capital, fx: 0, fy: 1 });
+    spawnSquad(state, N.id, 'ranged', M.cx + 1.6, M.cy + 1.8, { home: N.capital, fx: 0, fy: 1 });
+  }
+  rebuildIndex(state);
+  return state;
+}
+
+// The stage-one sandbox: two armies on a small board, no economy.
+export function createBattle({ seed = 'battle', armies } = {}) {
+  const state = blankState({ seed, mode: 'battle', map: { seed: String(seed), size: 'small', type: 'continent', symmetry: 'rot180', players: 2 }, settings: { victory: 'battle' } });
+  const map = state.map;
+  const A = addNation(state, { name: 'Crimson', color: 1, team: 1, human: true });
+  const B = addNation(state, { name: 'Cobalt', color: 2, team: 2, ai: initAI({ personality: 'warlord', difficulty: 'normal' }) });
+  setWar(state, A.id, B.id, true);
+  const sa = map.regions[map.starts[0]], sb = map.regions[map.starts[1]];
+  A.home = { x: sa.cx, y: sa.cy }; B.home = { x: sb.cx, y: sb.cy };
+  const comp = armies || ['line', 'line', 'ranged', 'ranged', 'shock', 'siege'];
+  const place = (N, M, F) => {
+    const squads = comp.map((role, k) => spawnSquad(state, N.id, role, M.cx + ((k % 3) - 1) * 1.6, M.cy + (Math.floor(k / 3) - 0.5) * 2.2, { home: M.id }));
+    const dx = F.cx - M.cx, dy = F.cy - M.cy, d = Math.sqrt(dx * dx + dy * dy) || 1;
+    orderSquads(state, squads, M.cx + dx / d * 3, M.cy + dy / d * 3, 'move');
+  };
+  place(A, sa, sb); place(B, sb, sa);
+  rebuildIndex(state);
+  return state;
+}

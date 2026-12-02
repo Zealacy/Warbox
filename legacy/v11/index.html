@@ -1,0 +1,54 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Warbox v11</title>
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/tutorial.css">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+</head><body>
+<div id="st"><canvas id="c"></canvas>
+<div id="top"><b id="dy"></b><button id="vw" title="Switch between nation names and town names (V)"> Nation view</button><button id="pl" class="on" title="Pause / play">Ⅱ</button></div>
+<div class="hudhint" id="hint">Choose a power below · Scroll to zoom · Right-drag to pan</div><div id="lg"></div>
+<div id="lt"><div class="box"><div id="brv"><i></i></div><div class="row"><button id="brm">−</button><button id="brp">+</button></div></div><div class="box"><span id="ltI"></span><button class="x" id="ltX" title="Deselect tool">✕</button></div></div>
+<div id="dock"><div id="tabs"></div><button class="pg" id="pgL" aria-label="Scroll left"></button><button class="pg" id="pgR" aria-label="Scroll right"></button><div id="wbtip"></div><div id="panel"><div id="tb"></div>
+<div id="more"><input id="sp" type="hidden" value="6"><label>Brush <input id="br" type="range" min="1" max="8" value="2"></label><label>World <select id="worldSize" title="Choose map dimensions"><option value="320x180">320 × 180</option><option value="480x270" selected>480 × 270</option><option value="640x360">640 × 360</option><option value="800x450">800 × 450</option><option value="custom">Custom…</option></select></label><button id="ores" title="Show ore deposits, or hide them so the land shows as plain mountains / ground"> Ores: SHOWN</button><button id="nw">◈ New world</button><button id="wa"> All-out war</button><button id="pa"> Peace</button></div></div></div>
+<div id="pi" class="hidden solo"></div><div id="rp" class="hidden"><h3>Nations</h3><div id="nl"><small>Place at least 10 people close together on land to found a nation.</small></div>
+<h3>Selected nation</h3><div id="nd"><small>Select a nation to inspect its population, age, technology, and intelligence.</small></div><h3>Selected nation orders</h3><div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><small>Draft</small><input id="dr" type="range" min="0" max="100" value="35" style="width:90px"><span id="dv">35%</span><button id="rc">Delete selected rally</button></div><div id="rl"></div>
+<small>Click a nation or a person to inspect them. Rally flags: click a flag to select it (soldiers gather at the selected flag) and press Delete to remove it. A flag across the water makes ships ferry soldiers there.</small></div></div></div>
+<script src="js/game.js"></script>
+
+<!-- v31: customizable keyboard controls -->
+<link rel="stylesheet" href="css/controls.css">
+<div id="controlsOverlay" aria-hidden="true">
+ <div id="controlsCard">
+  <h3> CONTROLS</h3>
+  <p>Choose a command, then press the key you want to assign. Changes are saved on this device. Click outside this panel or press Escape to close.</p>
+  <div id="keybindRows"></div>
+  <div id="fixedKeys"><b>FIXED KEYS</b><br>B: Build menu · W: War tab · F: nation flag · V: nation / town names<br>1–9: pick a tool in the current tab · Esc: menu or close · Ctrl+S: save</div>
+  <div class="ctrlActions"><button id="resetBinds">RESET DEFAULTS</button><button id="closeControls">CLOSE</button></div>
+ </div>
+</div>
+<script src="js/controls.js"></script>
+
+<!-- v82 performance patch: lower render cost without slowing simulation -->
+<link rel="stylesheet" href="css/performance.css">
+<script src="js/performance.js"></script>
+
+<!-- v83 stability patch: contain runtime failures and recover lost canvas contexts -->
+<link rel="stylesheet" href="css/stability.css">
+<script src="js/stability.js"></script>
+
+
+<!-- v84 adaptive load governor -->
+<script src="js/load-governor.js"></script>
+
+
+<!-- v85: coordinated canvas-loss recovery -->
+<script src="js/survival.js"></script>
+
+<!-- Warbox defeat state: show Game Over when the player's nation is eliminated,
+     or when the entire world has no living population left. -->
+<script src="js/game-over.js"></script>
+
+<link rel="stylesheet" href="css/streamlined-ui.css">
+<script src="js/event-feed.js"></script>
+
+<!-- v11: welcome screen, interactive tutorial and next-objectives panel -->
+<script src="js/tutorial.js"></script>

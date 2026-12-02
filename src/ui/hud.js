@@ -1,0 +1,418 @@
+// In-match interface: resources, age, clock, context panel (squads or region), feed, banners, minimap,
+// tooltips and the pause / end / doctrine dialogs. Every disabled button explains why.
+import { ROLES, ROLE_ORDER, ROLE_INFO, UNIT_NAMES, BUILDINGS, AGES, DOCTRINES, NATION_COLORS, TICK_RATE, REGION_YIELD,
+  LEVEL_MULT, RICH_MULT, MARKET_GOLD, DOMINATION, PERSONALITIES, CAPITAL_INCOME } from '../config.js';
+import { icon } from './icons.js';
+import { validate } from '../sim/commands.js';
+import { claimCost, buildingCost, recruitCost, ageCost, nameOf } from '../sim/world.js';
+import { fmtTime } from '../core/util.js';
+
+const RES = ['food', 'wood', 'gold'];
+const RES_TIP = {
+  food: 'Food feeds your soldiers. Every soldier eats; if food runs out, your army starves. Farmland regions produce it.',
+  wood: 'Wood pays for claiming land, buildings, archers and siege. Forest regions produce it.',
+  gold: 'Gold recruits squads and buys new ages. Hill regions, markets and your capital produce it.',
+};
+const fmt = v => (Math.abs(v) >= 1000 ? (v / 1000).toFixed(1) + 'k' : Math.floor(v).toString());
+const costHtml = c => Object.entries(c).map(([k, v]) => `<span class="cost">${icon(k, 14)}${v}</span>`).join('');
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+
+export class Hud {
+  constructor(root, game) {
+    this.root = root; this.game = game; this.t = 0; this.lastKey = {};
+    root.innerHTML = `
+      <div class="hud-top">
+        <div class="card res-card" id="hRes"></div>
+        <div class="card age-card" id="hAge"></div>
+        <div class="card clock-card" id="hClock"></div>
+        <div class="top-btns" id="hBtns"></div>
+      </div>
+      <div class="feed" id="hFeed"></div>
+      <div class="banner" id="hBanner"></div>
+      <div class="card ctx" id="hCtx"></div>
+      <div class="hint" id="hHint"></div>
+      <div class="card mini" id="hMini"><canvas width="220" height="150"></canvas></div>
+      <div class="tip" id="hTip"></div>
+      <div class="modal" id="hModal"></div>`;
+    this.$ = id => root.querySelector('#' + id);
+    this.mini = this.$('hMini').querySelector('canvas');
+    this.miniG = this.mini.getContext('2d');
+    this.miniDirty = true;
+    this.bindTips();
+    this.buildButtons();
+    this.$('hMini').addEventListener('pointerdown', e => this.miniClick(e));
+    this.$('hMini').addEventListener('pointermove', e => { if (e.buttons) this.miniClick(e); });
+    this.root.addEventListener('click', e => this.onClick(e));
+    this.selectionChanged();
+    if (game.state.mode === 'battle') { this.$('hMini').style.display = 'none'; }
+  }
+  destroy() { this.root.innerHTML = ''; }
+  get st() { return this.game.state; }
+  get me() { return this.game.me; }
+  get N() { return this.st.nations[this.me]; }
+
+  // ---------------------------------------------------------------- tooltips
+  bindTips() {
+    const tip = this.$('hTip');
+    this.root.addEventListener('pointerover', e => {
+      const el = e.target.closest('[data-tip]'); if (!el) return;
+      const why = el.getAttribute('data-why');
+      tip.innerHTML = `<b>${el.getAttribute('data-title') || ''}</b>${el.getAttribute('data-tip')}${why ? `<div class="why">${icon('close', 12)} ${why}</div>` : ''}`;
+      tip.classList.add('on');
+      const r = el.getBoundingClientRect(), tr = tip.getBoundingClientRect();
+      let x = r.left + r.width / 2 - tr.width / 2, y = r.top - tr.height - 10;
+      if (y < 8) y = r.bottom + 10;
+      tip.style.left = Math.max(8, Math.min(window.innerWidth - tr.width - 8, x)) + 'px'; tip.style.top = y + 'px';
+    });
+    this.root.addEventListener('pointerout', e => { if (e.target.closest('[data-tip]')) tip.classList.remove('on'); });
+  }
+  hideTip() { this.$('hTip').classList.remove('on'); }
+
+  buildButtons() {
+    const sp = this.st.mode === 'sp' || this.st.mode === 'battle' || this.st.mode === 'tutorial';
+    this.$('hBtns').innerHTML =
+      (this.st.mode === 'sp' ? `<button class="btn icon" data-act="diplo" data-title="Nations" data-tip="See every nation, its mood towards you, and make war, peace or alliances. (N)">${icon('flag', 22)}</button>` : '') +
+      (sp ? `<button class="btn icon" data-act="pause" id="hPause" data-title="Pause" data-tip="Pause or resume the game. (Space)">${icon('pause', 22)}</button>` : '') +
+      `<button class="btn icon" data-act="sound" id="hSound" data-title="Sound" data-tip="Music and sound on or off. (M)">${icon('sound', 22)}</button>` +
+      `<button class="btn icon" data-act="menu" data-title="Menu" data-tip="Pause menu: save, load, settings, quit. (Esc)">${icon('menu', 22)}</button>`;
+    this.game.session.canPause = sp;
+  }
+
+  // ---------------------------------------------------------------- per frame
+  update(dt) {
+    this.t += dt;
+    const st = this.st, N = this.N;
+    if (!N) return;
+    if (this.t - (this.lastKey.res || 0) > 200) { this.lastKey.res = this.t; this.renderTop(); this.renderCtx(); this.renderHint(); }
+    if (this.t - (this.lastKey.mini || 0) > 250) { this.lastKey.mini = this.t; this.drawMini(); }
+    if (st.over && !this.endShown) { this.endShown = true; setTimeout(() => this.showEnd(), 1600); }
+    if (N.pending && !this.doctrineShown && !st.over) this.showDoctrine();
+    this.feedTick();
+  }
+
+  renderTop() {
+    const st = this.st, N = this.N;
+    if (st.mode === 'battle') {
+      const mine = st.soldiers.filter(s => s.n === this.me).length, theirs = st.soldiers.filter(s => s.n !== this.me && s.n > 0).length;
+      this.set('hRes', `<div class="vs"><span class="sw" style="--c:${this.col(this.me).base}"></span>${mine} <small>your soldiers</small></div><div class="vs"><span class="sw" style="--c:${this.col(2).base}"></span>${theirs} <small>enemy</small></div>`);
+      this.set('hAge', `<div class="age-name">FIELD BATTLE</div><small>Beat the enemy army</small>`);
+      this.set('hClock', `${icon('timer', 18)}<b>${fmtTime(st.tick, TICK_RATE)}</b>`);
+      return;
+    }
+    const inc = N.inc || {};
+    const soldiers = st.soldiers.filter(s => s.n === this.me).length;
+    this.set('hRes', RES.map(k => {
+      const v = inc[k] || 0, low = k === 'food' && v < 0;
+      return `<div class="res ${low ? 'bad' : ''}" data-title="${k[0].toUpperCase() + k.slice(1)}" data-tip="${RES_TIP[k]}${k === 'food' ? ` Your army eats ${(inc.upkeep || 0).toFixed(1)} per second.` : ''}">${icon(k, 22, 'r-' + k)}<b>${fmt(N.res[k])}</b><small class="${v < 0 ? 'neg' : 'pos'}">${v >= 0 ? '+' : ''}${v.toFixed(1)}</small></div>`;
+    }).join('') + `<div class="res army" data-title="Army" data-tip="Soldiers in your army. Food income above already pays for them.">${icon('people', 22)}<b>${soldiers}</b></div>`);
+    // age
+    let age = `<div class="age-name">${AGES[N.age].name.toUpperCase()} AGE</div>`;
+    if (N.ageUp) { const f = 1 - N.ageUp.left / N.ageUp.total; age += `<div class="prog"><i style="width:${(f * 100).toFixed(1)}%"></i></div><small>Advancing to the ${AGES[N.age + 1].name} Age</small>`; }
+    else if (N.age < 3) {
+      const why = validate(st, { p: this.me, type: 'age' }), cost = ageCost(st, this.me);
+      age += `<button class="btn gold sm" data-act="age" ${why ? 'aria-disabled="true"' : ''} data-title="Advance to the ${AGES[N.age + 1].name} Age (T)" data-tip="Every unit and building grows stronger and changes look, and you choose a doctrine. Takes ${AGES[N.age + 1].time} seconds." ${why ? `data-why="${esc(why)}"` : ''}>${icon('age', 16)} ${AGES[N.age + 1].name} ${costHtml(cost)}</button>`;
+    } else age += `<small>Top age reached</small>`;
+    this.set('hAge', age);
+    // clock and goal
+    let goal = '';
+    const mode = st.settings.victory;
+    if (st.dom) goal = `<span class="warn">${esc(teamLabel(st, st.dom.team))} dominates: ${Math.max(0, DOMINATION.hold - Math.floor((st.tick - st.dom.since) / TICK_RATE))} s</span>`;
+    else if (st.settings.totalWarAt && !st.totalWar) goal = `<span data-title="Total War" data-tip="At this time incomes rise by half and all walls weaken. Matches always reach a finish.">Total War in ${fmtTime(Math.max(0, st.settings.totalWarAt - st.tick), TICK_RATE)}</span>`;
+    else if (st.totalWar) goal = `<span class="warn">TOTAL WAR</span>`;
+    else goal = mode === 'endless' ? 'Endless' : mode === 'domination' ? `Hold ${Math.round(DOMINATION.share * 100)}% of the map` : 'Take every rival capital';
+    this.set('hClock', `${icon('timer', 18)}<b>${fmtTime(st.tick, TICK_RATE)}</b><small>${goal}</small>`);
+  }
+
+  set(id, html) { const el = this.$(id); if (el._h !== html) { el._h = html; el.innerHTML = html; } }
+  col(n) { return NATION_COLORS[this.game.colorOf[n] ?? 0]; }
+
+  // ---------------------------------------------------------------- context panel
+  selectionChanged() { this.ctxKey = ''; this.renderCtx(); this.renderHint(); }
+
+  renderCtx() {
+    const st = this.st, ui = this.game.ui;
+    const el = this.$('hCtx');
+    if (ui.selected.size) { this.set('hCtx', this.squadPanel()); el.classList.add('on'); return; }
+    if (ui.region >= 0) { this.set('hCtx', this.regionPanel(ui.region)); el.classList.add('on'); return; }
+    el.classList.remove('on'); this.set('hCtx', '');
+  }
+
+  squadPanel() {
+    const st = this.st, groups = {};
+    for (const id of this.game.ui.selected) { const sq = st._sq.get(id); if (!sq) continue; (groups[sq.role] = groups[sq.role] || []).push(sq); }
+    const N = this.N;
+    let rows = '';
+    for (const role of ROLE_ORDER) {
+      const list = groups[role]; if (!list) continue;
+      const alive = list.reduce((a, s) => a + s._m.length, 0), size = list.reduce((a, s) => a + s.size, 0);
+      const states = new Set(list.map(s => s.st));
+      const doing = states.has('rout') ? 'Retreating' : states.has('fight') ? 'Fighting' : states.has('move') ? 'Marching' : states.has('reform') ? 'Regrouping' : 'Waiting';
+      const info = ROLE_INFO[role];
+      rows += `<div class="sqrow" data-title="${UNIT_NAMES[role][N.age]}" data-tip="${info.blurb} Strong against ${info.strong}; weak against ${info.weak}.">
+        <span class="role r-${role}">${icon(role, 20)}</span>
+        <span class="nm">${list.length > 1 ? list.length + ' × ' : ''}${UNIT_NAMES[role][N.age]}<small>${doing}</small></span>
+        <span class="hp"><i style="width:${(alive / size * 100).toFixed(0)}%"></i></span><span class="cnt">${alive}/${size}</span></div>`;
+    }
+    return `<div class="ctx-h"><b>${this.game.ui.selected.size} squad${this.game.ui.selected.size > 1 ? 's' : ''} selected</b></div>${rows}
+      <div class="row">
+        <button class="btn sm" data-act="hold" data-title="Hold (H)" data-tip="Stop and hold this position. Squads still fight anything that comes close.">${icon('hold', 16)} Hold</button>
+        <button class="btn sm" data-act="selall" data-title="Whole army (Q)" data-tip="Select every squad you own.">${icon('people', 16)} All</button>
+      </div>
+      <div class="tiny">Right-click the map to attack-move there. Ctrl+right-click marches without stopping to fight.</div>`;
+  }
+
+  regionPanel(rid) {
+    const st = this.st, R = st.regions[rid], M = st.map.regions[rid], me = this.me, N = this.N;
+    const own = R.owner === me, neutral = R.owner === 0;
+    const yieldNow = REGION_YIELD * LEVEL_MULT[R.level] * (M.rich ? RICH_MULT : 1);
+    const ownerName = neutral ? (R.camp ? 'Bandit camp' : 'Unclaimed village') : own ? 'Your land' : nameOf(st, R.owner);
+    let html = `<div class="ctx-h"><b>${esc(M.name)}</b><span class="tag" style="--c:${neutral ? '#b9ad97' : this.col(R.owner).base}">${esc(ownerName)}</span></div>
+      <div class="facts"><span data-title="${cap(M.type)}" data-tip="This region produces ${M.type}. Towns grow from level 1 to 3 in peace time, raising the yield.">${icon(M.type, 18)} +${yieldNow.toFixed(1)}/s ${M.rich ? '<b class="rich">RICH</b>' : ''}</span>
+      <span data-title="Town level" data-tip="Towns grow while no fighting happens nearby. Higher levels produce more and raise militia when attacked.">${'<i class="star on">' + icon('star', 14) + '</i>'.repeat(R.level)}${'<i class="star">' + icon('star', 14) + '</i>'.repeat(3 - R.level)}</span>
+      ${R.capital ? `<span>${icon('crown', 16)} Capital</span>` : R.building ? `<span>${icon(R.building, 16)} ${BUILDINGS[R.building].name}</span>` : ''}</div>`;
+    if (R.hp > 0 && R.mhp > 0) html += `<div class="bar2" data-title="Walls" data-tip="While the walls stand the town cannot be captured. Siege units wreck walls fastest."><i style="width:${(R.hp / R.mhp * 100).toFixed(0)}%"></i><span>${Math.ceil(R.hp)} / ${Math.ceil(R.mhp)}</span></div>`;
+    if (R.claim) html += `<div class="bar2 gold"><i style="width:${((1 - R.claim.left / R.claim.total) * 100).toFixed(0)}%"></i><span>Claiming…</span></div>`;
+    if (R.build) html += `<div class="bar2 gold"><i style="width:${((1 - R.build.left / R.build.total) * 100).toFixed(0)}%"></i><span>Building ${BUILDINGS[R.build.kind].name}…</span></div>`;
+    if (neutral) {
+      const why = validate(st, { p: me, type: 'claim', region: rid });
+      html += `<div class="row"><button class="btn gold" data-act="claim" ${why ? 'aria-disabled="true"' : ''} data-title="Claim ${esc(M.name)} (C)" data-tip="Your builders raise your flag over the village in ${7} seconds. Its ${M.type} joins your income." ${why ? `data-why="${esc(why)}"` : ''}>${icon('claim', 18)} Claim ${costHtml(claimCost(st, me))}</button></div>`;
+    } else if (own) {
+      if (!R.capital && !R.building && !R.build) {
+        html += `<div class="sub">Build (one per region)</div><div class="row wrap">` + Object.entries(BUILDINGS).map(([k, B]) => {
+          const why = validate(st, { p: me, type: 'build', region: rid, kind: k });
+          return `<button class="btn sm" data-act="build" data-kind="${k}" ${why ? 'aria-disabled="true"' : ''} data-title="${B.name} (${B.key})" data-tip="${B.desc}" ${why ? `data-why="${esc(why)}"` : ''}>${icon(k, 18)} ${B.name}<span class="costs">${costHtml(buildingCost(st, me, k))}</span></button>`;
+        }).join('') + `</div>`;
+      }
+      const canRecruit = R.capital || (R.building && R.building !== 'fort' && R.building !== 'market' && !R.build);
+      if (canRecruit) {
+        const roles = R.building === 'workshop' ? ['siege'] : ['line', 'ranged', 'shock'];
+        html += `<div class="sub">Recruit</div><div class="row wrap">` + roles.map(role => {
+          const why = validate(st, { p: me, type: 'recruit', region: rid, role }), info = ROLE_INFO[role];
+          return `<button class="btn sm unit" data-act="recruit" data-role="${role}" ${why ? 'aria-disabled="true"' : ''} data-title="${UNIT_NAMES[role][N.age]} (${info.key})" data-tip="${info.blurb} Strong against ${info.strong}; weak against ${info.weak}. Squad of ${ROLES[role].size}." ${why ? `data-why="${esc(why)}"` : ''}><span class="role r-${role}">${icon(role, 18)}</span>${UNIT_NAMES[role][N.age]}<span class="costs">${costHtml(recruitCost(st, me, role))}</span></button>`;
+        }).join('') + `</div>`;
+        if (R.queue.length) html += `<div class="queue">${R.queue.map((q, i) => `<span class="qi r-${q.role}" title="${UNIT_NAMES[q.role][N.age]}">${icon(q.role, 16)}${i === 0 ? `<i style="width:${((1 - q.left / q.total) * 100).toFixed(0)}%"></i>` : ''}</span>`).join('')}</div>`;
+        const rally = N.rally;
+        html += `<div class="tiny">${rally ? 'New squads march to your rally flag.' : 'New squads wait at the town.'} <a href="#" data-act="rally">${rally ? 'Clear rally flag' : 'Set rally flag (R, then click)'}</a></div>`;
+      }
+    } else {
+      const atWar = st.war[me * 8 + R.owner] === 1;
+      html += `<div class="tiny">${atWar ? 'At war. Send an army: select squads, then right-click this town. Walls must fall before it can be taken.' : `You are at peace with ${esc(nameOf(st, R.owner))}. Declare war from the Nations panel to attack.`}</div>`;
+    }
+    return html;
+  }
+
+  renderHint() {
+    const st = this.st, ui = this.game.ui;
+    let h = '';
+    if (st.mode === 'battle') h = ui.selected.size ? 'Right-click to send your squads · Shift-click adds a squad · H holds' : 'Click a banner to select a squad · Q selects your whole army · Drag to move the map · Scroll to zoom';
+    else if (this.rallyMode) h = 'Click the map to place your rally flag. Esc cancels.';
+    else if (ui.selected.size) h = 'Right-click to attack-move · Ctrl+right-click to march · H holds · Esc deselects';
+    else if (ui.region >= 0) h = 'Keys: C claim · B F M G build · 1 2 3 4 recruit · T advance age';
+    else h = 'Click a region to claim or build · Click a banner to select a squad (Q: all) · Drag to move the map';
+    this.set('hHint', h);
+  }
+
+  // ---------------------------------------------------------------- actions
+  onClick(e) {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    e.preventDefault();
+    if (b.getAttribute('aria-disabled') === 'true') { this.game.audio && this.game.audio.ui('deny'); this.flashWhy(b); return; }
+    const act = b.dataset.act, rid = this.game.ui.region, g = this.game;
+    this.game.audio && this.game.audio.ui('click');
+    switch (act) {
+      case 'claim': g.send({ type: 'claim', region: rid }); break;
+      case 'build': g.send({ type: 'build', region: rid, kind: b.dataset.kind }); break;
+      case 'recruit': g.send({ type: 'recruit', region: rid, role: b.dataset.role }); break;
+      case 'age': g.send({ type: 'age' }); break;
+      case 'hold': g.hold(); break;
+      case 'selall': g.selectAll(); break;
+      case 'rally': if (this.N.rally) g.send({ type: 'rally', x: null }); else this.startRally(); break;
+      case 'pause': g.session.paused = !g.session.paused; this.pauseChanged(); break;
+      case 'sound': if (g.audio) { g.audio.toggle(); this.$('hSound').innerHTML = icon(g.audio.muted ? 'mute' : 'sound', 22); } break;
+      case 'menu': this.openMenu(); break;
+      case 'diplo': this.openDiplomacy(); break;
+      case 'doctrine': g.send({ type: 'doctrine', id: b.dataset.id }); this.closeModal(); this.doctrineShown = false; this.doctrineDone = this.N.age; break;
+      case 'resume': this.closeModal(); g.session.paused = false; this.pauseChanged(); break;
+      case 'quit': this.closeModal(); g.onExit && g.onExit('menu'); break;
+      case 'rematch': this.closeModal(); g.onExit && g.onExit('rematch'); break;
+      case 'save': g.onExit && g.onExit('save'); break;
+      case 'load': g.onExit && g.onExit('load'); break;
+      case 'surrender': if (confirm('Surrender this match?')) { g.send({ type: 'surrender' }); this.closeModal(); } break;
+      case 'dip': g.send({ type: 'diplo', target: +b.dataset.n, action: b.dataset.a }); setTimeout(() => this.openDiplomacy(), 150); break;
+      case 'offer': g.send({ type: 'diplo', target: +b.dataset.n, action: b.dataset.a }); b.closest('.offer')?.remove(); break;
+      case 'closemodal': this.closeModal(); break;
+    }
+    setTimeout(() => { this.ctxKey = ''; this.renderCtx(); this.renderTop(); }, 60);
+  }
+  flashWhy(b) { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); const why = b.getAttribute('data-why'); if (why) this.toast(why, 'bad'); }
+
+  startRally() {
+    this.rallyMode = true; this.renderHint();
+    const c = this.game.canvas;
+    const once = e => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      const r = c.getBoundingClientRect(), [wx, wy] = this.game.renderer.toWorld(e.clientX - r.left, e.clientY - r.top);
+      this.game.send({ type: 'rally', x: +wx.toFixed(2), y: +wy.toFixed(2) });
+      this.rallyMode = false; this.renderHint();
+      c.removeEventListener('pointerdown', once, true);
+    };
+    c.addEventListener('pointerdown', once, true);
+  }
+
+  onKey(e, k) {
+    if (this.modalOpen) { if (k === 'escape' && this.modalClosable) { this.closeModal(); if (this.game.session.canPause) { this.game.session.paused = false; this.pauseChanged(); } return true; } return true; }
+    const st = this.st, g = this.game, rid = g.ui.region;
+    if (k === 't') { this.clickAct('age'); return true; }
+    if (k === 'm') { this.clickAct('sound'); return true; }
+    if (k === 'n' && st.mode === 'sp') { this.openDiplomacy(); return true; }
+    if (k === 'r' && st.mode !== 'battle') { if (this.N.rally) g.send({ type: 'rally', x: null }); else this.startRally(); return true; }
+    const roleKeys = { 1: 'line', 2: 'ranged', 3: 'shock', 4: 'siege' };
+    if (roleKeys[k] && st.mode !== 'battle') {
+      let target = rid;
+      if (target < 0 || st.regions[target].owner !== this.me) target = this.N.capital;
+      if (roleKeys[k] === 'siege' && st.regions[target].building !== 'workshop') { const w = st.regions.find(R => R.owner === this.me && R.building === 'workshop' && !R.build); if (w) target = w.id; }
+      const why = validate(st, { p: this.me, type: 'recruit', region: target, role: roleKeys[k] });
+      if (why) { this.toast(why, 'bad'); g.audio && g.audio.ui('deny'); }
+      else { g.send({ type: 'recruit', region: target, role: roleKeys[k] }); g.audio && g.audio.ui('click'); }
+      return true;
+    }
+    if (rid >= 0) {
+      const map = { c: ['claim'], b: ['build', 'barracks'], f: ['build', 'fort'], g: ['build', 'workshop'] };
+      if (k === 'm' && e.shiftKey) return false;
+      const a = map[k] || (k === 'k' ? ['build', 'market'] : null);
+      if (a) {
+        const cmd = a[0] === 'claim' ? { type: 'claim', region: rid } : { type: 'build', region: rid, kind: a[1] };
+        const why = validate(st, { p: this.me, ...cmd });
+        if (why) { this.toast(why, 'bad'); g.audio && g.audio.ui('deny'); } else { g.send(cmd); g.audio && g.audio.ui('click'); }
+        return true;
+      }
+    }
+    return false;
+  }
+  clickAct(act) { const b = this.root.querySelector(`[data-act="${act}"]`); if (b) b.click(); }
+
+  pauseChanged() { const b = this.$('hPause'); if (b) b.innerHTML = icon(this.game.session.paused ? 'play' : 'pause', 22); this.set('hBanner', this.game.session.paused ? '<div class="big">PAUSED</div>' : ''); }
+  hover() {}
+  cameraMoved() {}
+
+  // ---------------------------------------------------------------- events, feed, banners, toasts
+  events(list) {
+    const st = this.st, me = this.me;
+    for (const e of list) {
+      if (e.type === 'feed') this.pushFeed(e.text, e.kind, e.n);
+      else if (e.type === 'refused' && e.p === me) this.toast(e.why, 'bad');
+      else if (e.type === 'age' && e.n === me) this.announce(`${AGES[e.age].name.toUpperCase()} AGE`, 'Your army and towns transform. Choose a doctrine.');
+      else if (e.type === 'age' && e.n !== me) this.announce(`${nameOf(st, e.n)} reaches the ${AGES[e.age].name} Age`, '', 'small');
+      else if (e.type === 'totalWar') this.announce('TOTAL WAR', 'Incomes +50%. Every wall is weakened.');
+      else if (e.type === 'war' && (e.a === me || e.b === me)) this.announce('WAR', e.reason || '', 'red');
+      else if (e.type === 'eliminated') this.announce(e.n === me ? 'YOUR CAPITAL HAS FALLEN' : `${nameOf(st, e.n).toUpperCase()} HAS FALLEN`, '', e.n === me ? 'red' : '');
+      else if (e.type === 'offer' && e.to === me) this.offer(e);
+      else if (e.type === 'recruited' && e.n === me) this.miniDirty = true;
+      else if (e.type === 'loot' && e.n === me) this.game.renderer.fx.text(e.x, e.y - 1, e.text, '#ffd24a');
+      if (e.type === 'captured' || e.type === 'claimed') this.miniDirty = true;
+    }
+  }
+  pushFeed(text, kind, n) {
+    const f = this.$('hFeed');
+    const d = document.createElement('div');
+    d.className = 'fi ' + (kind || '');
+    const c = n > 0 ? this.col(n).base : '#ffd24a';
+    d.innerHTML = `<i style="background:${c}"></i>${esc(text)}`;
+    d._t = this.t;
+    f.prepend(d);
+    while (f.children.length > 6) f.lastChild.remove();
+  }
+  feedTick() { for (const d of this.$('hFeed').children) d.classList.toggle('old', this.t - d._t > 9000); }
+  announce(title, sub, cls = '') {
+    this.set('hBanner', `<div class="big ${cls}">${esc(title)}</div>${sub ? `<div class="subt">${esc(sub)}</div>` : ''}`);
+    clearTimeout(this._ann); this._ann = setTimeout(() => this.set('hBanner', this.game.session.paused ? '<div class="big">PAUSED</div>' : ''), 3200);
+    this.game.audio && this.game.audio.ui(cls === 'red' ? 'alarm' : 'fanfare');
+  }
+  toast(text, cls) {
+    const el = document.createElement('div'); el.className = 'toast ' + (cls || ''); el.textContent = text;
+    this.root.appendChild(el); setTimeout(() => el.classList.add('out'), 2200); setTimeout(() => el.remove(), 2700);
+  }
+  offer(e) {
+    const st = this.st, from = st.nations[e.from];
+    const el = document.createElement('div'); el.className = 'card offer';
+    el.innerHTML = `<b>${esc(from.name)}</b> offers ${e.kind === 'peace' ? 'peace' : 'an alliance'}.<div class="row"><button class="btn sm gold" data-act="offer" data-a="accept" data-n="${e.from}">Accept</button><button class="btn sm" data-act="offer" data-a="decline" data-n="${e.from}">Decline</button></div>`;
+    this.root.appendChild(el); setTimeout(() => el.remove(), 20000);
+  }
+
+  // ---------------------------------------------------------------- minimap
+  drawMini() {
+    const st = this.st, m = st.map, g = this.miniG, c = this.mini;
+    const sx = c.width / m.w, sy = c.height / m.h;
+    if (this.miniDirty || this.miniVer !== st.terrVer || !this.miniBase) {
+      this.miniVer = st.terrVer; this.miniDirty = false;
+      const b = this.miniBase || (this.miniBase = document.createElement('canvas'));
+      b.width = m.w; b.height = m.h;
+      const bg = b.getContext('2d'), img = bg.createImageData(m.w, m.h);
+      const water = [63, 136, 214], land = { 2: [242, 215, 146], 3: [143, 208, 103], 4: [95, 174, 79], 5: [191, 203, 110], 6: [154, 161, 173] };
+      for (let i = 0; i < m.w * m.h; i++) {
+        const t = m.tiles[i], r = m.region[i];
+        let c3 = t <= 1 ? water : land[t];
+        if (r >= 0 && st.regions[r].owner > 0) { const hex = NATION_COLORS[this.game.colorOf[st.regions[r].owner] ?? 0].base, n = parseInt(hex.slice(1), 16); c3 = [((n >> 16) & 255) * 0.75 + c3[0] * 0.25, ((n >> 8) & 255) * 0.75 + c3[1] * 0.25, (n & 255) * 0.75 + c3[2] * 0.25]; }
+        img.data.set([c3[0], c3[1], c3[2], 255], i * 4);
+      }
+      bg.putImageData(img, 0, 0);
+    }
+    g.imageSmoothingEnabled = false;
+    g.drawImage(this.miniBase, 0, 0, c.width, c.height);
+    for (const sq of st.squads) { g.fillStyle = sq.n === 0 ? '#4e463b' : NATION_COLORS[this.game.colorOf[sq.n] ?? 0].dark; g.fillRect(sq.x * sx - 2, sq.y * sy - 2, 4, 4); }
+    const r = this.game.renderer, [x0, y0] = r.toWorld(0, 0), [x1, y1] = r.toWorld(r.w, r.h);
+    g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.strokeRect(x0 * sx, y0 * sy, (x1 - x0) * sx, (y1 - y0) * sy);
+  }
+  miniClick(e) {
+    const r = this.mini.getBoundingClientRect(), m = this.st.map;
+    this.game.renderer.centerOn((e.clientX - r.left) / r.width * m.w, (e.clientY - r.top) / r.height * m.h);
+  }
+
+  // ---------------------------------------------------------------- dialogs
+  modal(html, closable = true) { this.modalOpen = true; this.modalClosable = closable; this.set('hModal', `<div class="card dlg">${html}</div>`); this.$('hModal').classList.add('on'); this.hideTip(); }
+  closeModal() { this.modalOpen = false; this.$('hModal').classList.remove('on'); this.set('hModal', ''); }
+  openMenu() {
+    const g = this.game, sp = g.session.canPause;
+    if (sp) { g.session.paused = true; this.pauseChanged(); }
+    const single = this.st.mode === 'sp';
+    this.modal(`<h2>${sp ? 'Paused' : 'Menu'}</h2><div class="col">
+      <button class="btn gold" data-act="resume">${icon('play', 18)} Resume</button>
+      ${single ? `<button class="btn" data-act="save">Save game</button><button class="btn" data-act="load">Load game</button>` : ''}
+      ${this.st.mode !== 'battle' && this.st.mode !== 'tutorial' ? `<button class="btn" data-act="surrender">Surrender</button>` : ''}
+      <button class="btn" data-act="quit">Quit to title</button></div>
+      <div class="tiny keys">Keys: Q army · H hold · 1–4 recruit · C claim · B F K G build · T age · R rally · N nations · Space pause · M sound</div>`);
+  }
+  showDoctrine() {
+    const N = this.N; if (this.doctrineDone === N.age) return;
+    this.doctrineShown = true;
+    const opts = DOCTRINES[N.pending];
+    this.modal(`<h2>${AGES[N.age].name} Age doctrine</h2><p class="lead">Choose how your nation fights in this age. You keep it for the rest of the match.</p>
+      <div class="cards">${opts.map(d => `<button class="btn doc" data-act="doctrine" data-id="${d.id}"><b>${d.name}</b><span>${d.desc}</span></button>`).join('')}</div>`, false);
+  }
+  showEnd() {
+    const st = this.st, N = this.N, won = st.winner === N.team && st.winner !== -1;
+    const how = { conquest: 'Every rival capital has fallen.', domination: 'Domination: the map is yours.', battle: 'The field is yours.', time: 'Time ran out; the stronger side won.', defeat: 'Your capital has fallen.' }[st.endHow] || '';
+    const s = N.stats;
+    this.modal(`<h2 class="${won ? 'win' : 'lose'}">${won ? 'Victory' : 'Defeat'}</h2><p class="lead">${won ? how : st.endHow === 'battle' ? 'Your army was destroyed.' : st.endHow === 'defeat' ? how : `${esc(teamLabel(st, st.winner))} won. ${how}`}</p>
+      <div class="stats"><div><b>${fmtTime(st.tick, TICK_RATE)}</b><small>Match time</small></div><div><b>${s.kills || 0}</b><small>Enemies defeated</small></div><div><b>${s.losses || 0}</b><small>Soldiers lost</small></div><div><b>${s.peak || 0}</b><small>Most regions</small></div><div><b>${AGES[N.age].name}</b><small>Final age</small></div></div>
+      <div class="col"><button class="btn gold" data-act="rematch">${st.mode === 'mp' ? 'Rematch' : 'Play again'}</button><button class="btn" data-act="quit">Title screen</button></div>`, false);
+    this.game.audio && this.game.audio.ui(won ? 'victory' : 'defeat');
+  }
+  openDiplomacy() {
+    const st = this.st, me = this.me;
+    const rows = st.nations.filter(T => T.id > 0 && T.id !== me).map(T => {
+      const rel = T.alive ? (st.war[me * 8 + T.id] ? 'war' : this.N.rel[T.id] === 'ally' ? 'ally' : 'peace') : 'fallen';
+      const P = T.ai ? PERSONALITIES[T.ai.personality] : null;
+      const mood = T.ai && T.ai.mood && T.ai.mood[me] ? T.ai.mood[me] : '';
+      const acts = !T.alive ? '' : rel === 'war' ? `<button class="btn sm" data-act="dip" data-a="peace" data-n="${T.id}">${icon('peace', 16)} Offer peace</button>`
+        : rel === 'ally' ? `<button class="btn sm red" data-act="dip" data-a="war" data-n="${T.id}" data-title="Betray" data-tip="Breaking an alliance makes every nation trust you less.">${icon('war', 16)} Declare war</button>`
+        : `<button class="btn sm red" data-act="dip" data-a="war" data-n="${T.id}">${icon('war', 16)} Declare war</button><button class="btn sm" data-act="dip" data-a="ally" data-n="${T.id}">${icon('ally', 16)} Propose alliance</button>`;
+      return `<div class="nrow"><span class="sw" style="--c:${this.col(T.id).base}"></span><div class="nn"><b>${esc(T.name)}</b><small>${P ? P.label + ' · ' : ''}${AGES[T.age].name} · ${(T.inc && T.inc.regions) || 0} regions</small>${mood ? `<small class="mood">“${esc(mood)}”</small>` : ''}</div><span class="rel ${rel}">${rel === 'war' ? 'At war' : rel === 'ally' ? 'Allied' : rel === 'fallen' ? 'Fallen' : 'At peace'}</span><div class="acts">${acts}</div></div>`;
+    }).join('');
+    this.modal(`<h2>Nations</h2>${rows}<div class="col"><button class="btn" data-act="closemodal">Close</button></div>`);
+  }
+}
+
+function cap(s) { return s[0].toUpperCase() + s.slice(1); }
+function teamLabel(st, team) { return st.nations.filter(N => N.id > 0 && N.team === team).map(N => N.name).join(' & ') || 'Nobody'; }

@@ -1,0 +1,49 @@
+# Warbox 2 design
+
+## Hook
+
+**A war of nations fought in a toy box. Swords to tanks in fifteen minutes.**
+
+The world is a hand-made diorama in a wooden box, and your nation is an army of tiny painted toys. You never steer a single soldier: you claim land, choose what each region builds, send armies at the enemy, and race through four ages. Each age turns your whole army, from knights and archers to tanks and rocket artillery, in one flash.
+
+## Core loop (every 20–30 seconds something pays off)
+
+1. **Claim** a neighbouring region (2 clicks). Its yield joins your income at once, and the town grows over time.
+2. **Spend** three resources, each pulling a different way:
+   - **Food** keeps armies alive. Every soldier eats, so farmland sets how big your army can be.
+   - **Wood** buys expansion, buildings and siege.
+   - **Gold** recruits soldiers and buys the next age.
+3. **Build** one structure per region: a **Barracks** (recruit here), a **Fort** (towers, blocks capture), a **Market** (gold) or a **Workshop** (siege). Where you put each one is the strategy.
+4. **Fight** with squads of 2 to 12 toys in four roles: Line beats Shock, Shock beats Ranged and Siege, Ranged beats Line, and Siege breaks forts and capitals. Right-click a place to send them; they fight on their own. Beaten squads run home, and barracks refill them.
+5. **Advance** an age (Medieval → Gunpowder → Industrial → Modern). Units grow stronger and change look, and you pick one of two doctrines.
+6. **Win** by taking every rival capital (Conquest) or holding 65% of the map for 45 seconds (Domination).
+
+## A match, minute by minute
+
+- **Minute 1.** You see your capital, a ring of unclaimed regions with clear yield icons, and two bandit camps. You claim farmland, then forest, and recruit a first squad of spearmen to clear a camp for loot. Something pays off every 20 seconds.
+- **Minute 5.** Borders meet. You have a barracks on the front and a fort on the pass, and you face a choice: save 250 gold for the Gunpowder Age or spend it on knights to punish your rival's archers. The first real battle happens over a gold hill; the losers break and run home to refill.
+- **Minute 12.** Total War has begun: incomes up 50%, walls weakened. Industrial artillery shells a fort while armoured cars sweep the flanks. One push breaks through and the enemy capital's keep falls. The toy box shakes, the defeated toys topple, and the rematch button is one click away.
+
+## Art direction: "Painted Toy Diorama"
+
+- **The board** sits in a wooden box on a dark table. Land is a raised plate with a visible cliff edge, felt-green plains, round lollipop trees, clay hills and stacked grey mountains with white caps. Water is glossy blue with painted wave strokes.
+- **Nations** are four bold plastic-toy colours (crimson, cobalt, amber, jade) with dark ink outlines and a flat highlight. Owned regions are edged with thick coloured borders like fences on a game board.
+- **Units** are little figurines on round bases with a clear silhouette per role and age (spear, bow, horse, catapult; then musket, cannon, rifle, tank). They bob as they march, flash when hit and topple over when killed.
+- **Effects** are cartoon smoke puffs, sparks and arcing shells; captures throw confetti and new ages sweep a shockwave of colour.
+- **The interface** looks like packaging cards: cream plates, thick ink outlines and hard offset shadows, with one rounded, chunky typeface and hand-drawn vector icons. No gradients and no emoji.
+- **Sound** is all procedural: drum and fife marches that swell when battles start, wooden clacks, musket pops and cannon booms.
+
+## The 5 biggest differences from Warbox v11
+
+1. **A strategy game, not a sandbox.** No terrain painting, god powers or settler placement. You make decisions about regions, armies and ages.
+2. **Orders, not individuals.** Squads of toy soldiers with formations, counters, routing and reinforcement replace thousands of simulated civilians with genes and jobs.
+3. **Matches with an ending.** 10–15 minute matches, four ages in one match, Conquest and Domination victories, Total War pressure, and quick rematches. Endless mode is optional.
+4. **Real multiplayer.** 1v1 and 2v2 rooms with codes, reconnect and rematch, built on a deterministic lockstep simulation. AI rivals have personalities and announce why they go to war.
+5. **A new look and feel.** The flat pixel world with its sphere view becomes a painted toy diorama with readable regions, bold team colours, animation, particles, music and a clean screen where the map dominates.
+
+## Engineering shape
+
+- **Simulation:** fixed-step (20 ticks per second), deterministic, seeded, with no `Math.random` or trigonometry. It runs unchanged in the browser and in Node, for tests and AI-vs-AI balancing. Every player and AI action is a command.
+- **Rendering** is Canvas 2D at 60 FPS, interpolating between ticks, using pre-rendered sprite atlases and a terrain plate drawn once.
+- **Multiplayer:** a lockstep relay server. Clients send only commands; the server stamps them into 50 ms turns and keeps the command log, so reconnecting is a snapshot plus replay. Desyncs are caught with state checksums.
+- **Balance:** every number lives in `src/config.js`.

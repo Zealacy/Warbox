@@ -1,0 +1,144 @@
+// Every balance number in Warbox lives here.
+// Times are in seconds and rates are per second unless a name says otherwise; the simulation converts to ticks.
+
+export const TICK_RATE = 20;            // simulation steps per second
+export const DT = 1 / TICK_RATE;
+
+// ---------------------------------------------------------------- terrain
+export const T = { DEEP: 0, WATER: 1, SAND: 2, PLAINS: 3, FOREST: 4, HILLS: 5, MOUNTAIN: 6 };
+export const MOVE_COST = [0, 0, 11, 10, 15, 13, 0];          // flow-field step cost; 0 = impassable
+export const TERRAIN_SPEED = [0, 0, 0.95, 1, 0.72, 0.82, 0];  // movement multiplier on each terrain
+export const TERRAIN_DEFENCE = [1, 1, 1, 1, 0.8, 0.88, 1];    // damage taken multiplier (forest and hills give cover)
+export const HILL_RANGE_BONUS = 1.15;                          // ranged/siege shooting from hills
+
+export const MAP_SIZES = {
+  small:  { w: 58, h: 40, regions: 20, label: 'Small' },
+  medium: { w: 74, h: 50, regions: 30, label: 'Medium' },
+  large:  { w: 92, h: 62, regions: 42, label: 'Large' },
+  duel:   { w: 62, h: 42, regions: 22, label: '1v1' },
+  teams:  { w: 80, h: 54, regions: 34, label: '2v2' },
+};
+export const MAP_TYPES = {
+  continent: { label: 'Continent', land: 0.6, hills: 0.62, mountains: 0.78, forest: 0.56, desc: 'One broad landmass with open fronts.' },
+  highlands: { label: 'Highlands', land: 0.66, hills: 0.5, mountains: 0.66, forest: 0.6, desc: 'Mountain walls and narrow passes. Forts matter.' },
+  rivers:    { label: 'Twin Rivers', land: 0.62, hills: 0.66, mountains: 0.82, forest: 0.5, rivers: 2, desc: 'Rivers split the land; fords become battlefields.' },
+};
+
+// ---------------------------------------------------------------- units
+// Four roles keep the same job in every age; only their look and strength change.
+export const ROLE_ORDER = ['line', 'ranged', 'shock', 'siege'];
+export const ROLES = {
+  //       squad size, hp, damage, melee reach, range, cooldown s, speed tiles/s, acquire radius, engage radius, body radius
+  line:   { size: 12, hp: 100, dmg: 11, reach: 0.85, range: 0,   cd: 1.0, speed: 1.55, acquire: 6,  engage: 5.5, radius: 0.3,  spacing: 0.72, cols: 4 },
+  ranged: { size: 10, hp: 70,  dmg: 8,  reach: 0,    range: 6.5, cd: 1.5, speed: 1.55, acquire: 8,  engage: 7.5, radius: 0.3,  spacing: 0.78, cols: 5 },
+  shock:  { size: 6,  hp: 190, dmg: 16, reach: 1.0,  range: 0,   cd: 1.1, speed: 2.9,  acquire: 7,  engage: 6.5, radius: 0.42, spacing: 1.05, cols: 3, charge: 1.9 },
+  siege:  { size: 2,  hp: 150, dmg: 30, reach: 0,    range: 10,  cd: 4.2, speed: 1.0,  acquire: 11, engage: 11,  radius: 0.55, spacing: 1.6,  cols: 2, splash: 1.35, vsBuilding: 5 },
+};
+// Damage multiplier, attacker role -> defender role. Line beats Shock, Shock beats Ranged and Siege, Ranged beats Line.
+export const COUNTER = {
+  line:   { line: 1,    ranged: 1.15, shock: 2.3,  siege: 1.8 },
+  ranged: { line: 1.65, ranged: 1,    shock: 0.5,  siege: 1.2 },
+  shock:  { line: 0.5,  ranged: 2.5,  shock: 1,    siege: 2.6 },
+  siege:  { line: 1.25, ranged: 1.25, shock: 0.75, siege: 1 },
+};
+export const PROJECTILE_SPEED = { arrow: 13, bullet: 34, shell: 9, rocket: 14 };
+export const PROJECTILE_BY_AGE = { ranged: ['arrow', 'bullet', 'bullet', 'bullet'], siege: ['shell', 'shell', 'shell', 'rocket'] };
+export const DAMAGE_JITTER = 0.15;       // +-15% per hit
+export const LEASH = 9;                  // soldiers drift at most this far from their squad while fighting
+export const ROUT_AT = 0.34;             // a squad below this share of its soldiers may break and run
+export const ROUT_SPEED = 1.3;
+export const REFORM_TIME = 4;            // seconds a routed squad needs to recover once safe
+
+export const UNIT_NAMES = {
+  line:   ['Spearmen', 'Pikemen', 'Riflemen', 'Assault Infantry'],
+  ranged: ['Archers', 'Musketeers', 'Machine Gunners', 'Fire Team'],
+  shock:  ['Knights', 'Cuirassiers', 'Armoured Cars', 'Tanks'],
+  siege:  ['Catapults', 'Cannons', 'Howitzers', 'Rocket Artillery'],
+};
+export const ROLE_INFO = {
+  line:   { name: 'Line', key: '1', strong: 'Shock and Siege', weak: 'Ranged', blurb: 'Steady close-combat infantry. Holds the line and stops charges.' },
+  ranged: { name: 'Ranged', key: '2', strong: 'Line', weak: 'Shock', blurb: 'Shoots from a distance. Shreds infantry, dies to charges.' },
+  shock:  { name: 'Shock', key: '3', strong: 'Ranged and Siege', weak: 'Line', blurb: 'Fast and heavy. Charges shooters and guns, breaks on spears.' },
+  siege:  { name: 'Siege', key: '4', strong: 'Forts and capitals', weak: 'Shock', blurb: 'Huge range, splash damage, wrecks walls. Needs a Workshop.' },
+};
+
+export const RECRUIT = {
+  line:   { cost: { gold: 45, wood: 10 }, time: 8,  upkeep: 0.045 },  // upkeep = food per soldier per second
+  ranged: { cost: { gold: 40, wood: 30 }, time: 8,  upkeep: 0.045 },
+  shock:  { cost: { gold: 90 },           time: 11, upkeep: 0.13 },
+  siege:  { cost: { gold: 70, wood: 80 }, time: 14, upkeep: 0.28 },
+};
+export const REINFORCE = { interval: 2.5, costShare: 0.9 };  // a squad at a friendly barracks regains a soldier every 2.5 s for 90% of its share of the price
+
+// ---------------------------------------------------------------- ages
+export const AGES = [
+  { name: 'Medieval',   stat: 1.0, speed: 1.0,  costMult: 1.0,  cost: null,                     time: 0 },
+  { name: 'Gunpowder',  stat: 1.5, speed: 1.0,  costMult: 1.35, cost: { gold: 260, wood: 160 }, time: 22 },
+  { name: 'Industrial', stat: 2.2, speed: 1.12, costMult: 1.8,  cost: { gold: 520, wood: 320 }, time: 26 },
+  { name: 'Modern',     stat: 3.2, speed: 1.25, costMult: 2.4,  cost: { gold: 900, wood: 520 }, time: 30 },
+];
+export const UNDERDOG_AGE_DISCOUNT = 0.25;   // ages cost 25% less for a nation holding fewer regions than the leader
+export const DOCTRINES = {
+  1: [
+    { id: 'conscription', name: 'Conscription', desc: 'Line and Ranged squads cost 20% less.' },
+    { id: 'fortified', name: 'Fortified Towns', desc: 'Forts cost 30% less and have 60% more strength.' },
+  ],
+  2: [
+    { id: 'railways', name: 'Railways', desc: 'All your units move 25% faster inside your territory.' },
+    { id: 'industry', name: 'Heavy Industry', desc: '+25% Wood and Gold income.' },
+  ],
+  3: [
+    { id: 'blitz', name: 'Blitzkrieg', desc: 'Shock units get +25% health and damage.' },
+    { id: 'barrage', name: 'Barrage', desc: 'Siege units get +40% range and splash.' },
+  ],
+};
+
+// ---------------------------------------------------------------- economy
+export const START_RES = { food: 140, wood: 130, gold: 170 };
+export const CAPITAL_INCOME = { food: 1.6, wood: 1.3, gold: 1.7 };
+export const REGION_YIELD = 1.15;                 // per second at town level 1
+export const RICH_MULT = 1.6;
+export const LEVEL_MULT = [0, 1, 1.5, 2.1];       // index = town level
+export const LEVEL_UP_TIME = [0, 40, 100];        // seconds of peace a town needs to reach level 2 and 3
+export const MARKET_GOLD = 1.5;
+export const OVEREXTEND_FREE = 6;                 // regions you can hold before each extra one costs gold
+export const OVEREXTEND_GOLD = 0.12;
+export const CLAIM = { cost: { wood: 40, gold: 20 }, growth: 0.12, time: 7 };
+export const STARVE = { interval: 2, damage: 0.03 };   // with no food, every soldier loses 3% health every 2 s
+
+export const BUILDINGS = {
+  barracks: { name: 'Barracks', key: 'B', cost: { wood: 70 },           time: 10, desc: 'Recruit squads here. Damaged squads refill here.' },
+  fort:     { name: 'Fort',     key: 'F', cost: { wood: 80, gold: 40 }, time: 14, desc: 'Towers shoot invaders, defenders take less damage, and the town cannot be captured until it falls.' },
+  market:   { name: 'Market',   key: 'M', cost: { wood: 60, gold: 20 }, time: 10, desc: '+1.5 Gold per second. Best deep inside your land.' },
+  workshop: { name: 'Workshop', key: 'W', cost: { wood: 90, gold: 50 }, time: 14, desc: 'Builds Siege units, the only real answer to forts and capitals.' },
+};
+export const FORT = { hp: 900, towers: 2, dmg: 12, range: 6.5, cd: 1.4, defence: 0.85 };
+export const KEEP = { hp: 2400, towers: 3, dmg: 14, range: 7.5, cd: 1.2, defence: 0.85 };
+export const CAPTURE = { radius: 3, time: 10, fullAt: 6, decay: 2 };   // fullAt = attackers needed for full speed
+export const MILITIA = { size: 6, capitalSize: 9, cooldown: 45, capitalCooldown: 28, hpMult: 0.65, linger: 25 };
+export const BANDITS = { loot: { gold: 110, wood: 60 }, campChance: 0.35, richCampChance: 0.85 };
+
+// ---------------------------------------------------------------- match
+export const TOTAL_WAR = { incomeMult: 1.5, wallMult: 0.6, multiplayerAt: 540, singleplayerAt: 900 };
+export const DOMINATION = { share: 0.65, hold: 45 };
+export const MATCH_LIMIT = { multiplayer: 1080 };   // at 18:00 the highest score wins
+
+// ---------------------------------------------------------------- AI
+export const DIFFICULTY = {
+  easy:   { label: 'Easy',   income: 0.8,  think: 3.0, counterSkill: 0.25, attackRatio: 1.6, expand: 0.8 },
+  normal: { label: 'Normal', income: 1.0,  think: 2.0, counterSkill: 0.65, attackRatio: 1.3, expand: 1.0 },
+  hard:   { label: 'Hard',   income: 1.15, think: 1.0, counterSkill: 0.95, attackRatio: 1.1, expand: 1.2 },
+};
+export const PERSONALITIES = {
+  warlord:     { label: 'Warlord',     blurb: 'Builds armies early and attacks the weakest neighbour.', aggression: 1.5, expand: 0.85, tech: 0.7, forts: 0.3, markets: 0.6, favour: 'shock', warRatio: 1.05, peaceRatio: 0.35, allyBias: 0.3 },
+  architect:   { label: 'Architect',   blurb: 'Expands, fortifies and races through the ages.',        aggression: 0.7, expand: 1.25, tech: 1.5, forts: 1.2, markets: 1.0, favour: 'siege', warRatio: 1.7, peaceRatio: 0.6, allyBias: 0.6 },
+  merchant:    { label: 'Merchant',    blurb: 'Grows rich, seeks allies, fights when provoked.',        aggression: 0.55, expand: 1.05, tech: 1.0, forts: 0.6, markets: 1.8, favour: 'ranged', warRatio: 2.0, peaceRatio: 0.8, allyBias: 1.5 },
+  opportunist: { label: 'Opportunist', blurb: 'Strikes whoever is already at war or left undefended.',   aggression: 1.05, expand: 1.0, tech: 1.0, forts: 0.5, markets: 0.9, favour: 'line', warRatio: 1.25, peaceRatio: 0.5, allyBias: 0.8 },
+};
+export const NATION_COLORS = [
+  { id: 'bandit', name: 'Bandits', base: '#8a7f6e', light: '#b9ad97', dark: '#4e463b' },
+  { id: 'crimson', name: 'Crimson', base: '#e0443e', light: '#ff8a72', dark: '#8c1f25' },
+  { id: 'cobalt', name: 'Cobalt', base: '#3b7fe0', light: '#86b8ff', dark: '#1d4590' },
+  { id: 'amber', name: 'Amber', base: '#f0a722', light: '#ffd36b', dark: '#9a5c0d' },
+  { id: 'jade', name: 'Jade', base: '#25b07a', light: '#76e0ad', dark: '#0f6646' },
+];

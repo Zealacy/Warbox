@@ -1,0 +1,150 @@
+// Every player and AI action is a command: validated, then applied inside the simulation tick.
+// validate() returns null when allowed, or a sentence saying why not (shown on disabled buttons).
+import { ROLES, BUILDINGS, RECRUIT, AGES, DOCTRINES, CLAIM, TICK_RATE, UNIT_NAMES } from '../config.js';
+import { orderSquads, hostile } from './units.js';
+import { claimCost, buildingCost, recruitCost, ageCost, canAfford, pay, shortfall, isAdjacentToOwned, enemyNearTown,
+  feed, nameOf, setWar, eliminate } from './world.js';
+
+const MAX_QUEUE = 5, MAX_CLAIMS = 2;
+
+export function validate(state, c) {
+  const N = state.nations[c.p];
+  if (!N || !N.alive) return 'Your nation has fallen.';
+  if (state.over) return 'The match is over.';
+  switch (c.type) {
+    case 'order': {
+      if (!Array.isArray(c.squads) || !c.squads.length) return 'Select a squad first.';
+      return null;
+    }
+    case 'claim': {
+      const R = state.regions[c.region]; if (!R) return 'Unknown region.';
+      if (R.owner === c.p) return 'You already own this region.';
+      if (R.owner > 0) return 'Another nation owns this region. Capture its town with an army.';
+      if (R.camp) return 'Bandits camp here. Defeat them first.';
+      if (R.claim) return R.claim.by === c.p ? 'Already being claimed.' : `${nameOf(state, R.claim.by)} is already claiming it.`;
+      if (!isAdjacentToOwned(state, c.region, c.p)) return 'You can only claim regions next to your land.';
+      if (state.regions.filter(x => x.claim && x.claim.by === c.p).length >= MAX_CLAIMS) return `You can claim ${MAX_CLAIMS} regions at a time.`;
+      if (enemyNearTown(state, R, c.p, 4)) return 'Enemy troops stand at this village.';
+      return shortfall(N, claimCost(state, c.p));
+    }
+    case 'build': {
+      const R = state.regions[c.region], B = BUILDINGS[c.kind]; if (!R || !B) return 'Unknown building.';
+      if (R.owner !== c.p) return 'You can only build in your own regions.';
+      if (R.capital) return 'Your capital already has a keep and a barracks.';
+      if (R.build) return 'Something is already being built here.';
+      if (R.building) return `This region already has a ${BUILDINGS[R.building].name}. Each region holds one building.`;
+      return shortfall(N, buildingCost(state, c.p, c.kind));
+    }
+    case 'recruit': {
+      const R = state.regions[c.region]; if (!R || !ROLES[c.role]) return 'Unknown unit.';
+      if (R.owner !== c.p) return 'Recruit in your own towns.';
+      if (c.role === 'siege') { if (R.building !== 'workshop' || R.build) return 'Siege units are built at a Workshop.'; }
+      else if (!R.capital && (R.building !== 'barracks' || R.build)) return 'Squads are recruited at your capital or a Barracks.';
+      if (R.queue.length >= MAX_QUEUE) return 'This queue is full (5).';
+      return shortfall(N, recruitCost(state, c.p, c.role));
+    }
+    case 'age': {
+      if (N.age >= 3) return 'You have reached the Modern Age.';
+      if (N.ageUp) return 'Already advancing.';
+      if (N.pending) return 'Choose a doctrine for your current age first.';
+      return shortfall(N, ageCost(state, c.p));
+    }
+    case 'doctrine': {
+      if (!N.pending) return 'No doctrine to choose right now.';
+      if (!DOCTRINES[N.pending].some(d => d.id === c.id)) return 'Not a choice for this age.';
+      return null;
+    }
+    case 'rally': return null;
+    case 'diplo': {
+      const T = state.nations[c.target]; if (!T || !T.alive || T.id === c.p || T.id === 0) return 'Unknown nation.';
+      if (state.mode !== 'sp') return 'Teams are fixed in multiplayer.';
+      const atWar = state.war[c.p * 8 + c.target] === 1, allied = N.rel[c.target] === 'ally';
+      if (c.action === 'war') return atWar ? 'Already at war.' : null;
+      if (c.action === 'peace') return !atWar ? 'You are not at war.' : null;
+      if (c.action === 'ally') return atWar ? 'Make peace first.' : allied ? 'Already allies.' : null;
+      if (c.action === 'accept' || c.action === 'decline') return T.offer && T.offer.to === c.p ? null : 'There is no offer to answer.';
+      return 'Unknown action.';
+    }
+    case 'surrender': return null;
+    case 'aiControl': return null;
+  }
+  return 'Unknown command.';
+}
+
+export function applyCommand(state, c, hooks) {
+  const why = validate(state, c);
+  if (why) { if (c.type !== 'order') hooks.event(state, { type: 'refused', p: c.p, why }); return why; }
+  const N = state.nations[c.p];
+  switch (c.type) {
+    case 'order': {
+      const set = new Set(c.squads);
+      const squads = state.squads.filter(sq => set.has(sq.id) && sq.n === c.p && !sq.militia);
+      orderSquads(state, squads, +c.x, +c.y, c.mode === 'move' ? 'move' : c.mode === 'hold' ? 'hold' : 'attack');
+      break;
+    }
+    case 'claim': {
+      const cost = claimCost(state, c.p); pay(N, cost);
+      const t = Math.round(CLAIM.time * TICK_RATE);
+      state.regions[c.region].claim = { by: c.p, left: t, total: t };
+      break;
+    }
+    case 'build': {
+      const cost = buildingCost(state, c.p, c.kind); pay(N, cost);
+      const t = Math.round(BUILDINGS[c.kind].time * TICK_RATE);
+      state.regions[c.region].build = { kind: c.kind, left: t, total: t };
+      break;
+    }
+    case 'recruit': {
+      const cost = recruitCost(state, c.p, c.role); pay(N, cost);
+      const t = Math.round(RECRUIT[c.role].time * TICK_RATE);
+      state.regions[c.region].queue.push({ role: c.role, left: t, total: t });
+      hooks.event(state, { type: 'queued', n: c.p, role: c.role, region: c.region });
+      break;
+    }
+    case 'age': {
+      pay(N, ageCost(state, c.p));
+      const t = Math.round(AGES[N.age + 1].time * TICK_RATE);
+      N.ageUp = { left: t, total: t };
+      hooks.event(state, { type: 'ageStart', n: c.p });
+      break;
+    }
+    case 'doctrine': {
+      N.doctrines.push(c.id); N.pending = null;
+      for (const s of state.soldiers) if (s.n === c.p && s.role === 'shock' && c.id === 'blitz') { s.mhp *= 1.25; s.hp *= 1.25; }
+      for (const R of state.regions) if (R.owner === c.p && R.building === 'fort' && c.id === 'fortified') { R.mhp *= 1.6; R.hp *= 1.6; }
+      break;
+    }
+    case 'rally': N.rally = c.x === null || c.x === undefined ? null : { x: +c.x, y: +c.y }; break;
+    case 'diplo': diplomacy(state, c, hooks); break;
+    case 'surrender': eliminate(state, c.p, -1); break;
+    case 'aiControl': N.aiControl = !!c.on; break;
+  }
+  return null;
+}
+
+// Player diplomacy (single player). AI answers are decided in ai.js; here we record the act and its reason.
+function diplomacy(state, c, hooks) {
+  const N = state.nations[c.p], T = state.nations[c.target];
+  if (c.action === 'war') {
+    const betrayed = N.rel[c.target] === 'ally';
+    setWar(state, c.p, c.target, true); N.rel[c.target] = T.rel[c.p] = 'war';
+    T.grudges = T.grudges || {}; T.grudges[c.p] = (T.grudges[c.p] || 0) + (betrayed ? 5 : 2);
+    feed(state, c.p, `${N.name} declared war on ${T.name}.`, 'war');
+    hooks.event(state, { type: 'war', a: c.p, b: c.target, reason: 'declared by ' + N.name });
+    // allies of the target answer the call
+    for (const A of state.nations) if (A.id > 0 && A.alive && A.id !== c.p && A.rel[c.target] === 'ally' && !state.war[A.id * 8 + c.p]) {
+      setWar(state, A.id, c.p, true); A.rel[c.p] = N.rel[A.id] = 'war';
+      feed(state, A.id, `${A.name} joins the war to defend its ally ${T.name}.`, 'war');
+    }
+  } else if (c.action === 'peace' || c.action === 'ally') {
+    T.offer = null;
+    N.offer = { to: c.target, kind: c.action, t: state.tick };
+    hooks.event(state, { type: 'offer', from: c.p, to: c.target, kind: c.action });
+  } else if (c.action === 'accept') {
+    const kind = T.offer.kind; T.offer = null;
+    if (kind === 'peace') { setWar(state, c.p, c.target, false); N.rel[c.target] = T.rel[c.p] = 'peace'; feed(state, c.p, `${N.name} and ${T.name} made peace.`, 'peace'); }
+    else { N.rel[c.target] = T.rel[c.p] = 'ally'; feed(state, c.p, `${N.name} and ${T.name} are now allies.`, 'peace'); }
+  } else if (c.action === 'decline') { T.offer = null; feed(state, c.p, `${N.name} refused ${T.name}'s offer.`, 'diplo'); }
+}
+
+export function unitLabel(state, n, role) { const N = state.nations[n]; return UNIT_NAMES[role][N ? N.age : 0]; }

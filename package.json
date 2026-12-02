@@ -1,0 +1,12 @@
+{
+  "name": "warbox",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Warbox: a war of nations fought in a toy box.",
+  "type": "module",
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node tests/run.mjs",
+    "build": "node tools/build.mjs"
+  }
+}
