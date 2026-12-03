@@ -36,7 +36,7 @@ export class Renderer {
     setColorTable(colorOfNation);
     this.colorOf = colorOfNation;
     this.plate = renderPlate(map);
-    this.territoryCanvas = null; this.terrVer = -1;
+    this.territoryCanvas = null; this.terrVer = -1; this._groundKey = "";
     this.fitCamera();
   }
 
@@ -97,20 +97,14 @@ export class Renderer {
     if (!this.map) return;
     let ox = 0, oy = 0;
     if (this.shake > 0) { if (this.shakeOn !== false) { ox = (Math.random() - 0.5) * this.shake; oy = (Math.random() - 0.5) * this.shake; } this.shake = Math.max(0, this.shake - dt * 20); }
-    g.translate(ox, oy);
-    const ppt = this.ppt, z = this.cam.zoom;
-    const [px0, py0] = this.toScreen(-MARGIN, -MARGIN);
-    g.imageSmoothingEnabled = true;
-    // drop shadow of the box on the table
-    g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(px0 + 10, py0 + 14, this.plate.width * z, this.plate.height * z);
-    g.drawImage(this.plate, px0, py0, this.plate.width * z, this.plate.height * z);
-    if (state.regions) {
-      if (this.terrVer !== state.terrVer) {
-        this.territoryCanvas = renderTerritory(this.map, state.regions.map(r => r.owner), this.territoryCanvas);
-        this.terrVer = state.terrVer;
-      }
-      g.drawImage(this.territoryCanvas, px0, py0, this.plate.width * z, this.plate.height * z);
+    const ppt = this.ppt;
+    if (state.regions && this.terrVer !== state.terrVer) {
+      this.territoryCanvas = renderTerritory(this.map, state.regions.map(r => r.owner), this.territoryCanvas);
+      this.terrVer = state.terrVer; this._groundKey = '';
     }
+    this.drawGround(g, ox, oy, !!state.regions);
+    g.translate(ox, oy);
+    g.imageSmoothingEnabled = true;
     const view = { ppt, w: this.w, h: this.h, toScreen: (x, y) => this.toScreen(x, y) };
     this.fx.draw(g, view, this.fx.ground, this.sprites);
 
@@ -149,7 +143,8 @@ export class Renderer {
     }
     list.sort((a, b) => a.y - b.y);
     const k = ppt / UNIT, cw = CELL * k, ch = CELL * k, fy = FOOT_Y * k;
-    const sheet = this.sprites.canvas, t = this.time;
+    const sheet = this.sprites.canvas, t = this.time, d = this.dpr;
+    const SS = this.scaledSheet(k), cs = SS ? SS.cs : 0, f = cs / CELL;
     for (const it of list) {
       if (it.town) { drawTown(g, this, state, it.town, it.M, ppt, t); continue; }
       const s = it.s;
@@ -161,7 +156,8 @@ export class Renderer {
       let bob = walking ? -Math.abs(Math.sin(t * 13 + s.id)) * 1.4 * k * 2 : 0;
       if (s.atk > 3) bob -= 1.5 * k;
       const [srcx, srcy] = this.sprites.src(color, age, s.role, frame, s.face);
-      g.drawImage(sheet, srcx, srcy, CELL, CELL, sx - cw / 2, sy - fy + bob, cw, ch);
+      if (SS) g.drawImage(SS.canvas, srcx * f, srcy * f, cs, cs, Math.round(sx * d - cs / 2) / d, Math.round((sy + bob) * d - FOOT_Y * f) / d, cs / d, cs / d);
+      else g.drawImage(sheet, srcx, srcy, CELL, CELL, sx - cw / 2, sy - fy + bob, cw, ch);
       if (s.hit > 2) { g.fillStyle = 'rgba(255,255,255,0.55)'; g.beginPath(); g.arc(sx, sy - fy * 0.55, cw * 0.18, 0, 6.283); g.fill(); }
     }
 
@@ -210,12 +206,70 @@ export class Renderer {
       g.strokeStyle = rgba(ui.marker.col || '#ffffff', 1 - u); g.lineWidth = 3;
       g.beginPath(); g.ellipse(mx, my, 10 + u * 22, 5 + u * 11, 0, 0, 6.283); g.stroke();
     }
+    // tutorial marker: a pulsing gold ring with a bouncing arrow, and a glowing region outline
+    if (ui.beaconRegion >= 0) { g.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(this.time * 3)); this.outlineRegion(g, ui.beaconRegion, '#ffd24a', 5); g.globalAlpha = 1; }
+    const bp = ui.beacon || (ui.beaconRegion >= 0 && this.map.regions[ui.beaconRegion] ? { x: this.map.regions[ui.beaconRegion].cx, y: this.map.regions[ui.beaconRegion].cy } : null);
+    if (bp) {
+      const [bx, by] = this.toScreen(bp.x, bp.y), p = (this.time * 1.4) % 1;
+      if (bx < 30 || by < 90 || bx > this.w - 30 || by > this.h - 30) {
+        // off screen: an arrow on the edge of the view pointing at it
+        const cx = this.w / 2, cy = this.h / 2, dx = bx - cx, dy = by - cy;
+        const k = Math.min((this.w / 2 - 46) / Math.abs(dx || 1e-6), (this.h / 2 - 70) / Math.abs(dy || 1e-6));
+        const ex = cx + dx * k, ey = cy + dy * k, ang = Math.atan2(dy, dx), bob = Math.sin(this.time * 5) * 5;
+        g.save(); g.translate(ex + Math.cos(ang) * bob, ey + Math.sin(ang) * bob); g.rotate(ang);
+        g.fillStyle = '#ffd24a'; g.strokeStyle = INK; g.lineWidth = 3; g.lineJoin = 'round';
+        g.beginPath(); g.moveTo(22, 0); g.lineTo(0, -16); g.lineTo(0, -7); g.lineTo(-18, -7); g.lineTo(-18, 7); g.lineTo(0, 7); g.lineTo(0, 16); g.closePath(); g.fill(); g.stroke();
+        g.restore();
+      }
+      g.strokeStyle = rgba('#ffd24a', 1 - p); g.lineWidth = 4;
+      g.beginPath(); g.ellipse(bx, by, 14 + p * 30, 7 + p * 15, 0, 0, 6.283); g.stroke();
+      const ay = by - 40 - Math.abs(Math.sin(this.time * 4)) * 12;
+      g.fillStyle = '#ffd24a'; g.strokeStyle = INK; g.lineWidth = 3; g.lineJoin = 'round';
+      g.beginPath(); g.moveTo(bx, ay + 18); g.lineTo(bx - 13, ay); g.lineTo(bx - 5, ay); g.lineTo(bx - 5, ay - 14); g.lineTo(bx + 5, ay - 14); g.lineTo(bx + 5, ay); g.lineTo(bx + 13, ay); g.closePath();
+      g.fill(); g.stroke();
+    }
     if (ui.box) {
       const { x0, y0, x1, y1 } = ui.box;
       g.fillStyle = rgba('#ffffff', 0.12); g.strokeStyle = '#ffffff'; g.lineWidth = 1.5; g.setLineDash([6, 4]);
       g.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
       g.strokeRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)); g.setLineDash([]);
     }
+  }
+
+  // The box, its terrain and the territory colours, composed at device resolution whenever the camera moves.
+  // A still camera then costs one unscaled copy per frame instead of two scaled ones.
+  drawGround(g, ox, oy, territory) {
+    const d = this.dpr, W = Math.round(this.w * d), H = Math.round(this.h * d), z = this.cam.zoom;
+    const [px0, py0] = this.toScreen(-MARGIN, -MARGIN), pw = this.plate.width * z, ph = this.plate.height * z;
+    const key = `${px0},${py0},${z},${W},${H},${territory}`;
+    const c = this._ground || (this._ground = document.createElement('canvas'));
+    if (this._groundKey !== key) {
+      if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+      const gg = c.getContext('2d');
+      gg.setTransform(d, 0, 0, d, 0, 0); gg.imageSmoothingEnabled = true;
+      gg.fillStyle = TABLE; gg.fillRect(0, 0, this.w, this.h);
+      gg.fillStyle = 'rgba(0,0,0,0.35)'; gg.fillRect(px0 + 10, py0 + 14, pw, ph);   // the box's shadow on the table
+      gg.drawImage(this.plate, px0, py0, pw, ph);
+      if (territory && this.territoryCanvas) gg.drawImage(this.territoryCanvas, px0, py0, pw, ph);
+      this._groundKey = key;
+    }
+    g.save(); g.setTransform(1, 0, 0, 1, Math.round(ox * d), Math.round(oy * d)); g.drawImage(c, 0, 0); g.restore();
+  }
+
+  // The sprite sheet pre-scaled to the current zoom, in device pixels. Copying a sprite unscaled at whole
+  // pixels costs a fraction of a scaled copy, which is what keeps a thousand soldiers at 60 frames a second.
+  // While the zoom is changing the full-size sheet is scaled on the fly instead.
+  scaledSheet(k) {
+    const cs = Math.max(8, Math.round(CELL * k * this.dpr)), S = this._sheet;
+    if (S && S.cs === cs) return S;
+    if (this._sheetWant !== cs) { this._sheetWant = cs; this._sheetAt = this.time; return null; }
+    if (this.time - this._sheetAt < 0.12) return null;
+    const src = this.sprites.canvas, cols = src.width / CELL, rows = src.height / CELL;
+    const c = (S && S.canvas) || document.createElement('canvas');
+    c.width = cols * cs; c.height = rows * cs;
+    const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) g.drawImage(src, q * CELL, r * CELL, CELL, CELL, q * cs, r * cs, cs, cs);
+    return (this._sheet = { canvas: c, cs });
   }
 
   // Region labels: yield icon, name, rich star; the hovered or selected region gets a bright outline.

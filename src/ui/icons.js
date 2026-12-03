@@ -31,6 +31,7 @@ const I = {
   star: '<path d="M12 3l2.4 5.6 6 .6-4.6 4 1.4 6-5.2-3.2L6.8 19l1.4-6-4.6-4 6-.6z" fill="currentColor"/>',
   timer: '<circle cx="12" cy="13" r="8" fill="none" stroke-width="2.2"/><path d="M12 13V8.5M9.5 2.5h5" stroke-width="2.2"/>',
   map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" fill="currentColor"/><path d="M9 4v14M15 6v14" stroke-width="1.4" stroke="#f6e7c8"/>',
+  arrow: '<path d="M4 12h14" stroke-width="2.6"/><path d="M13 6l6 6-6 6" stroke-width="2.6"/>',
 };
 
 export function icon(name, size = 20, extra = '') {

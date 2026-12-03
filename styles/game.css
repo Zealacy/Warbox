@@ -39,6 +39,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #2a2233; col
 .res.bad { background: #ffd8d0; animation: pulse 1s steps(2) infinite; }
 @keyframes pulse { 50% { background: #ffb6a8; } }
 .res.army { color: var(--ink); border-left: 2px dashed #d8c7a6; border-radius: 0; }
+.res.tradeable { cursor: pointer; } .res.tradeable:hover, .res.tradeable.on { background: #f3e5c4; }
+.trade { position: fixed; top: 72px; left: 10px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; max-width: 330px; }
+.trade:empty { display: none; }
+.trade b { font-size: 14px; text-transform: capitalize; }
+.trade small { flex-basis: 100%; font-size: 12px; color: var(--muted); }
 .vs { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 18px; padding: 3px 8px; }
 .vs small { font-weight: 500; font-size: 12px; color: var(--muted); }
 .sw { width: 16px; height: 16px; border-radius: 5px; background: var(--c); border: 2.5px solid var(--ink); display: inline-block; flex: none; }
@@ -159,7 +164,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #2a2233; col
 .rank small { color: #cfc3dd; font-weight: 500; }
 .xpbar { width: 90px; height: 8px; background: #4a4458; border-radius: 6px; overflow: hidden; display: inline-block; }
 .xpbar i { display: block; height: 100%; background: var(--gold); }
-.credit { position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); color: #cfc3dd; font-size: 12px; opacity: .8; white-space: nowrap; }
+.credit { position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); color: #cfc3dd; font-size: 12px; white-space: nowrap; background: rgba(35, 29, 46, .72); border-radius: 999px; padding: 4px 12px; }
 .setup { padding: 20px 24px; width: min(760px, 100%); max-height: calc(100vh - 32px); overflow: auto; animation: pop .22s; }
 .setup h2 { margin: 0 0 14px; font-size: 28px; display: flex; align-items: center; gap: 10px; }
 .grid2 { display: grid; grid-template-columns: 130px 1fr; gap: 10px 14px; align-items: center; }
@@ -198,3 +203,16 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #2a2233; col
 .status { min-height: 20px; margin-top: 8px; font-weight: 600; color: var(--muted); }
 .status.bad { color: var(--red); }
 .srv { margin-top: 10px; } .srv summary { cursor: pointer; font-weight: 600; }
+
+/* ---------------------------------------------------------------- tutorial coach */
+.coach { position: fixed; right: 12px; top: 84px; width: 300px; padding: 10px 14px 12px; z-index: 6; animation: pop .25s; transition: background .2s; }
+.coach.good { background: #d9f5df; }
+.coach-h { display: flex; align-items: center; justify-content: space-between; }
+.coach-h small { font-weight: 700; color: #6d6178; letter-spacing: .03em; text-transform: uppercase; font-size: 11px; }
+.coach h3 { margin: 4px 0 4px; font-size: 21px; }
+.coach p { margin: 0 0 8px; font-size: 14.5px; line-height: 1.38; }
+.coach .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.coach .skip { font-size: 12px; color: #6d6178; margin-left: auto; }
+.btn.xs { padding: 3px; border-width: 2.5px; box-shadow: 0 3px 0 var(--ink); border-radius: 8px; }
+.coach-glow { outline: 4px solid var(--gold); outline-offset: 2px; animation: glow 1s ease-in-out infinite alternate; }
+@keyframes glow { from { outline-color: var(--gold); } to { outline-color: rgba(255, 210, 74, .25); } }

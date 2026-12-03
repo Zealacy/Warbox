@@ -22,7 +22,7 @@ export const hooks = {
     for (const R of state.regions) {
       if (R.owner !== sq.n) continue;
       const M = state.map.regions[R.id], d = (M.cx - sq.x) ** 2 + (M.cy - sq.y) ** 2;
-      if (d < bd && !enemyNearTown(state, R, sq.n, 5)) { bd = d; best = { x: M.cx, y: M.cy + 1.2 }; }
+      if (d < bd && !enemyNearTown(state, R, sq.n, 5)) { bd = d; best = { x: M.cx, y: M.cy + 1.2 * towardCentre(state.map, M)[1] }; }
     }
     const N = state.nations[sq.n];
     return best || (N && N.home) || null;
@@ -173,7 +173,7 @@ export function addNation(state, opts) {
 export function setCapital(state, n, rid) {
   const R = state.regions[rid], N = state.nations[n], M = state.map.regions[rid];
   R.owner = n; R.capital = true; R.level = 2; R.camp = false;
-  R.hp = R.mhp = KEEP.hp; N.capital = rid; N.home = { x: M.cx, y: M.cy + 1.4 };
+  R.hp = R.mhp = KEEP.hp; N.capital = rid; N.home = { x: M.cx, y: M.cy + 1.4 * towardCentre(state.map, M)[1] };
   state.terrVer++;
 }
 
@@ -183,7 +183,7 @@ export function spawnCamps(state) {
     const M = state.map.regions[R.id], [sx, sy] = towardCentre(state.map, M);
     const roles = M.rich ? ['line', 'ranged'] : M.campArchers ? ['ranged', 'line'] : ['line'];
     roles.forEach((role, k) => {
-      const sq = spawnSquad(state, 0, role, M.cx + (k - (roles.length - 1) / 2) * 2.2 * sx, M.cy + 0.8 * sy, { bandit: true, camp: R.id, size: role === 'line' ? (M.rich ? 8 : 6) : 5 });
+      const sq = spawnSquad(state, 0, role, M.cx + (k - (roles.length - 1) / 2) * 2.2 * sx, M.cy + 0.8 * sy, { bandit: true, camp: R.id, size: role === 'line' ? (M.rich ? 8 : 6) : 5, fx: 0, fy: sy });
       sq.order.fx = 0; sq.order.fy = sy;
     });
   }
@@ -201,6 +201,12 @@ export function tickWorld(state) {
     for (const R of state.regions) if (R.hp > 0) { R.hp *= TOTAL_WAR.wallMult; R.mhp *= TOTAL_WAR.wallMult; }
     hooks.event(state, { type: 'totalWar' });
     feed(state, -1, 'TOTAL WAR: income +50%, every wall weakened. Finish it!', 'war');
+  }
+  if (state.totalWar && !state.lastStand && state.tick >= state.settings.totalWarAt + TOTAL_WAR.lastStandAfter * TICK_RATE) {
+    state.lastStand = true;
+    for (const R of state.regions) if (R.hp > 0) { R.hp *= TOTAL_WAR.lastStandWallMult; R.mhp *= TOTAL_WAR.lastStandWallMult; }
+    hooks.event(state, { type: 'lastStand' });
+    feed(state, -1, `LAST STAND: walls crumble and can no longer be repaired. Holding ${Math.round(DOMINATION.lastStandShare * 100)}% of the map for ${DOMINATION.lastStandHold} s wins.`, 'war');
   }
   // economy (income is recomputed every second, applied every tick)
   if (state.tick % TICK_RATE === 0) for (const N of state.nations) if (N.id > 0 && N.alive) {
@@ -247,7 +253,7 @@ function tickRegion(state, R) {
   // construction
   if (R.build && --R.build.left <= 0) {
     const kind = R.build.kind; R.build = null; R.building = kind;
-    if (kind === 'fort') { R.mhp = R.hp = FORT.hp * AGES[N.age].stat * (N.doctrines.includes('fortified') ? 1.6 : 1) * (state.totalWar ? TOTAL_WAR.wallMult : 1); }
+    if (kind === 'fort') { R.mhp = R.hp = FORT.hp * AGES[N.age].stat * (N.doctrines.includes('fortified') ? 1.6 : 1) * (state.totalWar ? TOTAL_WAR.wallMult : 1) * (state.lastStand ? TOTAL_WAR.lastStandWallMult : 1); }
     hooks.event(state, { type: 'built', n: R.owner, x: M.cx, y: M.cy, kind });
     feed(state, R.owner, `${BUILDINGS[kind].name} finished at ${M.name}.`, 'build');
   }
@@ -256,14 +262,15 @@ function tickRegion(state, R) {
     const q = R.queue[0];
     if (--q.left <= 0) {
       R.queue.shift();
-      const sq = spawnSquad(state, R.owner, q.role, M.cx + 0.6, M.cy + 1.6, { home: R.id, fx: 0, fy: 1 });
+      const [sx, sy] = towardCentre(state.map, M);
+      const sq = spawnSquad(state, R.owner, q.role, M.cx + 0.6 * sx, M.cy + 1.6 * sy, { home: R.id, fx: 0, fy: sy });
       N.stats.trained++;
       hooks.event(state, { type: 'recruited', n: R.owner, x: M.cx, y: M.cy, role: q.role, sq: sq.id });
       if (N.rally) orderSquads(state, [sq], N.rally.x, N.rally.y, 'attack');
     }
   }
   // walls repair themselves in peace time
-  if (R.hp > 0 && R.hp < R.mhp && !enemyClose) R.hp = Math.min(R.mhp, R.hp + R.mhp * WALL_REPAIR * DT);
+  if (R.hp > 0 && R.hp < R.mhp && !enemyClose && !state.lastStand) R.hp = Math.min(R.mhp, R.hp + R.mhp * WALL_REPAIR * DT);
   // towers
   if (R.hp > 0 && (R.capital || R.building === 'fort')) {
     const spec = R.capital ? KEEP : FORT;
@@ -283,7 +290,8 @@ function tickRegion(state, R) {
   if (R.militiaCd > 0) R.militiaCd--;
   else if (enemyClose && (R.level >= 2 || R.capital)) {
     const size = R.capital ? MILITIA.capitalSize : MILITIA.size;
-    const sq = spawnSquad(state, R.owner, 'line', M.cx - 0.5, M.cy + 1.2, { militia: true, home: R.id, size });
+    const [sx, sy] = towardCentre(state.map, M);
+    const sq = spawnSquad(state, R.owner, 'line', M.cx - 0.5 * sx, M.cy + 1.2 * sy, { militia: true, home: R.id, size, fx: 0, fy: sy });
     R.militiaCd = (R.capital ? MILITIA.capitalCooldown : MILITIA.cooldown) * TICK_RATE;
     const foe = nearestHostile(state, R.owner, M.cx, M.cy, 8, null);
     if (foe) orderSquads(state, [sq], foe.x, foe.y, 'attack');
@@ -300,7 +308,7 @@ function tickRegion(state, R) {
       for (const [k, v] of Object.entries(full)) c[k] = Math.ceil(v / sq.size * REINFORCE.costShare);
       if (!canAfford(N, c)) continue;
       const slot = freeSlot(sq); if (slot < 0) continue;
-      pay(N, c); const s = addSoldier(state, sq, slot); s.x = s.px = M.cx; s.y = s.py = M.cy + 0.5;
+      pay(N, c); const s = addSoldier(state, sq, slot); s.x = s.px = M.cx; s.y = s.py = M.cy + 0.5 * towardCentre(state.map, M)[1];
       hooks.event(state, { type: 'reinforce', n: R.owner, x: M.cx, y: M.cy });
       break;
     }
@@ -404,9 +412,10 @@ export function checkVictory(state) {
   const held = new Map(); let total = state.regions.length;
   for (const R of state.regions) if (R.owner > 0) { const t = teamOf(state, R.owner); held.set(t, (held.get(t) || 0) + 1); }
   let lead = -1, most = 0; for (const [t, c] of held) if (c > most) { most = c; lead = t; }
-  if (most / total >= DOMINATION.share) {
-    if (!state.dom || state.dom.team !== lead) { state.dom = { team: lead, since: state.tick }; feed(state, -1, `${teamName(state, lead)} controls ${Math.round(DOMINATION.share * 100)}% of the map. Domination in ${DOMINATION.hold} s unless someone takes land back!`, 'war'); }
-    else if (state.tick - state.dom.since >= DOMINATION.hold * TICK_RATE) finish(state, lead, 'domination');
+  const share = dominationShare(state), hold = dominationHold(state);
+  if (most / total >= share) {
+    if (!state.dom || state.dom.team !== lead) { state.dom = { team: lead, since: state.tick }; feed(state, -1, `${teamName(state, lead)} controls ${Math.round(share * 100)}% of the map. Domination in ${hold} s unless someone takes land back!`, 'war'); }
+    else if (state.tick - state.dom.since >= hold * TICK_RATE) finish(state, lead, 'domination');
   } else state.dom = null;
   if (state.settings.limitAt && state.tick >= state.settings.limitAt) {
     const score = new Map();
@@ -415,6 +424,8 @@ export function checkVictory(state) {
     finish(state, best, 'time');
   }
 }
+export function dominationShare(state) { return state.lastStand ? DOMINATION.lastStandShare : DOMINATION.share; }
+export function dominationHold(state) { return state.lastStand ? DOMINATION.lastStandHold : DOMINATION.hold; }
 export function teamName(state, team) {
   const members = state.nations.filter(N => N.id > 0 && N.team === team);
   return members.map(N => N.name).join(' and ');

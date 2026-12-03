@@ -17,7 +17,9 @@ const TURN_MS = 50;                 // one simulation tick per turn (20 per seco
 const GRACE_MS = +(process.env.GRACE_MS || 45000);   // how long a match waits for a dropped player
 const MAX_MSG = 64 * 1024, MAX_SNAP = 8 * 1024 * 1024;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const CMD_TYPES = new Set(['order', 'claim', 'build', 'recruit', 'develop', 'age', 'doctrine', 'rally', 'surrender']);
+// AI fill-ins: the same personality on both sides of a mirrored slot pair, so AI-filled teams stay even
+const AI_PERSONALITY = ['opportunist', 'opportunist', 'warlord', 'warlord'];
+const CMD_TYPES = new Set(['order', 'claim', 'build', 'recruit', 'develop', 'age', 'doctrine', 'rally', 'surrender', 'trade']);
 
 // ------------------------------------------------------------ static files
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -217,7 +219,7 @@ const slotOf = (room, p) => room.slots.indexOf(p) + 1;
 function startMatch(room) {
   room.phase = 'playing'; room.turn = 0; room.log = []; room.pending = []; room.hashes = new Map(); room.rematch = new Set(); room.paused = null;
   room.seed = crypto.randomBytes(5).toString('hex');
-  const players = room.slots.map((p, i) => ({ slot: i + 1, name: p.ai ? ['Valdoria', 'Kesh', 'Orrin', 'Talmark'][i] : p.name, ai: p.ai ? { personality: ['warlord', 'architect', 'opportunist', 'merchant'][i], difficulty: p.difficulty } : null }));
+  const players = room.slots.map((p, i) => ({ slot: i + 1, name: p.ai ? ['Valdoria', 'Kesh', 'Orrin', 'Talmark'][i] : p.name, ai: p.ai ? { personality: AI_PERSONALITY[i], difficulty: p.difficulty } : null }));
   for (const p of room.slots) if (p && !p.ai && p.connected) { p.live = true; p.ws.send({ t: 'start', seed: room.seed, mode: room.mode, mapType: room.mapType, players, you: slotOf(room, p), code: room.code }); }
   broadcastRoom(room);
 }
@@ -235,7 +237,7 @@ function maybeUnpause(room) {
 function resume(room, p) {
   p.ws.send({ t: 'welcome', token: p.token, code: room.code });
   if (room.phase === 'lobby') { broadcastRoom(room); return; }
-  const players = room.slots.map((q, i) => ({ slot: i + 1, name: q.ai ? ['Valdoria', 'Kesh', 'Orrin', 'Talmark'][i] : q.name, ai: q.ai ? { personality: ['warlord', 'architect', 'opportunist', 'merchant'][i], difficulty: q.difficulty } : null }));
+  const players = room.slots.map((q, i) => ({ slot: i + 1, name: q.ai ? ['Valdoria', 'Kesh', 'Orrin', 'Talmark'][i] : q.name, ai: q.ai ? { personality: AI_PERSONALITY[i], difficulty: q.difficulty } : null }));
   p.ws.send({ t: 'start', seed: room.seed, mode: room.mode, mapType: room.mapType, players, you: slotOf(room, p), code: room.code, resume: true });
   if (p.aiTook && room.phase === 'playing') { p.aiTook = false; room.pending.push({ p: slotOf(room, p), type: 'aiControl', on: false }); }
   requestSnap(room, [...(room.snapWait || []).filter(w => w !== p), p]);
@@ -277,7 +279,7 @@ function sanitize(c) {
   const out = { type: c.type };
   for (const k of ['region', 'x', 'y', 'target']) if (c[k] !== undefined) { const v = Number(c[k]); if (!Number.isFinite(v) || Math.abs(v) > 10000) return null; out[k] = Math.round(v * 100) / 100; }
   if (c.type === 'rally' && c.x === null) out.x = null;
-  for (const k of ['kind', 'role', 'mode', 'id', 'action']) if (c[k] !== undefined) { if (typeof c[k] !== 'string' || c[k].length > 20) return null; out[k] = c[k]; }
+  for (const k of ['kind', 'role', 'mode', 'id', 'action', 'give', 'get']) if (c[k] !== undefined) { if (typeof c[k] !== 'string' || c[k].length > 20) return null; out[k] = c[k]; }
   if (c.squads !== undefined) { if (!Array.isArray(c.squads) || c.squads.length > 200) return null; out.squads = c.squads.map(v => v | 0); }
   return out;
 }

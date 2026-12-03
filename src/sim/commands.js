@@ -1,6 +1,6 @@
 // Every player and AI action is a command: validated, then applied inside the simulation tick.
 // validate() returns null when allowed, or a sentence saying why not (shown on disabled buttons).
-import { ROLES, BUILDINGS, RECRUIT, AGES, DOCTRINES, CLAIM, TICK_RATE, UNIT_NAMES, DIPLOMACY } from '../config.js';
+import { ROLES, BUILDINGS, RECRUIT, AGES, DOCTRINES, CLAIM, TICK_RATE, UNIT_NAMES, DIPLOMACY, TRADE } from '../config.js';
 import { orderSquads, hostile } from './units.js';
 import { claimCost, buildingCost, recruitCost, ageCost, developCost, canAfford, pay, shortfall, isAdjacentToOwned, enemyNearTown,
   feed, nameOf, setWar, eliminate } from './world.js';
@@ -62,9 +62,14 @@ export function validate(state, c) {
       return null;
     }
     case 'rally': return null;
+    case 'trade': {
+      const K = ['food', 'wood', 'gold'];
+      if (!K.includes(c.give) || !K.includes(c.get) || c.give === c.get) return 'Choose two different resources to trade.';
+      return N.res[c.give] < TRADE.lot ? `You need ${TRADE.lot} ${c.give} to trade.` : null;
+    }
     case 'diplo': {
       const T = state.nations[c.target]; if (!T || !T.alive || T.id === c.p || T.id === 0) return 'Unknown nation.';
-      if (state.mode !== 'sp') return 'Teams are fixed in multiplayer.';
+      if (state.mode === 'mp') return 'Teams are fixed in multiplayer.';
       const atWar = state.war[c.p * 8 + c.target] === 1, allied = N.rel[c.target] === 'ally';
       if (c.action === 'war') return atWar ? 'Already at war.' : null;
       if (c.action === 'peace') return !atWar ? 'You are not at war.' : null;
@@ -74,6 +79,7 @@ export function validate(state, c) {
     }
     case 'surrender': return null;
     case 'aiControl': return null;
+    case 'grant': return state.mode === 'tutorial' ? null : 'Only the tutorial hands out resources.';
   }
   return 'Unknown command.';
 }
@@ -126,9 +132,11 @@ export function applyCommand(state, c, hooks) {
       for (const R of state.regions) if (R.owner === c.p && R.building === 'fort' && c.id === 'fortified') { R.mhp *= 1.6; R.hp *= 1.6; }
       break;
     }
+    case 'trade': N.res[c.give] -= TRADE.lot; N.res[c.get] += TRADE.get; hooks.event(state, { type: 'trade', n: c.p, give: c.give, get: c.get }); break;
     case 'rally': N.rally = c.x === null || c.x === undefined ? null : { x: +c.x, y: +c.y }; break;
     case 'diplo': diplomacy(state, c, hooks); break;
     case 'surrender': N.surrendered = c.reason === 'left' ? 'left' : true; state.surrenderTick = state.tick; eliminate(state, c.p, -1); break;
+    case 'grant': for (const k of ['food', 'wood', 'gold']) N.res[k] += Math.max(0, Math.min(5000, +c[k] || 0)); break;
     case 'aiControl': N.aiControl = !!c.on; if (!c.on && N.human) N.ai = null; feed(state, c.p, c.on ? `${N.name} lost connection. An AI commands their nation until they return.` : `${N.name} is back in command.`, 'diplo'); break;
   }
   return null;

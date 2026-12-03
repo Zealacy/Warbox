@@ -105,6 +105,7 @@ export class Audio {
         case 'captured': if (e.n === me || e.from === me) this.ui(e.n === me ? 'fanfare' : 'alarm'); break;
         case 'fortFall': if (v > 0.05) { this.tone('sine', 55, t, 0.01, 0.9, 0.6, null, 30); this.hiss(t, 0.01, 0.8, 0.5, 'lowpass', 500, 0.7); } break;
         case 'militia': if (e.n === me && this.allow('mil', 2000)) this.roll(t, 0.6); break;
+        case 'totalWar': case 'lastStand': this.ui('alarm'); this.roll(t + 0.8, 1.4); break;
       }
     }
   }

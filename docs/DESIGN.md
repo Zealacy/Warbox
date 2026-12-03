@@ -13,16 +13,18 @@ The world is a hand-made diorama in a wooden box, and your nation is an army of 
    - **Food** keeps armies alive. Every soldier eats, so farmland sets how big your army can be.
    - **Wood** buys expansion, buildings and siege.
    - **Gold** recruits soldiers and buys the next age.
+   - A surplus can be **traded** at half value (100 for 50), so lopsided land is never a dead end, but the right land is always better.
 3. **Build** one structure per region: a **Barracks** (recruit here), a **Fort** (towers, blocks capture), a **Market** (gold) or a **Workshop** (siege). Where you put each one is the strategy.
 4. **Fight** with squads of 2 to 12 toys in four roles: Line beats Shock, Shock beats Ranged and Siege, Ranged beats Line, and Siege breaks forts and capitals. Right-click a place to send them; they fight on their own. Beaten squads run home, and barracks refill them.
 5. **Advance** an age (Medieval → Gunpowder → Industrial → Modern). Units grow stronger and change look, and you pick one of two doctrines.
-6. **Win** by taking every rival capital (Conquest) or holding 65% of the map for 45 seconds (Domination).
+6. **Win** by taking every rival capital (Conquest) or holding 65% of the map for 45 seconds (Domination). Late in a match the pressure rises, so stalemates break and every match ends.
 
 ## A match, minute by minute
 
 - **Minute 1.** You see your capital, a ring of unclaimed regions with clear yield icons, and two bandit camps. You claim farmland, then forest, and recruit a first squad of spearmen to clear a camp for loot. Something pays off every 20 seconds.
 - **Minute 5.** Borders meet. You have a barracks on the front and a fort on the pass, and you face a choice: save 250 gold for the Gunpowder Age or spend it on knights to punish your rival's archers. The first real battle happens over a gold hill; the losers break and run home to refill.
-- **Minute 12.** Total War has begun: incomes up 50%, walls weakened. Industrial artillery shells a fort while armoured cars sweep the flanks. One push breaks through and the enemy capital's keep falls. The toy box shakes, the defeated toys topple, and the rematch button is one click away.
+- **Minute 8.** Total War (at minute 15 in single player): incomes rise by half and every wall weakens, so sitting behind forts stops paying.
+- **Minute 12.** The Last Stand: walls crumble and can't be repaired, and Domination needs only 55% of the map for 30 seconds. Industrial artillery shells a fort while armoured cars sweep the flanks. One push breaks through and the enemy capital's keep falls. The toy box shakes, the defeated toys topple, and the rematch button is one click away. If nobody breaks through, a multiplayer match ends at minute 15 and the highest score wins.
 
 ## Art direction: "Painted Toy Diorama"
 
@@ -37,7 +39,7 @@ The world is a hand-made diorama in a wooden box, and your nation is an army of 
 
 1. **A strategy game, not a sandbox.** No terrain painting, god powers or settler placement. You make decisions about regions, armies and ages.
 2. **Orders, not individuals.** Squads of toy soldiers with formations, counters, routing and reinforcement replace thousands of simulated civilians with genes and jobs.
-3. **Matches with an ending.** 10–15 minute matches, four ages in one match, Conquest and Domination victories, Total War pressure, and quick rematches. Endless mode is optional.
+3. **Matches with an ending.** 10–15 minute matches, four ages in one match, Conquest and Domination victories, Total War and Last Stand pressure, and quick rematches. Endless mode is optional.
 4. **Real multiplayer.** 1v1 and 2v2 rooms with codes, reconnect and rematch, built on a deterministic lockstep simulation. AI rivals have personalities and announce why they go to war.
 5. **A new look and feel.** The flat pixel world with its sphere view becomes a painted toy diorama with readable regions, bold team colours, animation, particles, music and a clean screen where the map dominates.
 
@@ -45,5 +47,6 @@ The world is a hand-made diorama in a wooden box, and your nation is an army of 
 
 - **Simulation:** fixed-step (20 ticks per second), deterministic, seeded, with no `Math.random` or trigonometry. It runs unchanged in the browser and in Node, for tests and AI-vs-AI balancing. Every player and AI action is a command.
 - **Rendering** is Canvas 2D at 60 FPS, interpolating between ticks, using pre-rendered sprite atlases and a terrain plate drawn once.
-- **Multiplayer:** a lockstep relay server. Clients send only commands; the server stamps them into 50 ms turns and keeps the command log, so reconnecting is a snapshot plus replay. Desyncs are caught with state checksums.
+- **Multiplayer:** a lockstep relay server. Clients send only commands; the server stamps them into 50 ms turns and keeps the command log, so reconnecting is a snapshot plus replay. Desyncs are caught with state checksums, and only the client that diverged reloads. Maps are exact mirrors (rotated for 1v1, mirrored both ways for 2v2), and every unit placement is mirrored too.
+- **Unlocks** are sideways: map types and the Large map size. Nothing unlocked makes an army stronger.
 - **Balance:** every number lives in `src/config.js`.

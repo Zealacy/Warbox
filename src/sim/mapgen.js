@@ -222,12 +222,13 @@ function tryGenerate({ seed, size = 'medium', type = 'continent', symmetry = nul
     used.add(name); R.name = name;
   }
   const hop = regionHops(regions, starts);
+  const farFromStarts = R => starts.every(s => { const dx = regions[s].cx - R.cx, dy = regions[s].cy - R.cy; return dx * dx + dy * dy >= BANDITS.minStartDist * BANDITS.minStartDist; });
   const decided = new Set();
   for (const R of regions) {
     if (decided.has(R.id)) continue;
     const group = [R.id, ...R.mirror]; group.forEach(g => decided.add(g));
     const rich = hop[R.id] >= 2 && next(rng) < 0.22;
-    const camp = hop[R.id] >= 2 && next(rng) < (rich ? BANDITS.richCampChance : BANDITS.campChance);
+    const camp = hop[R.id] >= 2 && next(rng) < (rich ? BANDITS.richCampChance : BANDITS.campChance) && group.every(g => farFromStarts(regions[g]));
     const archers = next(rng) < 0.5;
     for (const g of group) { regions[g].rich = rich; regions[g].camp = camp; regions[g].campArchers = archers; }
   }

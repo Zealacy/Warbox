@@ -3,12 +3,14 @@
 // Usage: node tests/mp_fairness.mjs [matches=12] [mode=1v1|2v2] [personality=warlord]
 import { createMatch, step } from '../src/sim/sim.js';
 import { TICK_RATE } from '../src/config.js';
-const games = +(process.argv[2] || 12), mode = process.argv[3] || '1v1', pers = process.argv[4] || 'warlord';
+const games = +(process.argv[2] || 12), mode = process.argv[3] || '1v1', pers = process.argv[4] || 'warlord', swap = process.argv[5] === 'swap';
 const n = mode === '2v2' ? 4 : 2, types = ['continent', 'highlands', 'rivers'];
 const wins = {}, how = {}, mins = [];
 for (let g = 0; g < games; g++) {
-  const players = Array.from({ length: n }, (_, i) => ({ name: 'P' + (i + 1), color: i + 1, team: mode === '2v2' ? (i % 2) + 1 : i + 1, ai: { personality: pers, difficulty: 'normal' } }));
-  const st = createMatch({ seed: 'fair' + g, mode: 'mp', type: types[g % 3], players });
+  // 'server' uses the personalities the multiplayer server gives AI fill-ins
+  const persOf = i => pers === 'server' ? ['opportunist', 'opportunist', 'warlord', 'warlord'][i] : pers;
+  const players = Array.from({ length: n }, (_, i) => ({ name: 'P' + (i + 1), color: i + 1, team: mode === '2v2' ? (i % 2) + 1 : i + 1, ai: { personality: persOf(i), difficulty: 'normal' } }));
+  const st = createMatch({ seed: 'fair' + g, mode: 'mp', type: types[g % 3], players, startOrder: swap ? (n === 2 ? [1, 0] : [1, 0, 3, 2]) : null });
   while (!st.over && st.tick < 20 * 60 * TICK_RATE) step(st, null);
   const w = st.over ? (mode === '2v2' ? 'team' + st.winner : 'P' + st.winner) : 'none';
   wins[w] = (wins[w] || 0) + 1; how[st.endHow] = (how[st.endHow] || 0) + 1; mins.push(st.tick / TICK_RATE / 60);

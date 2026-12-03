@@ -1,0 +1,124 @@
+// npm test: the checks that must always hold. Takes about a minute.
+//   determinism · save/load · fair mirrored maps · command validation · AI matches · multiplayer server
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { createMatch, step } from '../src/sim/sim.js';
+import { serialize, deserialize, checksum } from '../src/sim/state.js';
+import { mirrorsOf } from '../src/sim/mapgen.js';
+import { validate } from '../src/sim/commands.js';
+import { TICK_RATE } from '../src/config.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+let failed = 0;
+async function check(name, fn) {
+  const t0 = Date.now();
+  try { const note = await fn(); console.log(`  ok   ${name}${note ? ' · ' + note : ''} (${((Date.now() - t0) / 1000).toFixed(1)} s)`); }
+  catch (e) { failed++; console.log(`  FAIL ${name}\n       ${e && e.stack ? e.stack.split('\n').slice(0, 3).join('\n       ') : e}`); }
+}
+const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
+const ais = (n, mp) => Array.from({ length: n }, (_, i) => ({ name: 'N' + (i + 1), color: i + 1, team: mp && n === 4 ? (i % 2) + 1 : i + 1,
+  ai: { personality: ['warlord', 'architect', 'merchant', 'opportunist'][i % 4], difficulty: ['easy', 'normal', 'hard'][i % 3] } }));
+const run = (st, ticks, cmds) => { for (let i = 0; i < ticks && !st.over; i++) step(st, cmds ? cmds(st) : null); return st; };
+
+console.log('Warbox tests');
+
+await check('same seed and commands give the same match', () => {
+  const play = () => run(createMatch({ seed: 'det', mode: 'sp', size: 'small', players: ais(4) }), 90 * TICK_RATE,
+    st => st.tick % 37 === 0 ? [{ p: 1, type: 'recruit', region: st.nations[1].capital, role: 'line' }] : null);
+  const a = play(), b = play();
+  assert(checksum(a) === checksum(b), `checksums differ: ${checksum(a)} vs ${checksum(b)}`);
+  return `tick ${a.tick}, ${a.soldiers.length} soldiers`;
+});
+
+await check('a saved match continues exactly like the original', () => {
+  const st = run(createMatch({ seed: 'save', mode: 'sp', size: 'small', players: ais(3) }), 60 * TICK_RATE);
+  const copy = deserialize(serialize(st));
+  assert(checksum(copy) === checksum(st), 'checksum changed on load');
+  run(st, 40 * TICK_RATE); run(copy, 40 * TICK_RATE);
+  assert(checksum(copy) === checksum(st), 'diverged after loading');
+});
+
+await check('multiplayer maps are exact mirrors', () => {
+  let maps = 0;
+  for (const type of ['continent', 'highlands', 'rivers']) for (const n of [2, 4]) for (const seed of ['a', 'b', 'c']) {
+    const st = createMatch({ seed: 'sym-' + seed, mode: 'mp', type, players: ais(n, true) }), m = st.map;
+    for (let i = 0; i < m.tiles.length; i++) for (const j of mirrorsOf(i, m.w, m.h, m.symmetry)) {
+      assert(m.tiles[i] === m.tiles[j], `${type}/${n}/${seed}: tile ${i} differs from its mirror ${j}`);
+      if (m.region[i] >= 0) assert(m.regions[m.region[j]].mirror.length === m.regions[m.region[i]].mirror.length, 'region mirror mismatch');
+    }
+    for (const M of m.regions) for (const j of M.mirror) {
+      const K = m.regions[j], key = R => JSON.stringify([R.type, R.camp, R.rich, R.campArchers, R.tiles, R.passable, R.adj.length]);
+      assert(key(M) === key(K), `${type}/${n}/${seed}: region ${M.id} and its mirror ${j} differ`);
+      assert(mirrorsOf(M.town, m.w, m.h, m.symmetry).includes(K.town), `${type}/${n}/${seed}: town ${M.id} is not mirrored`);
+    }
+    const caps = st.nations.slice(1).map(N => N.capital);
+    assert(m.regions[caps[0]].mirror.every(r => caps.includes(r)), 'capitals are not mirrored');
+    maps++;
+  }
+  return `${maps} maps`;
+});
+
+await check('commands are validated with a reason', () => {
+  const st = createMatch({ seed: 'val', mode: 'sp', size: 'small', players: [{ name: 'Me', human: true, team: 1 }, ...ais(1).map(p => ({ ...p, team: 2 }))] });
+  const N = st.nations[1], far = st.regions.find(R => R.owner === 0 && !st.map.regions[R.id].adj.some(a => st.regions[a].owner === 1));
+  assert(typeof validate(st, { p: 1, type: 'claim', region: far.id }) === 'string', 'claiming a far region was allowed');
+  assert(typeof validate(st, { p: 1, type: 'build', region: N.capital, kind: 'fort' }) === 'string', 'building on the capital was allowed');
+  assert(typeof validate(st, { p: 1, type: 'grant', gold: 1000 }) === 'string', 'grant allowed outside the tutorial');
+  N.res.gold = 0;
+  const why = validate(st, { p: 1, type: 'recruit', region: N.capital, role: 'line' });
+  assert(typeof why === 'string' && /gold/i.test(why), 'recruiting without gold should name the missing gold, got: ' + why);
+  assert(/100 gold/.test(validate(st, { p: 1, type: 'trade', give: 'gold', get: 'wood' }) || ''), 'trading without 100 gold should say so');
+  assert(typeof validate(st, { p: 1, type: 'trade', give: 'wood', get: 'wood' }) === 'string', 'trading wood for wood was allowed');
+  N.res.wood = 250; const wood = N.res.wood, gold = N.res.gold;
+  run(st, 1, s => s.tick === st.tick ? [{ p: 1, type: 'trade', give: 'wood', get: 'gold' }] : null);
+  assert(N.res.wood < wood - 95 && N.res.gold > gold + 45, `a trade should turn 100 wood into 50 gold: ${wood}/${gold} -> ${N.res.wood}/${N.res.gold}`);
+});
+
+await check('four AIs play a single-player match without errors', () => {
+  const st = run(createMatch({ seed: 'ai4', mode: 'sp', size: 'medium', players: ais(4) }), 6 * 60 * TICK_RATE);
+  const regions = st.nations.slice(1).map(N => st.regions.filter(R => R.owner === N.id).length);
+  assert(regions.every(r => r >= 3) || st.over, 'an AI failed to expand: ' + regions.join(','));
+  return `regions after 6 min: ${regions.join(', ')}`;
+});
+
+await check('an AI duel on a fair map ends by the time limit', () => {
+  const st = run(createMatch({ seed: 'duel', mode: 'mp', type: 'continent', players: ais(2, true) }), 16 * 60 * TICK_RATE);
+  assert(st.over, 'the match did not end');
+  return `${st.endHow} at ${(st.tick / TICK_RATE / 60).toFixed(1)} min`;
+});
+
+await check('multiplayer server: rooms, lockstep turns, commands', async () => {
+  if (typeof WebSocket === 'undefined') return 'skipped: this Node has no WebSocket client';
+  const port = 18000 + Math.floor(Math.random() * 2000);
+  const srv = spawn(process.execPath, [path.join(ROOT, 'server/server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    await new Promise((res, rej) => { srv.stdout.on('data', d => /Warbox server/.test(d) && res()); srv.on('exit', c => rej(new Error('server exited ' + c))); setTimeout(() => rej(new Error('server did not start')), 5000); });
+    const open = () => new Promise((res, rej) => { const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`); ws.inbox = []; ws.onmessage = e => ws.inbox.push(JSON.parse(e.data)); ws.onopen = () => res(ws); ws.onerror = rej; });
+    const wait = async (ws, pred, ms = 4000) => { const end = Date.now() + ms; for (;;) { const m = ws.inbox.find(pred); if (m) return m; if (Date.now() > end) throw new Error('timed out waiting for a message'); await new Promise(r => setTimeout(r, 20)); } };
+    const send = (ws, m) => ws.send(JSON.stringify(m));
+    const a = await open(), b = await open();
+    send(a, { t: 'create', mode: '1v1', mapType: 'continent', name: 'Ann' });
+    const code = (await wait(a, m => m.t === 'welcome')).code;
+    send(b, { t: 'join', code, name: 'Ben' }); await wait(b, m => m.t === 'welcome');
+    send(a, { t: 'start' }); assert((await wait(a, m => m.t === 'error')).msg, 'started before everyone was ready');
+    send(a, { t: 'ready', on: true }); send(b, { t: 'ready', on: true }); await new Promise(r => setTimeout(r, 100));
+    send(a, { t: 'start' });
+    const sa = await wait(a, m => m.t === 'start'), sb = await wait(b, m => m.t === 'start');
+    assert(sa.seed === sb.seed && sa.you === 1 && sb.you === 2, 'start messages disagree');
+    send(b, { t: 'cmd', c: { type: 'recruit', region: 3, role: 'line', p: 1 } });
+    send(b, { t: 'cmd', c: { type: 'grant', gold: 9999 } });
+    send(b, { t: 'cmd', c: { type: 'trade', give: 'food', get: 'gold' } });
+    await wait(a, m => m.t === 'turn' && m.c.some(c => c.type === 'trade'));
+    const cmds = a.inbox.filter(m => m.t === 'turn').flatMap(m => m.c), turn = a.inbox.find(m => m.t === 'turn' && m.c.length);
+    assert(cmds.length === 2 && cmds[0].type === 'recruit' && cmds[0].p === 2 && cmds[1].give === 'food' && cmds[1].get === 'gold',
+      'the server must stamp the sender, keep known commands and drop unknown ones: ' + JSON.stringify(cmds));
+    const tb = await wait(b, m => m.t === 'turn' && m.n === turn.n);
+    assert(JSON.stringify(tb.c) === JSON.stringify(turn.c), 'clients received different turns');
+    a.close(); b.close();
+    return `room ${code}, turn ${turn.n}`;
+  } finally { srv.kill(); }
+});
+
+console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed');
+process.exit(failed ? 1 : 0);

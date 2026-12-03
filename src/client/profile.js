@@ -1,7 +1,8 @@
 // Commander profile: rank from experience, and what it unlocks. Stored on this device only.
 // Unlocks add variety (new map types); nothing is ever sold and nothing gives a stronger army.
 const KEY = 'warbox2-profile';
-const UNLOCKS = { 'map:highlands': 2, 'map:rivers': 3 };
+const UNLOCKS = { 'map:highlands': 2, 'map:rivers': 3, 'size:large': 4 };
+export const UNLOCK_NAMES = { 'map:highlands': 'Highlands maps', 'map:rivers': 'Twin Rivers maps', 'size:large': 'Large maps' };
 
 export function profile() {
   try { const p = JSON.parse(localStorage.getItem(KEY)); if (p && typeof p.xp === 'number') return { wins: 0, matches: 0, ...p }; } catch (e) { /* fresh profile */ }
@@ -13,6 +14,7 @@ export function rankOf(xp) {
   return { level, frac: left / need, need };
 }
 export function unlocked(p, key) { return rankOf(p.xp).level >= (UNLOCKS[key] || 0); }
+export function unlockRank(key) { return UNLOCKS[key] || 0; }
 export function award({ won, minutes, difficulty }) {
   const p = profile(), before = rankOf(p.xp).level;
   const gain = Math.round((won ? 120 : 45) * ({ easy: 0.8, normal: 1, hard: 1.4 }[difficulty] || 1) + Math.min(60, minutes * 4));

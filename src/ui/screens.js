@@ -2,7 +2,7 @@
 import { MAP_SIZES, MAP_TYPES, DIFFICULTY, PERSONALITIES, NATION_COLORS } from '../config.js';
 import { icon } from './icons.js';
 import { listSaves, deleteSave, exportSave, importSave } from '../client/save.js';
-import { profile, rankOf, unlocked } from '../client/profile.js';
+import { profile, rankOf, unlocked, unlockRank } from '../client/profile.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 const seg = (name, opts, cur) => `<div class="seg" data-seg="${name}">${opts.map(([v, label, extra = '', locked = '']) => `<button class="${v === cur ? 'on' : ''}" data-v="${v}" ${locked ? `aria-disabled="true" data-title="Locked" data-tip="${esc(locked)}"` : extra ? `data-title="${esc(label)}" data-tip="${esc(extra)}"` : ''}>${esc(label)}${locked ? ' ' + icon('close', 12) : ''}</button>`).join('')}</div>`;
@@ -23,7 +23,7 @@ export class Screens {
     this.root.onpointerout = e => { if (e.target.closest('[data-tip]')) tip.classList.remove('on'); };
     this.root.onclick = e => {
       const s = e.target.closest('[data-seg] button');
-      if (s) { if (s.getAttribute('aria-disabled') === 'true') return; const name = s.parentElement.dataset.seg; this.setup[name] = isNaN(+s.dataset.v) ? s.dataset.v : +s.dataset.v; this.app.audio.ui('tap'); this.renderSetup(); return; }
+      if (s) { if (s.getAttribute('aria-disabled') === 'true') { this.app.audio.ui('deny'); return; } const name = s.parentElement.dataset.seg; this.setup[name] = isNaN(+s.dataset.v) ? s.dataset.v : +s.dataset.v; this.app.audio.ui('tap'); this.renderSetup(); return; }
       const b = e.target.closest('[data-go]'); if (!b) return;
       tip.classList.remove('on');
       if (b.getAttribute('aria-disabled') === 'true') { this.app.audio.ui('deny'); return; }
@@ -42,11 +42,11 @@ export class Screens {
         <div class="menu">
           <button class="btn gold big" data-go="setup">${icon('flag', 22)} Single player</button>
           <button class="btn big" data-go="mp">${icon('people', 22)} Multiplayer</button>
-          <button class="btn" data-go="tutorial">${icon('star', 20)} Tutorial <small>3 minutes</small></button>
+          <button class="btn" data-go="tutorial">${icon('star', 20)} Tutorial <small>5 minutes</small></button>
           <button class="btn" data-go="load" ${hasSave ? '' : 'aria-disabled="true" data-title="No saves yet" data-tip="Your games are saved automatically every minute and when you choose Save in the pause menu."'}>${icon('map', 20)} Load game</button>
           <button class="btn" data-go="settings">${icon('sound', 20)} Settings</button>
         </div>
-        <div class="rank" data-title="Commander rank" data-tip="You earn rank by playing matches; winning earns more. Ranks unlock new map types and starting doctrines.">${icon('crown', 18)} Rank ${rank.level} <span class="xpbar"><i style="width:${rank.frac * 100}%"></i></span> <small>${p.wins} wins · ${p.matches} matches</small></div>
+        <div class="rank" data-title="Commander rank" data-tip="You earn rank by playing matches; winning earns more. Ranks unlock new map types and larger maps. Nothing you unlock makes an army stronger.">${icon('crown', 18)} Rank ${rank.level} <span class="xpbar"><i style="width:${rank.frac * 100}%"></i></span> <small>${p.wins} wins · ${p.matches} matches</small></div>
       </div>
       <div class="credit">Warbox 2 · made with care · every battle is simulated toy by toy</div>`, 'title');
   }
@@ -61,7 +61,7 @@ export class Screens {
       <div class="card setup">
         <h2>${icon('flag', 26)} New game</h2>
         <div class="grid2">
-          <label>Map size</label>${seg('size', [['small', 'Small', '20 regions. Quick and close.'], ['medium', 'Medium', '30 regions.'], ['large', 'Large', '42 regions. Room to grow.']], s.size)}
+          <label>Map size</label>${seg('size', [['small', 'Small', '20 regions. Quick and close.'], ['medium', 'Medium', '30 regions.'], ['large', 'Large', '42 regions. Room to grow.', unlocked(p, 'size:large') ? '' : `Reach rank ${unlockRank('size:large')} to unlock.`]], s.size)}
           <label>Map type</label>${seg('type', typeOpts, s.type)}
           <label>Rivals</label>${seg('rivals', [[1, '1'], [2, '2'], [3, '3']], s.rivals)}
           <label>Difficulty</label>${seg('difficulty', Object.entries(DIFFICULTY).map(([k, d]) => [k, d.label, k === 'easy' ? 'Slower, gentler rivals. Good for learning.' : k === 'hard' ? 'Faster, richer rivals that counter your army.' : 'A fair fight.']), s.difficulty)}
@@ -109,4 +109,3 @@ export class Screens {
   }
 }
 
-export function unlockRank(key) { return { 'map:highlands': 2, 'map:rivers': 3 }[key] || 0; }

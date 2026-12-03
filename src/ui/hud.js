@@ -1,11 +1,12 @@
 // In-match interface: resources, age, clock, context panel (squads or region), feed, banners, minimap,
 // tooltips and the pause / end / doctrine dialogs. Every disabled button explains why.
 import { ROLES, ROLE_ORDER, ROLE_INFO, UNIT_NAMES, BUILDINGS, AGES, DOCTRINES, NATION_COLORS, TICK_RATE, REGION_YIELD,
-  LEVEL_MULT, RICH_MULT, MARKET_GOLD, DOMINATION, PERSONALITIES, CAPITAL_INCOME } from '../config.js';
+  LEVEL_MULT, RICH_MULT, MARKET_GOLD, DOMINATION, TOTAL_WAR, PERSONALITIES, CAPITAL_INCOME, TRADE } from '../config.js';
 import { icon } from './icons.js';
 import { validate } from '../sim/commands.js';
-import { claimCost, buildingCost, recruitCost, ageCost, nameOf } from '../sim/world.js';
+import { claimCost, buildingCost, recruitCost, ageCost, developCost, nameOf, dominationShare, dominationHold } from '../sim/world.js';
 import { fmtTime } from '../core/util.js';
+import { UNLOCK_NAMES } from '../client/profile.js';
 
 const RES = ['food', 'wood', 'gold'];
 const RES_TIP = {
@@ -27,6 +28,7 @@ export class Hud {
         <div class="card clock-card" id="hClock"></div>
         <div class="top-btns" id="hBtns"></div>
       </div>
+      <div class="card trade" id="hTrade"></div>
       <div class="feed" id="hFeed"></div>
       <div class="banner" id="hBanner"></div>
       <div class="notice" id="hNotice"></div>
@@ -36,6 +38,7 @@ export class Hud {
       <div class="tip" id="hTip"></div>
       <div class="modal" id="hModal"></div>`;
     this.$ = id => root.querySelector('#' + id);
+    this.ac = new AbortController();   // the root outlives this HUD, so its listeners are removed in destroy()
     this.mini = this.$('hMini').querySelector('canvas');
     this.miniG = this.mini.getContext('2d');
     this.miniDirty = true;
@@ -43,31 +46,40 @@ export class Hud {
     this.buildButtons();
     this.$('hMini').addEventListener('pointerdown', e => this.miniClick(e));
     this.$('hMini').addEventListener('pointermove', e => { if (e.buttons) this.miniClick(e); });
-    this.root.addEventListener('click', e => this.onClick(e));
+    this.root.addEventListener('click', e => this.onClick(e), { signal: this.ac.signal });
     this.selectionChanged();
     if (game.state.mode === 'battle') { this.$('hMini').style.display = 'none'; }
   }
-  destroy() { this.root.innerHTML = ''; }
+  destroy() { this.ac.abort(); this.root.innerHTML = ''; }
+  later(ms, fn) { return setTimeout(() => { if (!this.ac.signal.aborted) fn(); }, ms); }
   get st() { return this.game.state; }
   get me() { return this.game.me; }
   get N() { return this.st.nations[this.me]; }
 
   // ---------------------------------------------------------------- tooltips
   bindTips() {
-    const tip = this.$('hTip');
-    this.root.addEventListener('pointerover', e => {
-      const el = e.target.closest('[data-tip]'); if (!el) return;
-      const why = el.getAttribute('data-why');
-      tip.innerHTML = `<b>${el.getAttribute('data-title') || ''}</b>${el.getAttribute('data-tip')}${why ? `<div class="why">${icon('close', 12)} ${why}</div>` : ''}`;
-      tip.classList.add('on');
-      const r = el.getBoundingClientRect(), tr = tip.getBoundingClientRect();
-      let x = r.left + r.width / 2 - tr.width / 2, y = r.top - tr.height - 10;
-      if (y < 8) y = r.bottom + 10;
-      tip.style.left = Math.max(8, Math.min(window.innerWidth - tr.width - 8, x)) + 'px'; tip.style.top = y + 'px';
-    });
-    this.root.addEventListener('pointerout', e => { if (e.target.closest('[data-tip]')) tip.classList.remove('on'); });
+    const opt = { signal: this.ac.signal };
+    this.root.addEventListener('pointerover', e => { const el = e.target.closest('[data-tip]'); if (el) this.showTip(el); }, opt);
+    this.root.addEventListener('pointerout', e => { if (e.target.closest('[data-tip]')) this.hideTip(); }, opt);
+    document.addEventListener('pointermove', e => { this.px = e.clientX; this.py = e.clientY; }, opt);
   }
-  hideTip() { this.$('hTip').classList.remove('on'); }
+  showTip(el) {
+    const tip = this.$('hTip'), why = el.getAttribute('data-why');
+    this.tipEl = el;
+    tip.innerHTML = `<b>${el.getAttribute('data-title') || ''}</b>${el.getAttribute('data-tip')}${why ? `<div class="why">${icon('close', 12)} ${why}</div>` : ''}`;
+    tip.classList.add('on');
+    const r = el.getBoundingClientRect(), tr = tip.getBoundingClientRect();
+    let x = r.left + r.width / 2 - tr.width / 2, y = r.top - tr.height - 10;
+    if (y < 8) y = r.bottom + 10;
+    tip.style.left = Math.max(8, Math.min(window.innerWidth - tr.width - 8, x)) + 'px'; tip.style.top = y + 'px';
+  }
+  hideTip() { this.tipEl = null; this.$('hTip').classList.remove('on'); }
+  // a button redrawn under the pointer gets no pointerout: follow its replacement, or close the tip
+  refreshTip() {
+    if (!this.tipEl || this.tipEl.isConnected) return;
+    const at = this.px === undefined ? null : document.elementFromPoint(this.px, this.py), el = at && at.closest('[data-tip]');
+    if (el && this.root.contains(el)) this.showTip(el); else this.hideTip();
+  }
 
   buildButtons() {
     const sp = this.st.mode === 'sp' || this.st.mode === 'battle' || this.st.mode === 'tutorial';
@@ -84,11 +96,21 @@ export class Hud {
     this.t += dt;
     const st = this.st, N = this.N;
     if (!N) return;
-    if (this.t - (this.lastKey.res || 0) > 200) { this.lastKey.res = this.t; this.renderTop(); this.renderCtx(); this.renderHint(); }
+    if (this.t - (this.lastKey.res || 0) > 200) { this.lastKey.res = this.t; this.renderTop(); this.renderTrade(); this.renderCtx(); this.renderHint(); this.refreshTip(); }
     if (this.t - (this.lastKey.mini || 0) > 250) { this.lastKey.mini = this.t; this.drawMini(); }
-    if (st.over && !this.endShown) { this.endShown = true; setTimeout(() => this.showEnd(), 1600); }
+    if (st.over && !this.endShown) { this.endShown = true; this.later(1600, () => this.showEnd()); }
     if (N.pending && !this.doctrineShown && !st.over) this.showDoctrine();
     this.feedTick();
+  }
+
+  renderTrade() {
+    const k = this.tradeOpen;
+    if (!k || this.st.mode === 'battle') { this.set('hTrade', ''); return; }
+    const opts = RES.filter(o => o !== k).map(o => {
+      const why = validate(this.st, { p: this.me, type: 'trade', give: k, get: o });
+      return `<button class="btn sm" data-act="trade" data-give="${k}" data-get="${o}" ${why ? `aria-disabled="true" data-why="${esc(why)}"` : ''}>${icon(k, 16, 'r-' + k)}${TRADE.lot} ${icon('arrow', 14)} ${icon(o, 16, 'r-' + o)}${TRADE.get}</button>`;
+    }).join('');
+    this.set('hTrade', `<b>Trade ${k}</b>${opts}<small>You get half the value. Land of the right kind is always better.</small>`);
   }
 
   renderTop() {
@@ -104,7 +126,7 @@ export class Hud {
     const soldiers = st.soldiers.filter(s => s.n === this.me).length;
     this.set('hRes', RES.map(k => {
       const v = inc[k] || 0, low = k === 'food' && v < 0;
-      return `<div class="res ${low ? 'bad' : ''}" data-title="${k[0].toUpperCase() + k.slice(1)}" data-tip="${RES_TIP[k]}${k === 'food' ? ` Your army eats ${(inc.upkeep || 0).toFixed(1)} per second.` : ''}">${icon(k, 22, 'r-' + k)}<b>${fmt(N.res[k])}</b><small class="${v < 0 ? 'neg' : 'pos'}">${v >= 0 ? '+' : ''}${v.toFixed(1)}</small></div>`;
+      return `<div class="res tradeable ${low ? 'bad' : ''} ${this.tradeOpen === k ? 'on' : ''}" data-act="tradeopen" data-k="${k}" data-title="${k[0].toUpperCase() + k.slice(1)}" data-tip="${RES_TIP[k]}${k === 'food' ? ` Your army eats ${(inc.upkeep || 0).toFixed(1)} per second.` : ''} Click to trade it away.">${icon(k, 22, 'r-' + k)}<b>${fmt(N.res[k])}</b><small class="${v < 0 ? 'neg' : 'pos'}">${v >= 0 ? '+' : ''}${v.toFixed(1)}</small></div>`;
     }).join('') + `<div class="res army" data-title="Army" data-tip="Soldiers in your army. Food income above already pays for them.">${icon('people', 22)}<b>${soldiers}</b></div>`);
     // age
     let age = `<div class="age-name">${AGES[N.age].name.toUpperCase()} AGE</div>`;
@@ -117,9 +139,11 @@ export class Hud {
     // clock and goal
     let goal = '';
     const mode = st.settings.victory;
-    if (st.dom) goal = `<span class="warn">${esc(teamLabel(st, st.dom.team))} dominates: ${Math.max(0, DOMINATION.hold - Math.floor((st.tick - st.dom.since) / TICK_RATE))} s</span>`;
+    const lastStandAt = st.settings.totalWarAt + TOTAL_WAR.lastStandAfter * TICK_RATE;
+    if (st.dom) goal = `<span class="warn">${esc(teamLabel(st, st.dom.team))} dominates: ${Math.max(0, dominationHold(st) - Math.floor((st.tick - st.dom.since) / TICK_RATE))} s</span>`;
     else if (st.settings.totalWarAt && !st.totalWar) goal = `<span data-title="Total War" data-tip="At this time incomes rise by half and all walls weaken. Matches always reach a finish.">Total War in ${fmtTime(Math.max(0, st.settings.totalWarAt - st.tick), TICK_RATE)}</span>`;
-    else if (st.totalWar) goal = `<span class="warn">TOTAL WAR</span>`;
+    else if (st.lastStand) goal = `<span class="warn" data-title="Last Stand" data-tip="Walls cannot be repaired, and holding ${Math.round(dominationShare(st) * 100)}% of the map for ${dominationHold(st)} s wins.">LAST STAND${st.settings.limitAt ? ' · ends in ' + fmtTime(Math.max(0, st.settings.limitAt - st.tick), TICK_RATE) : ''}</span>`;
+    else if (st.totalWar) goal = `<span class="warn" data-title="Total War" data-tip="Incomes are up by half and walls are weaker. Next: the Last Stand, when walls crumble for good.">TOTAL WAR · Last Stand in ${fmtTime(Math.max(0, lastStandAt - st.tick), TICK_RATE)}</span>`;
     else goal = mode === 'endless' ? 'Endless' : mode === 'domination' ? `Hold ${Math.round(DOMINATION.share * 100)}% of the map` : 'Take every rival capital';
     this.set('hClock', `${icon('timer', 18)}<b>${fmtTime(st.tick, TICK_RATE)}</b><small>${goal}</small>`);
   }
@@ -169,7 +193,7 @@ export class Hud {
     const ownerName = neutral ? (R.camp ? 'Bandit camp' : 'Unclaimed village') : own ? 'Your land' : nameOf(st, R.owner);
     let html = `<div class="ctx-h"><b>${esc(M.name)}</b><span class="tag" style="--c:${neutral ? '#b9ad97' : this.col(R.owner).base}">${esc(ownerName)}</span></div>
       <div class="facts"><span data-title="${cap(M.type)}" data-tip="This region produces ${M.type}. Towns grow from level 1 to 3 in peace time, raising the yield.">${icon(M.type, 18)} +${yieldNow.toFixed(1)}/s ${M.rich ? '<b class="rich">RICH</b>' : ''}</span>
-      <span data-title="Town level" data-tip="Towns grow while no fighting happens nearby. Higher levels produce more and raise militia when attacked.">${'<i class="star on">' + icon('star', 14) + '</i>'.repeat(R.level)}${'<i class="star">' + icon('star', 14) + '</i>'.repeat(3 - R.level)}</span>
+      <span data-title="Town level" data-tip="Towns grow while no fighting happens nearby. Higher levels produce more and raise militia when attacked.">${('<i class="star on">' + icon('star', 14) + '</i>').repeat(R.level)}${('<i class="star">' + icon('star', 14) + '</i>').repeat(3 - R.level)}</span>
       ${R.capital ? `<span>${icon('crown', 16)} Capital</span>` : R.building ? `<span>${icon(R.building, 16)} ${BUILDINGS[R.building].name}</span>` : ''}</div>`;
     if (R.hp > 0 && R.mhp > 0) html += `<div class="bar2" data-title="Walls" data-tip="While the walls stand the town cannot be captured. Siege units wreck walls fastest."><i style="width:${(R.hp / R.mhp * 100).toFixed(0)}%"></i><span>${Math.ceil(R.hp)} / ${Math.ceil(R.mhp)}</span></div>`;
     if (R.claim) html += `<div class="bar2 gold"><i style="width:${((1 - R.claim.left / R.claim.total) * 100).toFixed(0)}%"></i><span>Claiming…</span></div>`;
@@ -178,6 +202,10 @@ export class Hud {
       const why = validate(st, { p: me, type: 'claim', region: rid });
       html += `<div class="row"><button class="btn gold" data-act="claim" ${why ? 'aria-disabled="true"' : ''} data-title="Claim ${esc(M.name)} (C)" data-tip="Your builders raise your flag over the village in ${7} seconds. Its ${M.type} joins your income." ${why ? `data-why="${esc(why)}"` : ''}>${icon('claim', 18)} Claim ${costHtml(claimCost(st, me))}</button></div>`;
     } else if (own) {
+      if (R.level < 3) {
+        const why = validate(st, { p: me, type: 'develop', region: rid }), gain = Math.round((LEVEL_MULT[R.level + 1] / LEVEL_MULT[R.level] - 1) * 100);
+        html += `<div class="row"><button class="btn sm" data-act="develop" ${why ? 'aria-disabled="true"' : ''} data-title="Develop to level ${R.level + 1} (E)" data-tip="Feed the town to grow it now: +${gain}% yield and a bigger militia. Towns also grow by themselves in peace time." ${why ? `data-why="${esc(why)}"` : ''}>${icon('star', 16)} Develop<span class="costs">${costHtml(developCost(st, me, R))}</span></button></div>`;
+      }
       if (!R.capital && !R.building && !R.build) {
         html += `<div class="sub">Build (one per region)</div><div class="row wrap">` + Object.entries(BUILDINGS).map(([k, B]) => {
           const why = validate(st, { p: me, type: 'build', region: rid, kind: k });
@@ -208,7 +236,7 @@ export class Hud {
     if (st.mode === 'battle') h = ui.selected.size ? 'Right-click to send your squads · Shift-click adds a squad · H holds' : 'Click a banner to select a squad · Q selects your whole army · Drag to move the map · Scroll to zoom';
     else if (this.rallyMode) h = 'Click the map to place your rally flag. Esc cancels.';
     else if (ui.selected.size) h = 'Right-click to attack-move · Ctrl+right-click to march · H holds · Esc deselects';
-    else if (ui.region >= 0) h = 'Keys: C claim · B F M G build · 1 2 3 4 recruit · T advance age';
+    else if (ui.region >= 0) h = 'Keys: C claim · E develop · B F K G build · 1 2 3 4 recruit · T advance age';
     else h = 'Click a region to claim or build · Click a banner to select a squad (Q: all) · Drag to move the map';
     this.set('hHint', h);
   }
@@ -223,8 +251,11 @@ export class Hud {
     switch (act) {
       case 'claim': g.send({ type: 'claim', region: rid }); break;
       case 'build': g.send({ type: 'build', region: rid, kind: b.dataset.kind }); break;
+      case 'develop': g.send({ type: 'develop', region: rid }); break;
       case 'recruit': g.send({ type: 'recruit', region: rid, role: b.dataset.role }); break;
       case 'age': g.send({ type: 'age' }); break;
+      case 'tradeopen': this.tradeOpen = this.tradeOpen === b.dataset.k ? null : b.dataset.k; this.renderTrade(); break;
+      case 'trade': g.send({ type: 'trade', give: b.dataset.give, get: b.dataset.get }); break;
       case 'hold': g.hold(); break;
       case 'selall': g.selectAll(); break;
       case 'rally': if (this.N.rally) g.send({ type: 'rally', x: null }); else this.startRally(); break;
@@ -239,11 +270,11 @@ export class Hud {
       case 'save': g.onExit && g.onExit('save'); break;
       case 'load': g.onExit && g.onExit('load'); break;
       case 'surrender': if (confirm('Surrender this match?')) { g.send({ type: 'surrender' }); this.closeModal(); } break;
-      case 'dip': g.send({ type: 'diplo', target: +b.dataset.n, action: b.dataset.a }); setTimeout(() => this.openDiplomacy(), 150); break;
+      case 'dip': g.send({ type: 'diplo', target: +b.dataset.n, action: b.dataset.a }); this.later(150, () => this.openDiplomacy()); break;
       case 'offer': g.send({ type: 'diplo', target: +b.dataset.n, action: b.dataset.a }); b.closest('.offer')?.remove(); break;
       case 'closemodal': this.closeModal(); break;
     }
-    setTimeout(() => { this.ctxKey = ''; this.renderCtx(); this.renderTop(); }, 60);
+    this.later(60, () => { this.ctxKey = ''; this.renderCtx(); this.renderTop(); this.renderTrade(); });
   }
   flashWhy(b) { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); const why = b.getAttribute('data-why'); if (why) this.toast(why, 'bad'); }
 
@@ -258,12 +289,13 @@ export class Hud {
       this.rallyMode = false; this.renderHint();
       c.removeEventListener('pointerdown', once, true);
     };
-    c.addEventListener('pointerdown', once, true);
+    c.addEventListener('pointerdown', once, { capture: true, signal: this.ac.signal });
   }
 
   onKey(e, k) {
     if (this.modalOpen) { if (k === 'escape' && this.modalClosable) { this.closeModal(); if (this.game.session.canPause) { this.game.session.paused = false; this.pauseChanged(); } return true; } return true; }
     const st = this.st, g = this.game, rid = g.ui.region;
+    if (k === 'escape' && this.tradeOpen) { this.tradeOpen = null; this.renderTrade(); this.renderTop(); return true; }
     if (k === 't') { this.clickAct('age'); return true; }
     if (k === 'm') { this.clickAct('sound'); return true; }
     if (k === 'n' && st.mode === 'sp') { this.openDiplomacy(); return true; }
@@ -279,11 +311,10 @@ export class Hud {
       return true;
     }
     if (rid >= 0) {
-      const map = { c: ['claim'], b: ['build', 'barracks'], f: ['build', 'fort'], g: ['build', 'workshop'] };
-      if (k === 'm' && e.shiftKey) return false;
+      const map = { c: ['claim'], b: ['build', 'barracks'], f: ['build', 'fort'], g: ['build', 'workshop'], e: ['develop'] };
       const a = map[k] || (k === 'k' ? ['build', 'market'] : null);
       if (a) {
-        const cmd = a[0] === 'claim' ? { type: 'claim', region: rid } : { type: 'build', region: rid, kind: a[1] };
+        const cmd = a[0] === 'build' ? { type: 'build', region: rid, kind: a[1] } : { type: a[0], region: rid };
         const why = validate(st, { p: this.me, ...cmd });
         if (why) { this.toast(why, 'bad'); g.audio && g.audio.ui('deny'); } else { g.send(cmd); g.audio && g.audio.ui('click'); }
         return true;
@@ -307,6 +338,7 @@ export class Hud {
       else if (e.type === 'age' && e.n === me) this.announce(`${AGES[e.age].name.toUpperCase()} AGE`, 'Your army and towns transform. Choose a doctrine.');
       else if (e.type === 'age' && e.n !== me) this.announce(`${nameOf(st, e.n)} reaches the ${AGES[e.age].name} Age`, '', 'small');
       else if (e.type === 'totalWar') this.announce('TOTAL WAR', 'Incomes +50%. Every wall is weakened.');
+      else if (e.type === 'lastStand') this.announce('LAST STAND', `Walls crumble and cannot be repaired. Hold ${Math.round(dominationShare(st) * 100)}% of the map to win.`, 'red');
       else if (e.type === 'war' && (e.a === me || e.b === me)) this.announce('WAR', e.reason || '', 'red');
       else if (e.type === 'eliminated') this.announce(e.n === me ? 'YOUR CAPITAL HAS FALLEN' : `${nameOf(st, e.n).toUpperCase()} HAS FALLEN`, '', e.n === me ? 'red' : '');
       else if (e.type === 'offer' && e.to === me) this.offer(e);
@@ -328,7 +360,7 @@ export class Hud {
   feedTick() { for (const d of this.$('hFeed').children) d.classList.toggle('old', this.t - d._t > 9000); }
   announce(title, sub, cls = '') {
     this.set('hBanner', `<div class="big ${cls}">${esc(title)}</div>${sub ? `<div class="subt">${esc(sub)}</div>` : ''}`);
-    clearTimeout(this._ann); this._ann = setTimeout(() => this.set('hBanner', this.game.session.paused ? '<div class="big">PAUSED</div>' : ''), 3200);
+    clearTimeout(this._ann); this._ann = this.later(3200, () => this.set('hBanner', this.game.session.paused ? '<div class="big">PAUSED</div>' : ''));
     this.game.audio && this.game.audio.ui(cls === 'red' ? 'alarm' : 'fanfare');
   }
   toast(text, cls) {
@@ -383,7 +415,7 @@ export class Hud {
       ${single ? `<button class="btn" data-act="save">Save game</button><button class="btn" data-act="load">Load game</button>` : ''}
       ${this.st.mode !== 'battle' && this.st.mode !== 'tutorial' ? `<button class="btn" data-act="surrender">Surrender</button>` : ''}
       <button class="btn" data-act="quit">Quit to title</button></div>
-      <div class="tiny keys">Keys: Q army · H hold · 1–4 recruit · C claim · B F K G build · T age · R rally · N nations · Space pause · M sound</div>`);
+      <div class="tiny keys">Keys: Q army · H hold · 1–4 recruit · C claim · E develop · B F K G build · T age · R rally · N nations · Space pause · M sound</div>`);
   }
   showDoctrine() {
     const N = this.N; if (this.doctrineDone === N.age) return;
@@ -401,7 +433,7 @@ export class Hud {
     const s = N.stats;
     this.modal(`<h2 class="${won ? 'win' : 'lose'}">${won ? 'Victory' : 'Defeat'}</h2><p class="lead">${lead}</p>
       <div class="stats"><div><b>${fmtTime(st.tick, TICK_RATE)}</b><small>Match time</small></div><div><b>${s.kills || 0}</b><small>Enemies defeated</small></div><div><b>${s.losses || 0}</b><small>Soldiers lost</small></div><div><b>${s.peak || 0}</b><small>Most regions</small></div><div><b>${AGES[N.age].name}</b><small>Final age</small></div></div>
-      ${this.game.reward ? `<p class="reward">${icon('crown', 18)} +${this.game.reward.gain} rank points · Rank ${this.game.reward.level}${this.game.reward.newly.length ? ' · Unlocked: ' + this.game.reward.newly.map(k => ({ 'map:highlands': 'Highlands maps', 'map:rivers': 'Twin Rivers maps' }[k] || k)).join(', ') : ''}</p>` : ''}
+      ${this.game.reward ? `<p class="reward">${icon('crown', 18)} +${this.game.reward.gain} rank points · Rank ${this.game.reward.level}${this.game.reward.newly.length ? ' · Unlocked: ' + this.game.reward.newly.map(k => UNLOCK_NAMES[k] || k).join(', ') : ''}</p>` : ''}
       <div class="col"><button class="btn gold" data-act="rematch">${st.mode === 'mp' ? 'Rematch' : 'Play again'}</button><button class="btn" data-act="quit">Title screen</button></div>`, false);
     this.game.audio && this.game.audio.ui(won ? 'victory' : 'defeat');
   }

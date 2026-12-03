@@ -1,38 +1,94 @@
 # Warbox
 
-A pixel-art world sandbox and nation survival game that runs entirely in the browser. There is nothing to install and no build step.
+**A war of nations fought in a toy box. Swords to tanks in fifteen minutes.**
+
+Claim land, choose what each region builds, send your armies at the enemy and race through four ages: Medieval, Gunpowder, Industrial and Modern. You give orders to squads and make the big decisions; the little painted soldiers do the fighting. Play against AI rivals with their own personalities, or against friends in 1v1 and 2v2.
+
+Warbox runs in the browser. Single player needs nothing installed.
+
+![Three nations fight over a border town at minute 4](docs/screenshots/battle.jpg)
 
 ## Play
 
-Open `index.html` in a browser. It works straight from disk (double-click it) or from any static web host, such as GitHub Pages.
+- **Online:** the GitHub Pages site for this repository (normally `https://zealacy.github.io/Warbox/`).
+- **Offline, one file:** run `npm run build`, then open `dist/Warbox.html` straight from disk. It holds the whole game.
+- **From this folder:** run `npm start` (Node 18 or newer) and open <http://localhost:8080>. Opening `index.html` directly from disk does not work, because browsers do not load ES modules from `file://` addresses. Use the one-file build for that.
 
-Saved games live in the browser that played them, tied to the address the game was opened from. To move a world to another browser or address, use **SAVE → EXPORT**, then **IMPORT FILE** in the new place.
+New players should start with **Tutorial** on the title screen. It is a short guided match that teaches by playing.
 
-## Code layout
+## How to play
 
-`index.html` holds the page markup and loads the files below in this order. The order matters: each later script builds on, and in places wraps, what the earlier ones defined.
-
-| File | What it does |
+| Do this | How |
 | --- | --- |
-| `css/style.css` | Base look: layout, panels, pixel font, mobile layout |
-| `js/game.js` | Core game: world generation, terrain, people, nations, buildings, ships, rendering and input |
-| `css/controls.css`, `js/controls.js` | Key rebinding, settings and housing maintenance |
-| `css/performance.css`, `js/performance.js` | Lower rendering cost |
-| `css/stability.css`, `js/stability.js` | Keeps errors from freezing the game; recovers a lost canvas |
-| `js/load-governor.js` | Adaptive load governor |
-| `js/survival.js` | Title screen and Survival mode: founding, player nation, builder, saves, war, upgrades, flags, conquest and hover help |
-| `js/game-over.js` | Game Over screen |
-| `css/streamlined-ui.css`, `js/event-feed.js` | Streamlined HUD; event feed limited to your own nation |
-| `css/tutorial.css`, `js/tutorial.js` | Welcome screen, interactive tutorial and the "next objectives" panel |
+| Select a squad | Click its flag. Shift-click adds more; drag a box to select several |
+| Select your whole army | **Q** |
+| Attack-move | Right-click the map. Squads fight anything hostile on the way |
+| March without stopping | Ctrl + right-click |
+| Hold position | **H** |
+| Claim a region | Click it, then **C** |
+| Develop a town (grow it now) | Click it, then **E** |
+| Build | Click your region, then **B** Barracks, **F** Fort, **K** Market or **G** Workshop |
+| Recruit | **1** Line, **2** Ranged, **3** Shock, **4** Siege (at the selected town, or your capital) |
+| Advance an age | **T** |
+| Trade a surplus | Click a resource at the top: 100 of it buys 50 of another |
+| Rally flag for new squads | **R**, then click |
+| Nations and diplomacy | **N** (single player) |
+| Move the camera | Drag, WASD or arrow keys; scroll to zoom; click the minimap |
+| Pause, sound, menu | **Space**, **M**, **Esc** |
 
-`docs/ROADMAP.md` holds the audit and the development plan. `CHANGELOG.md` lists what changed in each version.
+Every button that cannot be used says why when you hover over it.
 
-## Single-file copy
+**Counters:** Line beats Shock, Shock beats Ranged and Siege, Ranged beats Line, and Siege wrecks walls.
 
-To share the game as one HTML file, run:
+**Winning:** take every rival capital (Conquest), or hold most of the map for a while (Domination). Late in a match, pressure rises in two steps. **Total War** raises incomes by half and weakens every wall. The **Last Stand** follows: walls crumble and can't be repaired, and Domination needs less land. A multiplayer match also has a 15-minute limit, after which the highest score wins.
 
-```bash
-node tools/build-single-file.mjs
-```
+## Multiplayer
 
-This writes `dist/warbox.html` with every stylesheet and script inlined.
+1. Someone runs the server with `npm start` on a computer the other players can reach. The port defaults to 8080 and can be changed with `PORT=9000 npm start`. The server has no dependencies, and it serves the game files as well as the multiplayer connection.
+2. Everyone opens that server's address in a browser and chooses **Multiplayer**.
+3. One player creates a 1v1 or 2v2 room and shares the four-letter code. The others join with it. Empty slots can be filled with AI.
+4. Everyone presses **Ready**, and the host presses **Start**.
+
+Features:
+
+- **Fair maps:** each team's half of the map is an exact mirror of the other.
+- **Dropped players:** a player who drops can rejoin from the title screen (**Multiplayer → Rejoin**). The match pauses for up to 45 seconds while they reconnect. After that, an AI takes over their nation in 2v2 (and hands it back when they return); in 1v1 the absent player concedes.
+- **Rematch:** one click on the end screen.
+
+The game can also be played from GitHub Pages against a separately hosted server: enter its address under **Multiplayer → Server**. Pages is served over `https`, so the server must then be reachable over `wss://`, for example behind a TLS reverse proxy such as Caddy or nginx, or on a host that provides TLS.
+
+### Why lockstep
+
+The simulation is deterministic: fixed 20 ticks per second, seeded random numbers, and no floating-point functions that differ between machines. Every action is a command. Clients therefore send only their commands, and every client runs the same match.
+
+The server never simulates anything. It stamps commands into 50 ms turns, broadcasts them and keeps the log. This keeps traffic tiny, even with a thousand soldiers on the map, and the server cheap to run. The log also makes reconnecting simple: a snapshot from a player who is still connected, plus the turns since it.
+
+Clients exchange state checksums every five seconds. If one ever disagrees, the majority state wins and only the diverged client reloads.
+
+## Development
+
+| Command | What it does |
+| --- | --- |
+| `npm start` | Game and multiplayer server on port 8080 |
+| `npm test` | Determinism, map symmetry, save/load and AI-vs-AI checks |
+| `npm run build` | One-file offline build in `dist/Warbox.html` (no dependencies) |
+| `node tests/ai_match.mjs <seed> <size> <minutes>` | One headless four-AI match with a timeline |
+| `node tests/mp_fairness.mjs <games> <1v1/2v2> <personality>` | Mirrored AI duels: win rates per side and match lengths |
+
+Every balance number lives in `src/config.js`.
+
+| Folder | What's in it |
+| --- | --- |
+| `src/sim/` | The deterministic simulation: map generation, units, world rules, commands, AI. No DOM, so it runs in Node for tests and AI balancing |
+| `src/render/` | Canvas renderer: terrain plate, sprite atlas, towns, particles |
+| `src/ui/` | HUD, title and setup screens, icons, tutorial |
+| `src/client/` | Game loop, input, local session, saves, profile and unlocks |
+| `src/net/` | Multiplayer connection, lockstep session and lobby |
+| `src/audio/` | Procedural sound effects and music |
+| `server/` | Static file and lockstep relay server |
+| `docs/` | Audit of the old version, design, progress checklist |
+| `legacy/` | The original v10 single file and v11, kept untouched |
+
+## History
+
+Warbox 2 is a complete rebuild. The earlier pixel-art sandbox survives untouched in `legacy/`: `legacy/v10/` is the original single file and `legacy/v11/` is the last version before the rebuild. See `CHANGELOG.md` and `docs/AUDIT.md`, and `docs/screenshots/before-after.jpg` for the two side by side.

@@ -29,7 +29,8 @@ export function step(state, commands) {
 const NAMES = ['Valdoria', 'Kesh', 'Orrin', 'Talmark', 'Brenna', 'Ulvan', 'Corvane', 'Dresh', 'Hallow', 'Mirren', 'Sarn', 'Tovak'];
 
 // A full match: single player (sp) or multiplayer (mp). players: [{name, team, human, ai:{personality, difficulty}, color}]
-export function createMatch({ seed, mode = 'sp', size = 'medium', type = 'continent', players, victory = 'conquest', totalWar = true }) {
+// startOrder (optional) maps player k to a start position; tests use it to separate side bias from slot bias.
+export function createMatch({ seed, mode = 'sp', size = 'medium', type = 'continent', players, victory = 'conquest', totalWar = true, startOrder = null }) {
   const symmetry = mode === 'mp' ? (players.length > 2 ? 'mirror4' : 'rot180') : null;
   const sizeKey = mode === 'mp' ? (players.length > 2 ? 'teams' : 'duel') : size;
   const state = blankState({ seed, mode, map: { seed: String(seed), size: sizeKey, type, symmetry, players: players.length }, settings: { victory } });
@@ -38,7 +39,7 @@ export function createMatch({ seed, mode = 'sp', size = 'medium', type = 'contin
   if (mode === 'mp') state.settings.limitAt = MATCH_LIMIT.multiplayer * TICK_RATE;
   players.forEach((p, k) => {
     const N = addNation(state, { name: p.name || NAMES[k], color: p.color ?? (k + 1), team: p.team ?? k + 1, human: p.human, ai: p.ai ? initAI(p.ai) : null });
-    setCapital(state, N.id, map.starts[k]);
+    setCapital(state, N.id, map.starts[startOrder ? startOrder[k] : k]);
   });
   // everyone starts at war in multiplayer; in single player nations start at peace and declare war for reasons
   for (const A of state.nations) for (const B of state.nations) {

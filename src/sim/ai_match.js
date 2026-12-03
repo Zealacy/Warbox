@@ -1,11 +1,12 @@
 // Full-match AI: economy, buildings, ages, army composition, attacks, defence and diplomacy.
 // Deterministic (uses state.rng only) and acts only through commands, like a human player.
-import { ROLES, ROLE_ORDER, RECRUIT, TICK_RATE, AGES, DOCTRINES, BUILDINGS, PERSONALITIES, DIFFICULTY, FORT, KEEP, DIPLOMACY } from '../config.js';
+import { ROLES, ROLE_ORDER, RECRUIT, TICK_RATE, AGES, DOCTRINES, BUILDINGS, PERSONALITIES, DIFFICULTY, FORT, KEEP, DIPLOMACY, TRADE } from '../config.js';
 import { next } from '../core/rng.js';
 import { setMatchAI, issue } from './ai.js';
 import { validate } from './commands.js';
 import { hostile } from './units.js';
-import { incomeOf, ownedRegions, claimCost, recruitCost, ageCost, canAfford, feed, nameOf, setWar, enemyNearTown } from './world.js';
+import { incomeOf, ownedRegions, claimCost, recruitCost, ageCost, canAfford, feed, nameOf, setWar, enemyNearTown, towardCentre } from './world.js';
+const m0 = state => state.map;
 
 const power = s => s.hp * ROLES[s.role].dmg / ROLES[s.role].cd / 100;
 const atWar = (state, a, b) => state.war[a * 8 + b] === 1;
@@ -65,7 +66,7 @@ function defend(state, N, ai, ctx) {
   let sent = 0, need = t.p * 1.3;
   const chosen = [];
   for (const { sq } of free) { if (sent >= need) break; chosen.push(sq.id); sent += sq._m.reduce((a, s) => a + power(s), 0); }
-  if (chosen.length) { tryCmd(state, N, { type: 'order', squads: chosen, x: t.M.cx, y: t.M.cy + 0.5, mode: 'attack' }); ai.defending = state.tick; }
+  if (chosen.length) { tryCmd(state, N, { type: 'order', squads: chosen, x: t.M.cx, y: t.M.cy + 0.5 * towardCentre(m0(state), t.M)[1], mode: 'attack' }); ai.defending = state.tick; }
 }
 
 // ------------------------------------------------------------ economy
@@ -73,10 +74,19 @@ function economy(state, N, ai, D, P, ctx) {
   const m = state.map, inc = ctx.inc, own = ctx.own;
   const threatened = ctx.threats.length > 0;
   const soldiers = state.soldiers.filter(s => s.n === N.id).length;
+  // 0. trade a surplus for whatever runs short, keeping enough of everything for the next age
+  const K = ['food', 'wood', 'gold'], nextAge = ageCost(state, N.id) || {};
+  const keep = k => Math.max(k === 'food' ? 250 : 200, (nextAge[k] || 0) * 1.15);
+  const spare = K.filter(k => N.res[k] >= keep(k) + TRADE.lot).sort((a, b) => (N.res[b] - keep(b)) - (N.res[a] - keep(a)) || K.indexOf(a) - K.indexOf(b))[0];
+  const short = K.filter(k => N.res[k] < keep(k)).sort((a, b) => (keep(b) - N.res[b]) - (keep(a) - N.res[a]) || K.indexOf(a) - K.indexOf(b))[0];
+  if (spare && short && spare !== short) tryCmd(state, N, { type: 'trade', give: spare, get: short });
   // 1. claim land
   const claiming = state.regions.filter(R => R.claim && R.claim.by === N.id).length;
   const want = Math.round((6 + state.tick / (TICK_RATE * 40)) * P.expand * D.expand);
   if (claiming < 2 && own.length < want) {
+    // favour the kind of land whose income lags behind the others
+    const gross = { food: inc.food + (inc.upkeep || 0), wood: inc.wood, gold: inc.gold }, tot = Math.max(0.1, gross.food + gross.wood + gross.gold);
+    const need = {}; for (const k of K) need[k] = (0.34 - gross[k] / tot) * 12 + (k === 'food' && inc.food < 1 ? 2 : 0);
     const cands = [];
     for (const R of state.regions) {
       if (R.owner !== 0 || R.camp || R.claim) continue;
@@ -84,7 +94,6 @@ function economy(state, N, ai, D, P, ctx) {
       if (!M.adj.some(a => state.regions[a].owner === N.id)) continue;
       const cap = m.regions[N.capital];
       let score = 10 - Math.sqrt((M.cx - cap.cx) ** 2 + (M.cy - cap.cy) ** 2) * 0.12 + (M.rich ? 4 : 0);
-      const need = { food: (inc.food < 1.5 ? 3 : 0), wood: (N.res.wood < 60 ? 2 : 0), gold: 1 };
       score += need[M.type] || 0;
       if (enemyNearTown(state, R, N.id, 5)) score -= 20;
       cands.push({ R, score });
@@ -129,12 +138,14 @@ function economy(state, N, ai, D, P, ctx) {
   }
   // 5. recruit up to what food can feed
   const upkeepPer = 0.03;
-  const sustainable = Math.max(10, (inc.food + (inc.upkeep || 0)) / upkeepPer * 0.85);
+  // a food stockpile feeds extra soldiers for a while; a gold hoard raises the army we are willing to keep
+  const sustainable = Math.max(10, (inc.food + (inc.upkeep || 0) + N.res.food / 300) / upkeepPer * 0.85);
   // save for the next age once the army is decent (tech-minded nations save sooner)
   const minArmy = (28 + N.age * 22) / P.tech;
   const saving = !N.ageUp && !N.pending && N.age < 3 && soldiers >= minArmy && !threatened && state.tick > TICK_RATE * 120;
   const reserveForAge = saving ? (ageCost(state, N.id) || {}).gold || 0 : 0;
-  const cap = Math.min(sustainable, (20 + state.tick / (TICK_RATE * 4)) * P.aggression * (threatened ? 1.5 : 1));
+  const hoard = 1 + Math.max(0, N.res.gold - reserveForAge - 1000) / 2000;
+  const cap = Math.min(sustainable, (20 + state.tick / (TICK_RATE * 4)) * P.aggression * (threatened ? 1.5 : 1) * hoard);
   if (soldiers < cap && N.res.food > 5) {
     const role = chooseRole(state, N, ai, D, P, ctx);
     const spots = own.filter(R => (R.capital || (R.building === 'barracks' && !R.build) || (role === 'siege' && R.building === 'workshop' && !R.build)) && R.queue.length < 2);
@@ -192,7 +203,7 @@ function military(state, N, ai, D, P, ctx) {
     // gather at the capital's front door
     const cap = m.regions[N.capital];
     const idleFar = ctx.squads.filter(sq => sq.st === 'idle' && (sq.x - cap.cx) ** 2 + (sq.y - cap.cy) ** 2 > 64 && !camp);
-    if (idleFar.length && state.tick % (TICK_RATE * 10) < TICK_RATE * D.think) tryCmd(state, N, { type: 'order', squads: idleFar.map(s => s.id), x: cap.cx, y: cap.cy + 2.5, mode: 'attack' });
+    if (idleFar.length && state.tick % (TICK_RATE * 10) < TICK_RATE * D.think) tryCmd(state, N, { type: 'order', squads: idleFar.map(s => s.id), x: cap.cx, y: cap.cy + 2.5 * towardCentre(m, cap)[1], mode: 'attack' });
     return;
   }
   // choose a target town: weakest valuable enemy region touching our land, or their capital when strong
@@ -220,14 +231,14 @@ function military(state, N, ai, D, P, ctx) {
   const committed = state.totalWar || soldiers >= sustainable * 0.85 || N.res.gold > 2000;
   if (ratio >= (committed ? 0.85 : D.attackRatio / P.aggression) && !wallsBlock) {
     const go = ready.filter(sq => !attacking.includes(sq));
-    if (go.length) tryCmd(state, N, { type: 'order', squads: go.map(s => s.id), x: T.M.cx, y: T.M.cy + 0.6, mode: 'attack' });
+    if (go.length) tryCmd(state, N, { type: 'order', squads: go.map(s => s.id), x: T.M.cx, y: T.M.cy + 0.6 * towardCentre(m, T.M)[1], mode: 'attack' });
   } else {
     // stage at our town nearest the target and wait for reinforcements
     let best = null, bd = Infinity;
     for (const R of ctx.own) { const M = m.regions[R.id], d = (M.cx - T.M.cx) ** 2 + (M.cy - T.M.cy) ** 2; if (d < bd) { bd = d; best = M; } }
     if (best) {
       const stray = ctx.squads.filter(sq => sq.st === 'idle' && (sq.x - best.cx) ** 2 + (sq.y - best.cy) ** 2 > 25);
-      if (stray.length) tryCmd(state, N, { type: 'order', squads: stray.map(s => s.id), x: best.cx + (T.M.cx - best.cx) * 0.15, y: best.cy + (T.M.cy - best.cy) * 0.15 + 0.8, mode: 'attack' });
+      if (stray.length) tryCmd(state, N, { type: 'order', squads: stray.map(s => s.id), x: best.cx + (T.M.cx - best.cx) * 0.15, y: best.cy + (T.M.cy - best.cy) * 0.15 + 0.8 * towardCentre(m, best)[1], mode: 'attack' });
     }
   }
 }

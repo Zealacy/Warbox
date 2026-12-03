@@ -1,10 +1,18 @@
 // Squads and soldiers: formations, movement, targeting, combat, projectiles, routing.
 // Deterministic: only + - * / sqrt floor min max, iteration in array order, randomness from state.rng.
 import { ROLES, COUNTER, AGES, TICK_RATE, DT, TERRAIN_SPEED, TERRAIN_DEFENCE, HILL_RANGE_BONUS, T,
-  PROJECTILE_SPEED, PROJECTILE_BY_AGE, DAMAGE_JITTER, LEASH, ROUT_AT, ROUT_SPEED, REFORM_TIME, FORT, KEEP } from '../config.js';
+  PROJECTILE_SPEED, PROJECTILE_BY_AGE, DAMAGE_JITTER, LEASH, ROUT_AT, ROUT_SPEED, REFORM_TIME, FORT, KEEP, BANDITS } from '../config.js';
 import { next } from '../core/rng.js';
 
 const CELL = 2;
+// bandits guard their own camp and ignore anyone outside it, unless that someone just hit them
+function inCamp(state, sq, t, extra) {
+  if (sq.camp < 0) return true;
+  const angry = sq.hitAt !== undefined && state.tick - sq.hitAt < BANDITS.angryFor * TICK_RATE;
+  const r = (angry ? BANDITS.angryGuard : BANDITS.guard) + extra;
+  const M = state.map.regions[sq.camp], dx = t.x - M.cx, dy = t.y - M.cy;
+  return dx * dx + dy * dy <= r * r;
+}
 
 export function hostile(state, a, b) {
   if (a === b) return false;
@@ -205,6 +213,7 @@ export function updateSquads(state, hooks) {
         const R = ROLES[sq.role];
         const forced = sq.order.kind === 'move' && !sq.order.attack;
         let foe = forced ? null : nearestHostile(state, sq.n, sq.x, sq.y, R.engage + (sq.bandit ? 2 : 0), null);
+        if (foe && sq.bandit && !inCamp(state, sq, foe, 0)) foe = null;
         // squads support each other: if a friendly squad nearby is fighting, join in from further away
         if (!foe && !forced && !sq.bandit) {
           for (const o of state.squads) {
@@ -212,7 +221,7 @@ export function updateSquads(state, hooks) {
             foe = nearestHostile(state, sq.n, sq.x, sq.y, R.engage + 6, null); break;
           }
         }
-        const target = foe || (forced ? null : hooks.structureTarget(state, sq));
+        const target = foe || (forced || sq.bandit ? null : hooks.structureTarget(state, sq));
         if (target) { sq.seen = state.tick; if (sq.st !== 'fight') sq.st = 'fight'; }
         else if (sq.st === 'fight' && state.tick - sq.seen > 30) sq.st = sq.order.kind === 'move' ? 'move' : 'idle';
         // break and run when beaten
@@ -235,7 +244,7 @@ export function updateSquads(state, hooks) {
       // the formation anchor follows the fight so the squad re-forms where it stands
       let cx = 0, cy = 0; for (const s of sq._m) { cx += s.x; cy += s.y; } cx /= alive; cy /= alive;
       sq.x += (cx - sq.x) * 0.08; sq.y += (cy - sq.y) * 0.08;
-      if (sq.bandit && sq.camp >= 0) { const R = state.regions[sq.camp], d = Math.sqrt((sq.x - R.cx) ** 2 + (sq.y - R.cy) ** 2); if (d > 5) { sq.x += (R.cx - sq.x) * 0.05; sq.y += (R.cy - sq.y) * 0.05; } }
+      if (sq.bandit && sq.camp >= 0) { const M = state.map.regions[sq.camp], d = Math.sqrt((sq.x - M.cx) ** 2 + (sq.y - M.cy) ** 2); if (d > 5) { sq.x += (M.cx - sq.x) * 0.05; sq.y += (M.cy - sq.y) * 0.05; } }
       continue;
     }
     if (sq.st === 'idle') {
@@ -304,8 +313,8 @@ export function updateSoldiers(state, hooks) {
       }
       s.tgt = t ? t.id : -1;
       const fromSquad = Math.sqrt((s.x - sq.x) ** 2 + (s.y - sq.y) ** 2);
-      if (t && fromSquad > LEASH && !sq.bandit) { t = null; s.tgt = -1; }
-      const b = !t ? hooks.structureFor(state, s, sq) : null;
+      if (t && (sq.bandit ? !inCamp(state, sq, t, 2) : fromSquad > LEASH)) { t = null; s.tgt = -1; }
+      const b = !t && !sq.bandit ? hooks.structureFor(state, s, sq) : null;
       if (t || b) {
         const tx = t ? t.x : b.x, ty = t ? t.y : b.y;
         const d = Math.sqrt((tx - s.x) ** 2 + (ty - s.y) ** 2);
@@ -379,6 +388,7 @@ export function damage(state, t, amount, src, hooks) {
   const jitter = 1 + (next(state.rng) - 0.5) * 2 * DAMAGE_JITTER;
   const dmg = amount * jitter * TERRAIN_DEFENCE[tileAt(state, t.x, t.y)] * hooks.defenceMult(state, t);
   t.hp -= dmg; t.hit = 4;
+  if (t.n === 0 && src && src.n > 0) { const sq = state._sq.get(t.sq); if (sq) sq.hitAt = state.tick; }
   if (t.hp <= 0) {
     t.hp = 0;
     hooks.event(state, { type: 'die', x: t.x, y: t.y, n: t.n, role: t.role, face: t.face, age: nationAge(state, t.n), by: src ? src.n : -1 });

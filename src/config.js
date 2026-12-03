@@ -105,25 +105,30 @@ export const DEVELOP = { cost: { food: 110, wood: 40 }, perLevel: 1.6 };  // fee
 export const OVEREXTEND_FREE = 6;                 // regions you can hold before each extra one costs gold
 export const OVEREXTEND_GOLD = 0.12;
 export const CLAIM = { cost: { wood: 40, gold: 20 }, growth: 0.12, time: 7 };
+export const TRADE = { lot: 100, get: 50 };       // sell 100 of one resource for 50 of another, any time
 export const STARVE = { interval: 2, damage: 0.03 };   // with no food, every soldier loses 3% health every 2 s
 
 export const BUILDINGS = {
   barracks: { name: 'Barracks', key: 'B', cost: { wood: 70 },           time: 10, desc: 'Recruit squads here. Damaged squads refill here.' },
   fort:     { name: 'Fort',     key: 'F', cost: { wood: 80, gold: 40 }, time: 14, desc: 'Towers shoot invaders, defenders take less damage, and the town cannot be captured until it falls.' },
   market:   { name: 'Market',   key: 'K', cost: { wood: 60, gold: 20 }, time: 10, desc: '+1.6 Gold per second. Best deep inside your land.' },
-  workshop: { name: 'Workshop', key: 'W', cost: { wood: 90, gold: 50 }, time: 14, desc: 'Builds Siege units, the only real answer to forts and capitals.' },
+  workshop: { name: 'Workshop', key: 'G', cost: { wood: 90, gold: 50 }, time: 14, desc: 'Builds Siege units, the only real answer to forts and capitals.' },
 };
 export const FORT = { hp: 1100, towers: 2, dmg: 12, range: 6.5, cd: 1.4, defence: 0.85 };
 export const KEEP = { hp: 3600, towers: 3, dmg: 14, range: 7.5, cd: 1.2, defence: 0.85 };
 export const WALL_REPAIR = 0.015;                 // walls regain 1.5% of their strength per second when no enemy is near
 export const CAPTURE = { radius: 3, time: 10, fullAt: 6, decay: 2 };   // fullAt = attackers needed for full speed
 export const MILITIA = { size: 6, capitalSize: 9, cooldown: 45, capitalCooldown: 28, hpMult: 0.65, linger: 25 };
-export const BANDITS = { loot: { gold: 110, wood: 60 }, campChance: 0.35, richCampChance: 0.85 };
+// bandits guard their camp: they fight only enemies within `guard` tiles of it, or within `angryGuard` tiles
+// for `angryFor` seconds after being hit. No camp is closer than `minStartDist` tiles to a starting capital.
+export const BANDITS = { loot: { gold: 110, wood: 60 }, campChance: 0.35, richCampChance: 0.85, guard: 7, angryGuard: 12, angryFor: 10, minStartDist: 11 };
 
 // ---------------------------------------------------------------- match
-export const TOTAL_WAR = { incomeMult: 1.5, wallMult: 0.6, multiplayerAt: 540, singleplayerAt: 900 };
-export const DOMINATION = { share: 0.65, hold: 45 };
-export const MATCH_LIMIT = { multiplayer: 1080 };   // at 18:00 the highest score wins
+// Late-game pressure: Total War (more income, weaker walls), then the Last Stand (walls crumble, no repairs,
+// domination needs less land), then in multiplayer the time limit, where the highest score wins.
+export const TOTAL_WAR = { incomeMult: 1.5, wallMult: 0.6, multiplayerAt: 480, singleplayerAt: 900, lastStandAfter: 240, lastStandWallMult: 0.5 };
+export const DOMINATION = { share: 0.65, hold: 45, lastStandShare: 0.55, lastStandHold: 30 };
+export const MATCH_LIMIT = { multiplayer: 900 };   // at 15:00 the highest score wins
 
 // ---------------------------------------------------------------- AI
 export const DIFFICULTY = {
