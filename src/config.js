@@ -63,19 +63,19 @@ export const ROLE_INFO = {
 };
 
 export const RECRUIT = {
-  line:   { cost: { gold: 45, wood: 10 }, time: 8,  upkeep: 0.02 },   // upkeep = food per soldier per second
-  ranged: { cost: { gold: 40, wood: 30 }, time: 8,  upkeep: 0.02 },
-  shock:  { cost: { gold: 90 },           time: 11, upkeep: 0.06 },
-  siege:  { cost: { gold: 70, wood: 80 }, time: 14, upkeep: 0.14 },
+  line:   { cost: { gold: 45, wood: 10 }, time: 8,  upkeep: 0.03 },   // upkeep = food per soldier per second
+  ranged: { cost: { gold: 40, wood: 30 }, time: 8,  upkeep: 0.03 },
+  shock:  { cost: { gold: 90 },           time: 11, upkeep: 0.08 },
+  siege:  { cost: { gold: 70, wood: 80 }, time: 14, upkeep: 0.16 },
 };
 export const REINFORCE = { interval: 2.5, costShare: 0.9 };  // a squad at a friendly barracks regains a soldier every 2.5 s for 90% of its share of the price
 
 // ---------------------------------------------------------------- ages
 export const AGES = [
   { name: 'Medieval',   stat: 1.0, speed: 1.0,  costMult: 1.0,  cost: null,                     time: 0 },
-  { name: 'Gunpowder',  stat: 1.5, speed: 1.0,  costMult: 1.6, cost: { gold: 320, wood: 200 },  time: 22 },
-  { name: 'Industrial', stat: 2.2, speed: 1.12, costMult: 2.3, cost: { gold: 720, wood: 420 },  time: 26 },
-  { name: 'Modern',     stat: 3.2, speed: 1.25, costMult: 3.2, cost: { gold: 1250, wood: 700 }, time: 30 },
+  { name: 'Gunpowder',  stat: 1.5, speed: 1.0,  costMult: 1.6, cost: { gold: 300, wood: 180, food: 120 },  time: 22 },
+  { name: 'Industrial', stat: 2.2, speed: 1.12, costMult: 2.3, cost: { gold: 640, wood: 380, food: 260 },  time: 26 },
+  { name: 'Modern',     stat: 3.2, speed: 1.25, costMult: 3.2, cost: { gold: 1100, wood: 620, food: 420 }, time: 30 },
 ];
 export const UNDERDOG_AGE_DISCOUNT = 0.25;   // ages cost 25% less for a nation holding fewer regions than the leader
 export const DOCTRINES = {
@@ -94,14 +94,14 @@ export const DOCTRINES = {
 };
 
 // ---------------------------------------------------------------- economy
-export const START_RES = { food: 140, wood: 130, gold: 170 };
-export const CAPITAL_INCOME = { food: 1.6, wood: 1.3, gold: 1.7 };
+export const START_RES = { food: 100, wood: 130, gold: 170 };
+export const CAPITAL_INCOME = { food: 1.2, wood: 1.3, gold: 1.7 };
 export const REGION_YIELD = 1.0;                  // per second at town level 1
 export const RICH_MULT = 1.6;
 export const LEVEL_MULT = [0, 1, 1.6, 2.3];       // index = town level
 export const LEVEL_UP_TIME = [0, 40, 100];        // seconds of peace a town needs to reach level 2 and 3
 export const MARKET_GOLD = 1.6;
-export const DEVELOP = { cost: { gold: 90, wood: 50 }, perLevel: 1.6 };   // pay to raise a town one level now (level 2 costs x1, level 3 x1.6)
+export const DEVELOP = { cost: { food: 110, wood: 40 }, perLevel: 1.6 };  // feed a town to raise it one level now (level 2 costs x1, level 3 x1.6)
 export const OVEREXTEND_FREE = 6;                 // regions you can hold before each extra one costs gold
 export const OVEREXTEND_GOLD = 0.12;
 export const CLAIM = { cost: { wood: 40, gold: 20 }, growth: 0.12, time: 7 };

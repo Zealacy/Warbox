@@ -5,6 +5,8 @@ import { Input } from './input.js';
 import { Hud } from '../ui/hud.js';
 import { ROLES, ROLE_ORDER, BUILDINGS } from '../config.js';
 
+const NULL_HUD = { update() {}, events() {}, selectionChanged() {}, hover() {}, cameraMoved() {}, onKey() { return false; }, openMenu() {}, pauseChanged() {}, destroy() {}, closeModal() {} };
+
 export class Game {
   constructor({ canvas, hudRoot, session, colorOf, audio, onExit, options = {} }) {
     this.canvas = canvas; this.session = session; this.audio = audio; this.onExit = onExit; this.options = options;
@@ -12,14 +14,17 @@ export class Game {
     this.colorOf = colorOf;
     this.renderer.setMap(this.state.map, colorOf);
     this.ui = { selected: new Set(), region: -1, hoverRegion: -1, box: null, marker: null };
-    this.input = new Input(canvas, this);
-    this.hud = new Hud(hudRoot, this);
+    this.attract = !!options.attract;
+    this.renderer.shakeOn = options.shake !== false;
+    this.input = this.attract ? null : new Input(canvas, this);
+    this.hud = this.attract ? NULL_HUD : new Hud(hudRoot, this);
     this.running = false; this.last = 0;
     this.onResize = () => { this.renderer.resize(); };
     window.addEventListener('resize', this.onResize);
     const N = this.state.nations[this.me];
     const home = N && (N.capital >= 0 ? this.state.map.regions[N.capital] : null);
     if (home && !options.overview) { this.renderer.cam.zoom = Math.max(this.renderer.cam.zoom, 1.05); this.renderer.centerOn(home.cx, home.cy + 2); }
+    if (this.attract) { this.renderer.cam.zoom *= 1.9; this.drift = { x: this.state.map.w / 2, y: this.state.map.h / 2, t: 0 }; }
   }
 
   get state() { return this.session.state; }
@@ -35,10 +40,12 @@ export class Game {
     };
     requestAnimationFrame(loop);
   }
-  stop() { this.running = false; window.removeEventListener('resize', this.onResize); this.hud.destroy(); }
+  stop() { this.running = false; window.removeEventListener('resize', this.onResize); this.hud.destroy(); if (this.input) this.input.detach(); }
 
   frame(dt) {
-    this.input.tick(dt / 1000);
+    if (this.input) this.input.tick(dt / 1000);
+    if (this.attract) this.driftCamera(dt);
+    if (this.onFrame) this.onFrame();
     const events = this.session.update(dt);
     const st = this.state;
     if (events.length) {
@@ -53,6 +60,19 @@ export class Game {
   }
 
   send(cmd) { this.session.send(cmd); }
+
+  // Title-screen camera: glide towards wherever the fighting is.
+  driftCamera(dt) {
+    const d = this.drift, st = this.state;
+    if ((d.t -= dt) <= 0) {
+      d.t = 6000;
+      const f = st.squads.filter(q => q.st === 'fight');
+      const pick = f.length ? f[Math.floor(Math.random() * f.length)] : st.squads[Math.floor(Math.random() * st.squads.length)];
+      if (pick) { d.x = pick.x; d.y = pick.y; }
+    }
+    const c = this.renderer.cam, k = Math.min(1, dt / 2600);
+    this.renderer.centerOn(c.x + (d.x - c.x) * k, c.y + (d.y - c.y) * k);
+  }
 
   // ------------------------------------------------ picking
   squadAt(x, y) {

@@ -74,7 +74,7 @@ export class Screens {
           <button class="btn" data-go="title">Back</button>
           <button class="btn gold big" data-go="start">${icon('play', 20)} Start</button>
         </div>
-      </div>`, 'setup');
+      </div>`, 'dim');
     const seed = this.root.querySelector('#seed'); seed.oninput = () => { this.setup.seed = seed.value.replace(/[^\w -]/g, ''); };
   }
 
@@ -89,7 +89,7 @@ export class Screens {
         <span class="acts">${inMatch && s.slot !== 'auto' ? `<button class="btn sm gold" data-go="saveSlot" data-slot="${s.slot}">Overwrite</button>` : ''}<button class="btn sm ${inMatch ? '' : 'gold'}" data-go="loadSlot" data-slot="${s.slot}">Load</button><button class="btn sm" data-go="exportSave" data-slot="${s.slot}" data-title="Export" data-tip="Download this save as a file.">Export</button><button class="btn sm" data-go="delSave" data-slot="${s.slot}">Delete</button></span></div>`;
     }).join('');
     this.show(`<div class="card setup"><h2>${icon('map', 26)} ${inMatch ? 'Save or load' : 'Load game'}</h2>${rows}
-      <div class="row end"><label class="btn file">Import file<input type="file" accept=".json,application/json" id="impFile" hidden></label><button class="btn" data-go="${inMatch ? 'resumeMatch' : 'title'}">Back</button></div></div>`, 'setup');
+      <div class="row end"><label class="btn file">Import file<input type="file" accept=".json,application/json" id="impFile" hidden></label><button class="btn" data-go="${inMatch ? 'resumeMatch' : 'title'}">Back</button></div></div>`, 'dim');
     const f = this.root.querySelector('#impFile');
     f.onchange = async () => { try { await importSave(f.files[0]); this.load(inMatch); } catch (e) { alert(e.message); } };
   }
@@ -101,7 +101,7 @@ export class Screens {
         <label>Effects</label><input type="range" min="0" max="100" value="${Math.round(st.sfx * 100)}" id="sSfx">
         <label>Screen shake</label>${seg('shake', [['on', 'On'], ['off', 'Off']], st.shake ? 'on' : 'off')}
       </div>
-      <div class="row end"><button class="btn gold" data-go="title">Done</button></div></div>`, 'setup');
+      <div class="row end"><button class="btn gold" data-go="title">Done</button></div></div>`, 'dim');
     const m = this.root.querySelector('#sMusic'), f = this.root.querySelector('#sSfx');
     m.oninput = () => this.app.setSetting('music', m.value / 100);
     f.oninput = () => this.app.setSetting('sfx', f.value / 100);

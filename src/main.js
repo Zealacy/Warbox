@@ -1,20 +1,133 @@
-// Boot: stage 1 starts straight into a field battle.
-import { createBattle } from './sim/sim.js';
+// The app: title screen with a live AI battle behind it, setup, matches, saves, settings.
+import { createMatch, step } from './sim/sim.js';
+import { setWar } from './sim/world.js';
+import { spawnSquad, rebuildIndex } from './sim/units.js';
 import { LocalSession } from './client/session.js';
 import { Game } from './client/game.js';
 import { Audio } from './audio/audio.js';
+import { Screens } from './ui/screens.js';
+import { saveTo, loadFrom, deleteSave, exportSave } from './client/save.js';
+import { award } from './client/profile.js';
+import { PERSONALITIES, TICK_RATE } from './config.js';
 
-const canvas = document.getElementById('board');
-const hud = document.getElementById('hud');
-const audio = new Audio();
-let game = null;
+const NAMES = ['Valdoria', 'Kesh', 'Orrin', 'Talmark', 'Brenna', 'Ulvan', 'Corvane', 'Dresh', 'Hallow', 'Mirren', 'Sarn', 'Tovak', 'Esk', 'Lornhold'];
 
-function startBattle(seed) {
-  if (game) game.stop();
-  const state = createBattle({ seed });
-  const session = new LocalSession(state, 1);
-  game = new Game({ canvas, hudRoot: hud, session, colorOf: state.nations.map(n => n.color), audio, onExit: () => startBattle(String(Math.random()).slice(2, 8)), options: { overview: true } });
-  game.start();
-  window.__game = game;
+class App {
+  constructor() {
+    this.canvas = document.getElementById('board');
+    this.hud = document.getElementById('hud');
+    this.screens = new Screens(document.getElementById('screens'), this);
+    this.settings = loadSettings();
+    this.audio = new Audio(this.settings);
+    this.game = null;
+    this.autosaveAt = 0;
+    window.addEventListener('pointerdown', () => this.audio.unlock(), { once: false });
+    window.addEventListener('keydown', () => this.audio.unlock());
+    this.showTitle();
+  }
+
+  setSetting(k, v) { this.settings[k] = v; try { localStorage.setItem('warbox2-settings', JSON.stringify(this.settings)); } catch (e) { /* ignore */ } this.audio.apply(this.settings); }
+
+  stopGame() { if (this.game) { this.game.stop(); this.game = null; } this.hud.innerHTML = ''; }
+
+  run(state, me, opts = {}) {
+    this.stopGame();
+    const session = opts.session || new LocalSession(state, me);
+    this.game = new Game({ canvas: this.canvas, hudRoot: opts.attract ? null : this.hud, session, colorOf: state.nations.map(n => n.color), audio: this.audio,
+      onExit: kind => this.onExit(kind), options: { ...opts, shake: this.settings.shake } });
+    this.game.onFrame = () => this.everyFrame();
+    this.game.start();
+    window.__game = this.game;
+    if (!opts.attract) { this.screens.clear(); this.audio.music('match'); }
+  }
+
+  everyFrame() {
+    const g = this.game; if (!g || g.options.attract) return;
+    const st = g.state;
+    if (st.mode === 'sp' && !st.over && performance.now() > this.autosaveAt) { this.autosaveAt = performance.now() + 60000; if (st.tick > TICK_RATE * 20) saveTo('auto', st, g.me); }
+    if (st.over && !g.awarded && st.mode !== 'battle') {
+      g.awarded = true;
+      const N = st.nations[g.me];
+      if (N && st.mode !== 'tutorial') g.reward = award({ won: st.winner === N.team, minutes: st.tick / TICK_RATE / 60, difficulty: (this.lastSetup && this.lastSetup.difficulty) || 'normal' });
+    }
+  }
+
+  showTitle() {
+    this.stopGame();
+    const st = attractWorld();
+    this.run(st, -1, { attract: true });
+    this.screens.title();
+    this.audio.music('title');
+  }
+
+  go(action, data = {}) {
+    switch (action) {
+      case 'title': this.showTitle(); break;
+      case 'setup': this.screens.renderSetup(); break;
+      case 'start': this.startSingle(this.screens.setup); break;
+      case 'tutorial': import('./ui/tutorial.js').then(m => m.startTutorial(this)); break;
+      case 'mp': import('./net/lobby.js').then(m => m.openLobby(this)); break;
+      case 'load': this.screens.load(false); break;
+      case 'settings': this.screens.settings(this.settings); break;
+      case 'loadSlot': {
+        try { const { state, me } = loadFrom(data.slot); this.lastSetup = { ...(this.lastSetup || {}), difficulty: state.nations.find(n => n.ai)?.ai.difficulty || 'normal' }; this.run(state, me); }
+        catch (e) { alert('Could not load: ' + e.message); }
+        break;
+      }
+      case 'saveSlot': { const g = this.game; const err = saveTo(data.slot, g.state, g.me); if (err) alert(err); this.screens.load(true); break; }
+      case 'delSave': deleteSave(data.slot); this.screens.load(!!(this.game && !this.game.options.attract)); break;
+      case 'exportSave': exportSave(data.slot); break;
+      case 'resumeMatch': this.screens.clear(); if (this.game) { this.game.session.paused = false; this.game.hud.pauseChanged(); } break;
+    }
+  }
+
+  startSingle(setup) {
+    this.lastSetup = { ...setup };
+    const seed = setup.seed || String(Math.floor(Math.random() * 1e9));
+    const pool = Object.keys(PERSONALITIES);
+    const names = NAMES.slice().sort(() => Math.random() - 0.5);
+    const players = [{ name: names[0], human: true, color: setup.color, team: 1 }];
+    const colors = [1, 2, 3, 4].filter(c => c !== setup.color);
+    for (let i = 0; i < setup.rivals; i++) {
+      let p = setup.personalities[i];
+      if (!p || p === 'random') p = pool[Math.floor(Math.random() * pool.length)];
+      players.push({ name: names[i + 1], color: colors[i], team: i + 2, ai: { personality: p, difficulty: setup.difficulty } });
+    }
+    const st = createMatch({ seed, mode: 'sp', size: setup.size, type: setup.type, players, victory: setup.victory });
+    this.autosaveAt = performance.now() + 60000;
+    this.run(st, 1);
+  }
+
+  onExit(kind) {
+    if (kind === 'menu') this.showTitle();
+    else if (kind === 'rematch') {
+      if (this.game && this.game.session.online) this.game.session.rematch();
+      else if (this.lastSetup) this.startSingle({ ...this.lastSetup, seed: '' });
+      else this.showTitle();
+    } else if (kind === 'save' || kind === 'load') { if (this.game) { this.game.session.paused = true; this.game.hud.closeModal(); } this.screens.load(true); }
+  }
 }
-startBattle(new URLSearchParams(location.search).get('seed') || 'alpha');
+
+// A small four-nation war for the title screen: everyone already at war, armies on the march.
+function attractWorld() {
+  const pers = ['warlord', 'opportunist', 'architect', 'merchant'];
+  const st = createMatch({ seed: 'title-' + Math.floor(Math.random() * 1e6), mode: 'sp', size: 'small', type: 'continent',
+    players: pers.map((p, i) => ({ name: NAMES[i], color: i + 1, team: i + 1, ai: { personality: p, difficulty: 'hard' } })), victory: 'endless', totalWar: false });
+  for (const A of st.nations) for (const B of st.nations) if (A.id > 0 && B.id > A.id) { setWar(st, A.id, B.id, true); A.rel[B.id] = B.rel[A.id] = 'war'; }
+  for (const N of st.nations) {
+    if (N.id === 0) continue;
+    N.res.gold += 600; N.res.wood += 300; N.res.food += 300;
+    const M = st.map.regions[N.capital];
+    ['line', 'shock', 'ranged', 'line'].forEach((r, k) => spawnSquad(st, N.id, r, M.cx + (k - 1.5) * 2, M.cy + 2.5, { home: N.capital }));
+  }
+  rebuildIndex(st);
+  for (let i = 0; i < 40 * TICK_RATE; i++) step(st, null);
+  return st;
+}
+
+function loadSettings() {
+  const d = { music: 0.5, sfx: 0.8, shake: true };
+  try { return { ...d, ...JSON.parse(localStorage.getItem('warbox2-settings') || '{}') }; } catch (e) { return d; }
+}
+
+window.__app = new App();

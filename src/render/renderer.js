@@ -96,7 +96,7 @@ export class Renderer {
     g.fillStyle = TABLE; g.fillRect(0, 0, this.w, this.h);
     if (!this.map) return;
     let ox = 0, oy = 0;
-    if (this.shake > 0) { ox = (Math.random() - 0.5) * this.shake; oy = (Math.random() - 0.5) * this.shake; this.shake = Math.max(0, this.shake - dt * 20); }
+    if (this.shake > 0) { if (this.shakeOn !== false) { ox = (Math.random() - 0.5) * this.shake; oy = (Math.random() - 0.5) * this.shake; } this.shake = Math.max(0, this.shake - dt * 20); }
     g.translate(ox, oy);
     const ppt = this.ppt, z = this.cam.zoom;
     const [px0, py0] = this.toScreen(-MARGIN, -MARGIN);
@@ -203,6 +203,7 @@ export class Renderer {
       this.banners.push({ id: sq.id, x: sx, y: sy, n: sq.n });
     }
 
+    this.drawLabels(g, state, ui);
     // overlays from the UI: hovered region, order marker, box select
     if (ui.marker && this.time - ui.marker.t < 0.6) {
       const [mx, my] = this.toScreen(ui.marker.x, ui.marker.y), u = (this.time - ui.marker.t) / 0.6;
@@ -215,6 +216,41 @@ export class Renderer {
       g.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
       g.strokeRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)); g.setLineDash([]);
     }
+  }
+
+  // Region labels: yield icon, name, rich star; the hovered or selected region gets a bright outline.
+  drawLabels(g, state, ui) {
+    if (!state.regions || state.mode === 'battle') return;
+    const ppt = this.ppt;
+    for (const rid of [ui.hoverRegion, ui.region]) if (rid >= 0) this.outlineRegion(g, rid, rid === ui.region ? '#ffffff' : 'rgba(255,255,255,0.55)', rid === ui.region ? 3.5 : 2.5);
+    if (ppt < 16) return;
+    g.font = `600 ${Math.round(Math.min(14, 9 + ppt * 0.12))}px Fredoka, "Trebuchet MS", system-ui, sans-serif`;
+    g.textAlign = 'left'; g.textBaseline = 'middle';
+    for (const R of state.regions) {
+      const M = this.map.regions[R.id];
+      const [sx, sy0] = this.toScreen(M.cx, M.cy + 1.25);
+      if (sx < -80 || sx > this.w + 80 || sy0 < -40 || sy0 > this.h + 40) continue;
+      const sy = Math.round(sy0), name = M.name, tw = g.measureText(name).width, w = tw + 26 + (M.rich ? 14 : 0), h = 19;
+      const own = R.owner > 0 ? NATION_COLORS[this.colorOf[R.owner] ?? 0] : null;
+      g.fillStyle = own ? own.base : 'rgba(255,245,225,0.92)'; g.strokeStyle = INK; g.lineWidth = 2;
+      g.beginPath(); g.roundRect(sx - w / 2, sy - h / 2, w, h, 9); g.fill(); g.stroke();
+      yieldIcon(g, M.type, sx - w / 2 + 11, sy);
+      g.fillStyle = own ? '#ffffff' : INK; g.fillText(name, sx - w / 2 + 20, sy + 1);
+      if (M.rich) { g.fillStyle = '#ffd24a'; star(g, sx + w / 2 - 10, sy, 5.5); }
+    }
+  }
+  outlineRegion(g, rid, col, lw) {
+    const m = this.map, { w, h, region } = m, p = this.ppt;
+    g.strokeStyle = col; g.lineWidth = lw; g.beginPath();
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x; if (region[i] !== rid) continue;
+      const [sx, sy] = this.toScreen(x, y);
+      if (x === 0 || region[i - 1] !== rid) { g.moveTo(sx, sy); g.lineTo(sx, sy + p); }
+      if (x === w - 1 || region[i + 1] !== rid) { g.moveTo(sx + p, sy); g.lineTo(sx + p, sy + p); }
+      if (y === 0 || region[i - w] !== rid) { g.moveTo(sx, sy); g.lineTo(sx + p, sy); }
+      if (y === h - 1 || region[i + w] !== rid) { g.moveTo(sx, sy + p); g.lineTo(sx + p, sy + p); }
+    }
+    g.stroke();
   }
 
   drawBanner(g, sq, x, y, sel, state) {
@@ -237,5 +273,24 @@ export class Renderer {
     g.fillRect(2, -2, (w - 2) * frac, 3);
     if (sq.militia) { g.fillStyle = CREAM; g.font = '700 9px Fredoka, system-ui, sans-serif'; g.fillText('M', w - 6, -h + 4); }
     g.restore();
+  }
+}
+
+function star(g, x, y, r) {
+  g.beginPath();
+  for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * 0.45 : r; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+  g.closePath(); g.fill(); g.strokeStyle = INK; g.lineWidth = 1.4; g.stroke();
+}
+function yieldIcon(g, type, x, y) {
+  g.strokeStyle = INK; g.lineWidth = 1.5;
+  if (type === 'food') {
+    g.fillStyle = '#f0b429';
+    for (const [dx, dy] of [[0, -4], [-2.5, -1], [2.5, -1], [-2.5, 2.5], [2.5, 2.5]]) { g.beginPath(); g.ellipse(x + dx, y + dy, 2, 2.8, 0, 0, 6.283); g.fill(); g.stroke(); }
+  } else if (type === 'wood') {
+    g.fillStyle = '#b07a4b'; g.beginPath(); g.roundRect(x - 6, y - 3.5, 11, 7, 3.5); g.fill(); g.stroke();
+    g.fillStyle = '#f2d792'; g.beginPath(); g.ellipse(x + 5, y, 2.3, 3.5, 0, 0, 6.283); g.fill(); g.stroke();
+  } else {
+    g.fillStyle = '#ffd24a'; g.beginPath(); g.arc(x, y, 5.5, 0, 6.283); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(x, y - 3); g.lineTo(x, y + 3); g.stroke();
   }
 }

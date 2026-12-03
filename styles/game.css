@@ -141,3 +141,42 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #2a2233; col
   .banner .big { font-size: 36px; }
   .stats { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* ---------------------------------------------------------------- screens (title, setup, load, settings, lobby) */
+#screens.screen { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 16px; }
+#screens.screen.dim { background: rgba(35, 29, 46, .45); }
+.title-card { display: flex; flex-direction: column; align-items: center; gap: 14px; animation: pop .35s; }
+.logo { display: flex; gap: 6px; font-weight: 700; font-size: clamp(64px, 12vw, 128px); line-height: .9; letter-spacing: .02em; }
+.logo span { color: var(--cream); text-shadow: 4px 4px 0 var(--ink), -4px 4px 0 var(--ink), 4px -4px 0 var(--ink), -4px -4px 0 var(--ink), 0 12px 0 var(--ink); }
+.logo span:first-child { color: #ff8a72; transform: rotate(-3deg); }
+.logo span:last-child { color: var(--gold); transform: rotate(2deg) translateY(6px); }
+.tagline { background: var(--cream); border: 3px solid var(--ink); border-radius: 12px; box-shadow: 0 5px 0 var(--ink); padding: 8px 18px; text-align: center; font-weight: 600; font-size: 17px; }
+.menu { display: flex; flex-direction: column; gap: 10px; width: 320px; max-width: calc(100vw - 32px); }
+.menu .btn { justify-content: center; font-size: 17px; }
+.menu .btn small { font-weight: 500; color: var(--muted); font-size: 13px; }
+.btn.big { font-size: 20px; padding: 13px 20px; }
+.rank { display: flex; align-items: center; gap: 8px; background: rgba(35, 29, 46, .82); color: var(--cream); border-radius: 999px; padding: 6px 14px; font-weight: 600; }
+.rank small { color: #cfc3dd; font-weight: 500; }
+.xpbar { width: 90px; height: 8px; background: #4a4458; border-radius: 6px; overflow: hidden; display: inline-block; }
+.xpbar i { display: block; height: 100%; background: var(--gold); }
+.credit { position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); color: #cfc3dd; font-size: 12px; opacity: .8; white-space: nowrap; }
+.setup { padding: 20px 24px; width: min(760px, 100%); max-height: calc(100vh - 32px); overflow: auto; animation: pop .22s; }
+.setup h2 { margin: 0 0 14px; font-size: 28px; display: flex; align-items: center; gap: 10px; }
+.grid2 { display: grid; grid-template-columns: 130px 1fr; gap: 10px 14px; align-items: center; }
+.grid2 label { font-weight: 700; }
+.grid2 input[type=range] { width: 100%; accent-color: #e0a42b; }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg button { font: 600 14px var(--font); color: var(--ink); background: #fff; border: 3px solid var(--ink); border-radius: 10px; box-shadow: 0 3px 0 var(--ink); padding: 6px 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.seg button.on { background: var(--gold); transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+.seg button[aria-disabled="true"] { color: #8a8090; border-color: #8a8090; box-shadow: 0 3px 0 #8a8090; background: #e7dcc6; cursor: not-allowed; }
+.rival { display: flex; gap: 10px; align-items: center; margin: 6px 0; }
+.row.end { justify-content: flex-end; align-items: center; margin-top: 16px; flex-wrap: wrap; }
+.row.end .btn { flex: 0 0 auto; }
+#seed { font: 500 14px var(--font); border: 3px solid var(--ink); border-radius: 10px; padding: 8px 10px; flex: 1 1 180px; min-width: 0; background: #fff; }
+.slot { display: grid; grid-template-columns: 110px 1fr auto; gap: 10px; align-items: center; padding: 10px 0; border-top: 2px dashed #e4d3b4; }
+.slot small { color: var(--muted); }
+.slot .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.slot.empty small { font-style: italic; }
+.btn.file { position: relative; }
+@media (max-width: 700px) { .grid2 { grid-template-columns: 1fr; } .slot { grid-template-columns: 1fr; } .credit { display: none; } }
+.reward { display: flex; align-items: center; gap: 6px; justify-content: center; font-weight: 600; background: #fff3c4; border: 2.5px solid var(--ink); border-radius: 10px; padding: 6px 10px; }

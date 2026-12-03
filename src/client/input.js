@@ -4,17 +4,20 @@ export class Input {
   constructor(canvas, game) {
     this.c = canvas; this.game = game;
     this.down = null; this.pointers = new Map(); this.keys = new Set(); this.pinch = null;
-    canvas.addEventListener('pointerdown', e => this.onDown(e));
-    window.addEventListener('pointermove', e => this.onMove(e));
-    window.addEventListener('pointerup', e => this.onUp(e));
-    window.addEventListener('pointercancel', e => this.onUp(e, true));
-    canvas.addEventListener('wheel', e => { e.preventDefault(); this.game.renderer.zoomAt(e.offsetX, e.offsetY, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
-    canvas.addEventListener('contextmenu', e => e.preventDefault());
-    canvas.addEventListener('dblclick', e => this.game.doubleClick(e.offsetX, e.offsetY));
-    window.addEventListener('keydown', e => this.onKey(e, true));
-    window.addEventListener('keyup', e => this.onKey(e, false));
-    window.addEventListener('blur', () => this.keys.clear());
+    const on = (t, type, fn, o) => { t.addEventListener(type, fn, o); this.off.push(() => t.removeEventListener(type, fn, o)); };
+    this.off = [];
+    on(canvas, 'pointerdown', e => this.onDown(e));
+    on(window, 'pointermove', e => this.onMove(e));
+    on(window, 'pointerup', e => this.onUp(e));
+    on(window, 'pointercancel', e => this.onUp(e, true));
+    on(canvas, 'wheel', e => { e.preventDefault(); this.game.renderer.zoomAt(e.offsetX, e.offsetY, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+    on(canvas, 'contextmenu', e => e.preventDefault());
+    on(canvas, 'dblclick', e => this.game.doubleClick(e.offsetX, e.offsetY));
+    on(window, 'keydown', e => this.onKey(e, true));
+    on(window, 'keyup', e => this.onKey(e, false));
+    on(window, 'blur', () => this.keys.clear());
   }
+  detach() { for (const f of this.off) f(); this.off = []; }
 
   pos(e) { const r = this.c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
 

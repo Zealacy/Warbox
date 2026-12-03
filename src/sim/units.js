@@ -23,6 +23,7 @@ export function unitHp(state, n, role, militia) {
   const N = state.nations[n];
   if (N && role === 'shock' && N.doctrines.includes('blitz')) hp *= 1.25;
   if (militia) hp *= 0.65;
+  if (n === 0) hp *= 0.85;   // bandits are rabble
   return hp;
 }
 
@@ -203,7 +204,14 @@ export function updateSquads(state, hooks) {
       if (sq.st !== 'rout' && sq.st !== 'reform') {
         const R = ROLES[sq.role];
         const forced = sq.order.kind === 'move' && !sq.order.attack;
-        const foe = forced ? null : nearestHostile(state, sq.n, sq.x, sq.y, R.engage + (sq.bandit ? 2 : 0), null);
+        let foe = forced ? null : nearestHostile(state, sq.n, sq.x, sq.y, R.engage + (sq.bandit ? 2 : 0), null);
+        // squads support each other: if a friendly squad nearby is fighting, join in from further away
+        if (!foe && !forced && !sq.bandit) {
+          for (const o of state.squads) {
+            if (o === sq || o.n !== sq.n || o.st !== 'fight' || (o.x - sq.x) ** 2 + (o.y - sq.y) ** 2 > 100) continue;
+            foe = nearestHostile(state, sq.n, sq.x, sq.y, R.engage + 6, null); break;
+          }
+        }
         const target = foe || (forced ? null : hooks.structureTarget(state, sq));
         if (target) { sq.seen = state.tick; if (sq.st !== 'fight') sq.st = 'fight'; }
         else if (sq.st === 'fight' && state.tick - sq.seen > 30) sq.st = sq.order.kind === 'move' ? 'move' : 'idle';

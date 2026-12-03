@@ -95,8 +95,7 @@ function economy(state, N, ai, D, P, ctx) {
   // 2. advance age when rich enough (tech-loving personalities first)
   if (!N.ageUp && !N.pending && N.age < 3 && !threatened) {
     const cost = ageCost(state, N.id);
-    const minArmy = (N.age + 1) * 18 / P.tech;
-    if (cost && canAfford(N, cost) && (soldiers >= minArmy || P.tech > 1.2)) tryCmd(state, N, { type: 'age' });
+    if (cost && canAfford(N, cost) && (soldiers >= (20 + N.age * 15) / P.tech || P.tech > 1.2)) tryCmd(state, N, { type: 'age' });
   }
   // 3. buildings: barracks on the front, forts at the border, markets inside, a workshop once rich
   const free = own.filter(R => !R.capital && !R.building && !R.build);
@@ -124,14 +123,17 @@ function economy(state, N, ai, D, P, ctx) {
     }
   }
   // 4. a rich nation develops its towns (prefer food when the army is hungry)
-  if (N.res.gold > 450 && N.res.wood > 160) {
+  if (N.res.food > 260 && N.res.wood > 120) {
     const dev = own.filter(R => R.level < 3).sort((a, b) => (m.regions[b.id].type === 'food') - (m.regions[a.id].type === 'food') || b.level - a.level || a.id - b.id)[0];
     if (dev) tryCmd(state, N, { type: 'develop', region: dev.id });
   }
   // 5. recruit up to what food can feed
   const upkeepPer = 0.03;
   const sustainable = Math.max(10, (inc.food + (inc.upkeep || 0)) / upkeepPer * 0.85);
-  const reserveForAge = !N.ageUp && N.age < 3 && P.tech >= 1 && soldiers > 20 ? (ageCost(state, N.id) || {}).gold * 0.5 : 0;
+  // save for the next age once the army is decent (tech-minded nations save sooner)
+  const minArmy = (28 + N.age * 22) / P.tech;
+  const saving = !N.ageUp && !N.pending && N.age < 3 && soldiers >= minArmy && !threatened && state.tick > TICK_RATE * 120;
+  const reserveForAge = saving ? (ageCost(state, N.id) || {}).gold || 0 : 0;
   const cap = Math.min(sustainable, (20 + state.tick / (TICK_RATE * 4)) * P.aggression * (threatened ? 1.5 : 1));
   if (soldiers < cap && N.res.food > 5) {
     const role = chooseRole(state, N, ai, D, P, ctx);

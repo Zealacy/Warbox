@@ -182,9 +182,9 @@ export function spawnCamps(state) {
   for (const R of state.regions) {
     if (!R.camp || R.owner) continue;
     const M = state.map.regions[R.id];
-    const roles = M.rich ? ['line', 'ranged', 'line'] : next(state.rng) < 0.5 ? ['line', 'ranged'] : ['line', 'line'];
+    const roles = M.rich ? ['line', 'ranged'] : next(state.rng) < 0.5 ? ['line'] : ['ranged', 'line'];
     roles.forEach((role, k) => {
-      const sq = spawnSquad(state, 0, role, M.cx + (k - (roles.length - 1) / 2) * 2.2, M.cy + 0.8, { bandit: true, camp: R.id, size: role === 'line' ? 8 : 6 });
+      const sq = spawnSquad(state, 0, role, M.cx + (k - (roles.length - 1) / 2) * 2.2, M.cy + 0.8, { bandit: true, camp: R.id, size: role === 'line' ? (M.rich ? 8 : 6) : 5 });
       sq.order.fx = 0; sq.order.fy = 1;
     });
   }
