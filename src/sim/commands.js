@@ -128,8 +128,8 @@ export function applyCommand(state, c, hooks) {
     }
     case 'rally': N.rally = c.x === null || c.x === undefined ? null : { x: +c.x, y: +c.y }; break;
     case 'diplo': diplomacy(state, c, hooks); break;
-    case 'surrender': eliminate(state, c.p, -1); break;
-    case 'aiControl': N.aiControl = !!c.on; break;
+    case 'surrender': N.surrendered = c.reason === 'left' ? 'left' : true; state.surrenderTick = state.tick; eliminate(state, c.p, -1); break;
+    case 'aiControl': N.aiControl = !!c.on; if (!c.on && N.human) N.ai = null; feed(state, c.p, c.on ? `${N.name} lost connection. An AI commands their nation until they return.` : `${N.name} is back in command.`, 'diplo'); break;
   }
   return null;
 }

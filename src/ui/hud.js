@@ -29,6 +29,7 @@ export class Hud {
       </div>
       <div class="feed" id="hFeed"></div>
       <div class="banner" id="hBanner"></div>
+      <div class="notice" id="hNotice"></div>
       <div class="card ctx" id="hCtx"></div>
       <div class="hint" id="hHint"></div>
       <div class="card mini" id="hMini"><canvas width="220" height="150"></canvas></div>
@@ -292,6 +293,7 @@ export class Hud {
   }
   clickAct(act) { const b = this.root.querySelector(`[data-act="${act}"]`); if (b) b.click(); }
 
+  notice(text) { const el = this.$('hNotice'); el.textContent = text || ''; el.classList.toggle('on', !!text); }
   pauseChanged() { const b = this.$('hPause'); if (b) b.innerHTML = icon(this.game.session.paused ? 'play' : 'pause', 22); this.set('hBanner', this.game.session.paused ? '<div class="big">PAUSED</div>' : ''); }
   hover() {}
   cameraMoved() {}
@@ -392,9 +394,12 @@ export class Hud {
   }
   showEnd() {
     const st = this.st, N = this.N, won = st.winner === N.team && st.winner !== -1;
-    const how = { conquest: 'Every rival capital has fallen.', domination: 'Domination: the map is yours.', battle: 'The field is yours.', time: 'Time ran out; the stronger side won.', defeat: 'Your capital has fallen.' }[st.endHow] || '';
+    const how = { conquest: 'Every rival capital has fallen.', surrender: 'The enemy surrendered.', domination: 'Domination: the map is yours.', battle: 'The field is yours.', time: 'Time ran out; the stronger side won.', defeat: 'Your capital has fallen.' }[st.endHow] || '';
+    const winner = st.winner === -1 ? 'Nobody won.' : `${esc(teamLabel(st, st.winner))} won.`;
+    const lead = won ? how : st.endHow === 'battle' ? 'Your army was destroyed.' : N.surrendered ? `You surrendered. ${winner}` : !N.alive ? `Your capital has fallen. ${winner}`
+      : st.endHow === 'surrender' ? `Your ally surrendered. ${winner}` : st.endHow === 'time' ? `Time ran out. ${winner}` : st.endHow === 'domination' ? `${winner} They held the map long enough.` : winner;
     const s = N.stats;
-    this.modal(`<h2 class="${won ? 'win' : 'lose'}">${won ? 'Victory' : 'Defeat'}</h2><p class="lead">${won ? how : st.endHow === 'battle' ? 'Your army was destroyed.' : !N.alive ? `Your capital has fallen. ${esc(teamLabel(st, st.winner))} ${st.winner === -1 ? '' : 'won.'}` : `${esc(teamLabel(st, st.winner))} won. ${how}`}</p>
+    this.modal(`<h2 class="${won ? 'win' : 'lose'}">${won ? 'Victory' : 'Defeat'}</h2><p class="lead">${lead}</p>
       <div class="stats"><div><b>${fmtTime(st.tick, TICK_RATE)}</b><small>Match time</small></div><div><b>${s.kills || 0}</b><small>Enemies defeated</small></div><div><b>${s.losses || 0}</b><small>Soldiers lost</small></div><div><b>${s.peak || 0}</b><small>Most regions</small></div><div><b>${AGES[N.age].name}</b><small>Final age</small></div></div>
       ${this.game.reward ? `<p class="reward">${icon('crown', 18)} +${this.game.reward.gain} rank points · Rank ${this.game.reward.level}${this.game.reward.newly.length ? ' · Unlocked: ' + this.game.reward.newly.map(k => ({ 'map:highlands': 'Highlands maps', 'map:rivers': 'Twin Rivers maps' }[k] || k)).join(', ') : ''}</p>` : ''}
       <div class="col"><button class="btn gold" data-act="rematch">${st.mode === 'mp' ? 'Rematch' : 'Play again'}</button><button class="btn" data-act="quit">Title screen</button></div>`, false);

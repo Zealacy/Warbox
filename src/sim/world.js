@@ -3,7 +3,6 @@
 import { TICK_RATE, DT, ROLES, RECRUIT, REINFORCE, AGES, DOCTRINES, START_RES, CAPITAL_INCOME, REGION_YIELD, RICH_MULT,
   LEVEL_MULT, LEVEL_UP_TIME, MARKET_GOLD, OVEREXTEND_FREE, OVEREXTEND_GOLD, CLAIM, STARVE, BUILDINGS, FORT, KEEP, CAPTURE,
   MILITIA, BANDITS, TOTAL_WAR, DOMINATION, MATCH_LIMIT, PROJECTILE_BY_AGE, PROJECTILE_SPEED, UNDERDOG_AGE_DISCOUNT, WALL_REPAIR, DEVELOP } from '../config.js';
-import { next } from '../core/rng.js';
 import { hostile, spawnSquad, addSoldier, orderSquads, countNear, nearestHostile, freeSlot, unitHp } from './units.js';
 
 export const hooks = {
@@ -181,14 +180,17 @@ export function setCapital(state, n, rid) {
 export function spawnCamps(state) {
   for (const R of state.regions) {
     if (!R.camp || R.owner) continue;
-    const M = state.map.regions[R.id];
-    const roles = M.rich ? ['line', 'ranged'] : next(state.rng) < 0.5 ? ['line'] : ['ranged', 'line'];
+    const M = state.map.regions[R.id], [sx, sy] = towardCentre(state.map, M);
+    const roles = M.rich ? ['line', 'ranged'] : M.campArchers ? ['ranged', 'line'] : ['line'];
     roles.forEach((role, k) => {
-      const sq = spawnSquad(state, 0, role, M.cx + (k - (roles.length - 1) / 2) * 2.2, M.cy + 0.8, { bandit: true, camp: R.id, size: role === 'line' ? (M.rich ? 8 : 6) : 5 });
-      sq.order.fx = 0; sq.order.fy = 1;
+      const sq = spawnSquad(state, 0, role, M.cx + (k - (roles.length - 1) / 2) * 2.2 * sx, M.cy + 0.8 * sy, { bandit: true, camp: R.id, size: role === 'line' ? (M.rich ? 8 : 6) : 5 });
+      sq.order.fx = 0; sq.order.fy = sy;
     });
   }
 }
+
+// unit placement offsets point toward the map centre, so mirrored starts get mirrored layouts
+export function towardCentre(map, M) { return [M.cx < map.w / 2 ? 1 : -1, M.cy < map.h / 2 ? 1 : -1]; }
 
 export function setWar(state, a, b, on) { state.war[a * 8 + b] = state.war[b * 8 + a] = on ? 1 : 0; }
 
@@ -353,7 +355,7 @@ export function eliminate(state, n, by) {
   for (const s of state.soldiers) if (s.n === n && s.hp > 0) { s.hp = 0; hooks.event(state, { type: 'die', x: s.x, y: s.y, n, role: s.role, face: s.face, age: N.age, by }); }
   state.terrVer++;
   hooks.event(state, { type: 'eliminated', n, by });
-  feed(state, by, by > 0 ? `${nameOf(state, by)} took the capital of ${N.name}. ${N.name} is no more.` : `${N.name} has been eliminated.`, 'fall');
+  feed(state, by, by > 0 ? `${nameOf(state, by)} took the capital of ${N.name}. ${N.name} is no more.` : N.surrendered === 'left' ? `${N.name} left the match.` : N.surrendered ? `${N.name} surrendered.` : `${N.name} has been eliminated.`, 'fall');
 }
 
 export function completeAge(state, N) {
@@ -395,7 +397,7 @@ export function checkVictory(state) {
     return;
   }
   const teams = new Set(alive.map(N => N.team));
-  if (teams.size <= 1 && mode !== 'endless') { finish(state, teams.size ? [...teams][0] : -1, 'conquest'); return; }
+  if (teams.size <= 1 && mode !== 'endless') { finish(state, teams.size ? [...teams][0] : -1, state.surrenderTick === state.tick ? 'surrender' : 'conquest'); return; }
   if (state.mode === 'sp' && human && !human.alive) { finish(state, alive.length ? alive[0].team : -1, 'defeat'); return; }
   if (mode === 'endless') return;
   // domination: one team holds most of the map for a while

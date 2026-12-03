@@ -80,6 +80,8 @@ function tryGenerate({ seed, size = 'medium', type = 'continent', symmetry = nul
     else tiles[i] = T.PLAINS;
   }
   if (mt.rivers) carveRivers(tiles, w, h, s, symmetry);
+  const symTiles = () => { if (symmetry) for (let i = 0; i < n; i++) tiles[i] = tiles[Math.min(i, ...mirrorsOf(i, w, h, symmetry))]; };
+  symTiles();
 
   // --- keep the main land, beaches, enclosed pockets
   keepMainLand(tiles, w, h, symmetry);
@@ -94,6 +96,7 @@ function tryGenerate({ seed, size = 'medium', type = 'continent', symmetry = nul
   }
   for (const i of sand) tiles[i] = T.SAND;
   sealPockets(tiles, w, h);
+  symTiles();
 
   // --- regions
   const passable = i => MOVE_COST[tiles[i]] > 0;
@@ -123,7 +126,10 @@ function tryGenerate({ seed, size = 'medium', type = 'continent', symmetry = nul
       region[j] = region[i]; queue[qt++] = j;
     }
   }
-  if (symmetry) {
+  // seeds were pushed in mirror groups, so label g*gs+k is the k-th mirror of group g: every tile takes the
+  // mirrored label of its orbit's canonical tile, which makes the regions exactly symmetric
+  const symLabels = () => {
+    if (!symmetry) return;
     const gs = symmetry === 'rot180' ? 2 : 4, out = new Int16Array(region);
     for (let t = 0; t < n; t++) {
       if (region[t] < 0) continue;
@@ -133,7 +139,8 @@ function tryGenerate({ seed, size = 'medium', type = 'continent', symmetry = nul
       out[t] = rc - (rc % gs) + ((rc % gs) ^ op);
     }
     region.set(out);
-  }
+  };
+  symLabels();
   // merge regions with too little usable land into their longest neighbour
   for (let pass = 0; pass < 3; pass++) {
     const pc = new Int32Array(seeds.length);
@@ -149,6 +156,7 @@ function tryGenerate({ seed, size = 'medium', type = 'continent', symmetry = nul
       let best = -1, bv = -1; for (const [k, v] of border) if (v > bv || (v === bv && k < best)) { best = k; bv = v; }
       if (best >= 0) { for (let i = 0; i < n; i++) if (region[i] === r) region[i] = best; pc[best] += pc[r]; pc[r] = 0; merged = true; }
     }
+    symLabels();
     if (!merged) break;
   }
   // re-index and build region records
@@ -186,6 +194,16 @@ function tryGenerate({ seed, size = 'medium', type = 'continent', symmetry = nul
     R.type = wood >= 0.42 ? 'wood' : gold >= 0.3 ? 'gold' : 'food';
     R.adj = [...R.adjSet].sort((a, b) => a - b); delete R.adjSet; delete R.sx; delete R.sy;
   }
+  if (symmetry) {
+    const done = new Set();
+    for (const R of regions) {
+      if (done.has(R.id)) continue; done.add(R.id);
+      for (const j of mirrorsOf(R.town, w, h, symmetry)) {
+        const K = regions[region[j]]; if (!K || done.has(K.id)) continue;
+        done.add(K.id); K.town = j; K.cx = j % w + 0.5; K.cy = ((j / w) | 0) + 0.5;
+      }
+    }
+  }
   balanceTypes(regions, symmetry, region, w, h);
   // the region graph must be connected through passable land
   const seen = new Uint8Array(regions.length), st = [0]; seen[0] = 1;
@@ -194,6 +212,7 @@ function tryGenerate({ seed, size = 'medium', type = 'continent', symmetry = nul
 
   // mirrored partner of each region (for fair decisions)
   for (const R of regions) R.mirror = symmetry ? mirrorsOf(R.town, w, h, symmetry).map(j => region[j]) : [];
+  if (regions.some(R => R.mirror.some(j => j < 0 || j === R.id))) return null;
   const starts = pickStarts(regions, players, symmetry, w, h, region, rng);
   if (!starts) return null;
   // names, rich regions and bandit camps (decided per mirror group so fair maps stay fair)
@@ -209,7 +228,8 @@ function tryGenerate({ seed, size = 'medium', type = 'continent', symmetry = nul
     const group = [R.id, ...R.mirror]; group.forEach(g => decided.add(g));
     const rich = hop[R.id] >= 2 && next(rng) < 0.22;
     const camp = hop[R.id] >= 2 && next(rng) < (rich ? BANDITS.richCampChance : BANDITS.campChance);
-    for (const g of group) { regions[g].rich = rich; regions[g].camp = camp; }
+    const archers = next(rng) < 0.5;
+    for (const g of group) { regions[g].rich = rich; regions[g].camp = camp; regions[g].campArchers = archers; }
   }
   for (const sid of starts) { regions[sid].rich = false; regions[sid].camp = false; }
   const cost = new Uint8Array(n); for (let i = 0; i < n; i++) cost[i] = MOVE_COST[tiles[i]];

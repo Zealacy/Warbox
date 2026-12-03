@@ -3,7 +3,7 @@
 import { TICK_RATE, MAP_SIZES, TOTAL_WAR, MATCH_LIMIT, NATION_COLORS, ROLES } from '../config.js';
 import { blankState } from './state.js';
 import { rebuildIndex, buildGrid, updateSquads, updateSoldiers, updateProjectiles, cleanup, spawnSquad, orderSquads } from './units.js';
-import { hooks, tickWorld, postWorld, addNation, setCapital, spawnCamps, setWar } from './world.js';
+import { hooks, tickWorld, postWorld, addNation, setCapital, spawnCamps, setWar, towardCentre } from './world.js';
 import { applyCommand } from './commands.js';
 import { aiTick, initAI } from './ai.js';
 import './ai_match.js';
@@ -51,9 +51,9 @@ export function createMatch({ seed, mode = 'sp', size = 'medium', type = 'contin
   // a starting guard at each capital
   for (const N of state.nations) {
     if (N.id === 0) continue;
-    const M = map.regions[N.capital];
-    spawnSquad(state, N.id, 'line', M.cx - 1.4, M.cy + 1.8, { home: N.capital, fx: 0, fy: 1 });
-    spawnSquad(state, N.id, 'ranged', M.cx + 1.6, M.cy + 1.8, { home: N.capital, fx: 0, fy: 1 });
+    const M = map.regions[N.capital], [sx, sy] = towardCentre(map, M);
+    spawnSquad(state, N.id, 'line', M.cx - 1.4 * sx, M.cy + 1.8 * sy, { home: N.capital, fx: 0, fy: sy });
+    spawnSquad(state, N.id, 'ranged', M.cx + 1.6 * sx, M.cy + 1.8 * sy, { home: N.capital, fx: 0, fy: sy });
   }
   rebuildIndex(state);
   return state;
