@@ -6,10 +6,12 @@ import { rebuildIndex, buildGrid, updateSquads, updateSoldiers, updateProjectile
 import { hooks, tickWorld, postWorld, addNation, setCapital, spawnCamps, setWar } from './world.js';
 import { applyCommand } from './commands.js';
 import { aiTick, initAI } from './ai.js';
+import './ai_match.js';
 
 export function step(state, commands) {
   state.events.length = 0;
   rebuildIndex(state);
+  buildGrid(state);
   if (commands && commands.length) for (const c of commands) applyCommand(state, c, hooks);
   aiTick(state);
   tickWorld(state);

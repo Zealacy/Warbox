@@ -2,7 +2,7 @@
 // Also provides the hooks the unit simulation calls into.
 import { TICK_RATE, DT, ROLES, RECRUIT, REINFORCE, AGES, DOCTRINES, START_RES, CAPITAL_INCOME, REGION_YIELD, RICH_MULT,
   LEVEL_MULT, LEVEL_UP_TIME, MARKET_GOLD, OVEREXTEND_FREE, OVEREXTEND_GOLD, CLAIM, STARVE, BUILDINGS, FORT, KEEP, CAPTURE,
-  MILITIA, BANDITS, TOTAL_WAR, DOMINATION, MATCH_LIMIT, PROJECTILE_BY_AGE, PROJECTILE_SPEED, UNDERDOG_AGE_DISCOUNT } from '../config.js';
+  MILITIA, BANDITS, TOTAL_WAR, DOMINATION, MATCH_LIMIT, PROJECTILE_BY_AGE, PROJECTILE_SPEED, UNDERDOG_AGE_DISCOUNT, WALL_REPAIR, DEVELOP } from '../config.js';
 import { next } from '../core/rng.js';
 import { hostile, spawnSquad, addSoldier, orderSquads, countNear, nearestHostile, freeSlot, unitHp } from './units.js';
 
@@ -105,6 +105,11 @@ export function costMult(state, n, role) {
 export function recruitCost(state, n, role) {
   const m = costMult(state, n, role), c = {};
   for (const [k, v] of Object.entries(RECRUIT[role].cost)) c[k] = Math.round(v * m);
+  return c;
+}
+export function developCost(state, n, R) {
+  const m = R.level >= 2 ? DEVELOP.perLevel : 1, c = {};
+  for (const [k, v] of Object.entries(DEVELOP.cost)) c[k] = Math.round(v * m);
   return c;
 }
 export function claimCost(state, n) {
@@ -255,6 +260,8 @@ function tickRegion(state, R) {
       if (N.rally) orderSquads(state, [sq], N.rally.x, N.rally.y, 'attack');
     }
   }
+  // walls repair themselves in peace time
+  if (R.hp > 0 && R.hp < R.mhp && !enemyClose) R.hp = Math.min(R.mhp, R.hp + R.mhp * WALL_REPAIR * DT);
   // towers
   if (R.hp > 0 && (R.capital || R.building === 'fort')) {
     const spec = R.capital ? KEEP : FORT;
@@ -332,6 +339,7 @@ function transfer(state, R, by) {
   if (wasCapital) { eliminate(state, old, by); return; }
   if (R.building === 'fort') { R.building = null; R.hp = R.mhp = 0; }
   R.owner = by; R.level = Math.max(1, R.level - 1); R.grow = 0; state.terrVer++;
+  const O = state.nations[old]; if (O) { O.grudges = O.grudges || {}; O.grudges[by] = (O.grudges[by] || 0) + 1; }
   feed(state, by, `${nameOf(state, by)} captured ${M.name} from ${nameOf(state, old)}.`, 'capture');
 }
 

@@ -1,8 +1,8 @@
 // Every player and AI action is a command: validated, then applied inside the simulation tick.
 // validate() returns null when allowed, or a sentence saying why not (shown on disabled buttons).
-import { ROLES, BUILDINGS, RECRUIT, AGES, DOCTRINES, CLAIM, TICK_RATE, UNIT_NAMES } from '../config.js';
+import { ROLES, BUILDINGS, RECRUIT, AGES, DOCTRINES, CLAIM, TICK_RATE, UNIT_NAMES, DIPLOMACY } from '../config.js';
 import { orderSquads, hostile } from './units.js';
-import { claimCost, buildingCost, recruitCost, ageCost, canAfford, pay, shortfall, isAdjacentToOwned, enemyNearTown,
+import { claimCost, buildingCost, recruitCost, ageCost, developCost, canAfford, pay, shortfall, isAdjacentToOwned, enemyNearTown,
   feed, nameOf, setWar, eliminate } from './world.js';
 
 const MAX_QUEUE = 5, MAX_CLAIMS = 2;
@@ -34,6 +34,13 @@ export function validate(state, c) {
       if (R.build) return 'Something is already being built here.';
       if (R.building) return `This region already has a ${BUILDINGS[R.building].name}. Each region holds one building.`;
       return shortfall(N, buildingCost(state, c.p, c.kind));
+    }
+    case 'develop': {
+      const R = state.regions[c.region]; if (!R) return 'Unknown region.';
+      if (R.owner !== c.p) return 'You can only develop your own towns.';
+      if (R.level >= 3) return 'This town is fully grown.';
+      if (enemyNearTown(state, R, c.p, 6)) return 'Not while enemies are at the town.';
+      return shortfall(N, developCost(state, c.p, R));
     }
     case 'recruit': {
       const R = state.regions[c.region]; if (!R || !ROLES[c.role]) return 'Unknown unit.';
@@ -94,6 +101,11 @@ export function applyCommand(state, c, hooks) {
       state.regions[c.region].build = { kind: c.kind, left: t, total: t };
       break;
     }
+    case 'develop': {
+      const R = state.regions[c.region]; pay(N, developCost(state, c.p, R)); R.level++; R.grow = 0;
+      const M = state.map.regions[R.id]; hooks.event(state, { type: 'grow', n: c.p, x: M.cx, y: M.cy, level: R.level });
+      break;
+    }
     case 'recruit': {
       const cost = recruitCost(state, c.p, c.role); pay(N, cost);
       const t = Math.round(RECRUIT[c.role].time * TICK_RATE);
@@ -128,6 +140,7 @@ function diplomacy(state, c, hooks) {
   if (c.action === 'war') {
     const betrayed = N.rel[c.target] === 'ally';
     setWar(state, c.p, c.target, true); N.rel[c.target] = T.rel[c.p] = 'war';
+    if (T.ai) { T.ai.warSince = T.ai.warSince || {}; T.ai.warSince[c.p] = state.tick; }
     T.grudges = T.grudges || {}; T.grudges[c.p] = (T.grudges[c.p] || 0) + (betrayed ? 5 : 2);
     feed(state, c.p, `${N.name} declared war on ${T.name}.`, 'war');
     hooks.event(state, { type: 'war', a: c.p, b: c.target, reason: 'declared by ' + N.name });
@@ -142,7 +155,10 @@ function diplomacy(state, c, hooks) {
     hooks.event(state, { type: 'offer', from: c.p, to: c.target, kind: c.action });
   } else if (c.action === 'accept') {
     const kind = T.offer.kind; T.offer = null;
-    if (kind === 'peace') { setWar(state, c.p, c.target, false); N.rel[c.target] = T.rel[c.p] = 'peace'; feed(state, c.p, `${N.name} and ${T.name} made peace.`, 'peace'); }
+    if (kind === 'peace') {
+      setWar(state, c.p, c.target, false); N.rel[c.target] = T.rel[c.p] = 'peace'; feed(state, c.p, `${N.name} and ${T.name} made peace.`, 'peace');
+      for (const [X, Y] of [[N, T], [T, N]]) if (X.ai) { X.ai.truce = X.ai.truce || {}; X.ai.truce[Y.id] = state.tick + DIPLOMACY.truce * TICK_RATE; }
+    }
     else { N.rel[c.target] = T.rel[c.p] = 'ally'; feed(state, c.p, `${N.name} and ${T.name} are now allies.`, 'peace'); }
   } else if (c.action === 'decline') { T.offer = null; feed(state, c.p, `${N.name} refused ${T.name}'s offer.`, 'diplo'); }
 }

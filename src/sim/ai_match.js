@@ -1,0 +1,313 @@
+// Full-match AI: economy, buildings, ages, army composition, attacks, defence and diplomacy.
+// Deterministic (uses state.rng only) and acts only through commands, like a human player.
+import { ROLES, ROLE_ORDER, RECRUIT, TICK_RATE, AGES, DOCTRINES, BUILDINGS, PERSONALITIES, DIFFICULTY, FORT, KEEP, DIPLOMACY } from '../config.js';
+import { next } from '../core/rng.js';
+import { setMatchAI, issue } from './ai.js';
+import { validate } from './commands.js';
+import { hostile } from './units.js';
+import { incomeOf, ownedRegions, claimCost, recruitCost, ageCost, canAfford, feed, nameOf, setWar, enemyNearTown } from './world.js';
+
+const power = s => s.hp * ROLES[s.role].dmg / ROLES[s.role].cd / 100;
+const atWar = (state, a, b) => state.war[a * 8 + b] === 1;
+
+function armyPower(state, n) { let p = 0; for (const s of state.soldiers) if (s.n === n) p += power(s); return p; }
+function powerNear(state, x, y, r, pred) {
+  let p = 0; const r2 = r * r;
+  for (const s of state.soldiers) if (pred(s.n) && (s.x - x) ** 2 + (s.y - y) ** 2 <= r2) p += power(s);
+  return p;
+}
+
+function analyze(state, N) {
+  const m = state.map, own = ownedRegions(state, N.id), ownSet = new Set(own.map(R => R.id));
+  const enemies = state.nations.filter(o => o.id > 0 && o.alive && o.id !== N.id && hostile(state, N.id, o.id));
+  const frontier = own.filter(R => m.regions[R.id].adj.some(a => { const o = state.regions[a].owner; return o > 0 && o !== N.id; }));
+  const threats = [];
+  for (const R of own) {
+    const M = m.regions[R.id];
+    const p = powerNear(state, M.cx, M.cy, 7, n => n !== N.id && hostile(state, N.id, n) && n !== 0);
+    if (p > 0) threats.push({ R, M, p });
+  }
+  const squads = state.squads.filter(sq => sq.n === N.id && !sq.militia);
+  return { own, ownSet, enemies, frontier, threats, squads, inc: N.inc && N.inc.regions !== undefined ? N.inc : incomeOf(state, N.id) };
+}
+
+function tryCmd(state, N, cmd) { const c = { p: N.id, ...cmd }; return validate(state, c) ? false : (issue(state, c), true); }
+
+export function matchAI(state, N, ai, D, P) {
+  const ctx = analyze(state, N);
+  ai.mood = ai.mood || {};
+  if (N.pending) chooseDoctrine(state, N, ai, P);
+  if (state.mode === 'sp' && state.tick % (TICK_RATE * 6) < Math.round(D.think * TICK_RATE) + 1) diplomacy(state, N, ai, D, P, ctx);
+  defend(state, N, ai, ctx);
+  economy(state, N, ai, D, P, ctx);
+  military(state, N, ai, D, P, ctx);
+}
+
+// ------------------------------------------------------------ doctrines
+const DOCTRINE_PREF = {
+  warlord: ['conscription', 'railways', 'blitz'], architect: ['fortified', 'industry', 'barrage'],
+  merchant: ['fortified', 'industry', 'barrage'], opportunist: ['conscription', 'railways', 'blitz'],
+};
+function chooseDoctrine(state, N, ai) {
+  const opts = DOCTRINES[N.pending].map(d => d.id), pref = DOCTRINE_PREF[ai.personality] || [];
+  const id = opts.find(o => pref.includes(o)) || opts[next(state.rng) < 0.5 ? 0 : 1];
+  tryCmd(state, N, { type: 'doctrine', id });
+}
+
+// ------------------------------------------------------------ defence
+function defend(state, N, ai, ctx) {
+  if (!ctx.threats.length) return;
+  ctx.threats.sort((a, b) => b.p - a.p || a.R.id - b.R.id);
+  const t = ctx.threats[0];
+  // pull the nearest free squads (not already fighting) to the threatened town
+  const free = ctx.squads.filter(sq => sq.st !== 'fight' && sq.st !== 'rout' && sq.st !== 'reform')
+    .map(sq => ({ sq, d: (sq.x - t.M.cx) ** 2 + (sq.y - t.M.cy) ** 2 })).sort((a, b) => a.d - b.d || a.sq.id - b.sq.id);
+  let sent = 0, need = t.p * 1.3;
+  const chosen = [];
+  for (const { sq } of free) { if (sent >= need) break; chosen.push(sq.id); sent += sq._m.reduce((a, s) => a + power(s), 0); }
+  if (chosen.length) { tryCmd(state, N, { type: 'order', squads: chosen, x: t.M.cx, y: t.M.cy + 0.5, mode: 'attack' }); ai.defending = state.tick; }
+}
+
+// ------------------------------------------------------------ economy
+function economy(state, N, ai, D, P, ctx) {
+  const m = state.map, inc = ctx.inc, own = ctx.own;
+  const threatened = ctx.threats.length > 0;
+  const soldiers = state.soldiers.filter(s => s.n === N.id).length;
+  // 1. claim land
+  const claiming = state.regions.filter(R => R.claim && R.claim.by === N.id).length;
+  const want = Math.round((6 + state.tick / (TICK_RATE * 40)) * P.expand * D.expand);
+  if (claiming < 2 && own.length < want) {
+    const cands = [];
+    for (const R of state.regions) {
+      if (R.owner !== 0 || R.camp || R.claim) continue;
+      const M = m.regions[R.id];
+      if (!M.adj.some(a => state.regions[a].owner === N.id)) continue;
+      const cap = m.regions[N.capital];
+      let score = 10 - Math.sqrt((M.cx - cap.cx) ** 2 + (M.cy - cap.cy) ** 2) * 0.12 + (M.rich ? 4 : 0);
+      const need = { food: (inc.food < 1.5 ? 3 : 0), wood: (N.res.wood < 60 ? 2 : 0), gold: 1 };
+      score += need[M.type] || 0;
+      if (enemyNearTown(state, R, N.id, 5)) score -= 20;
+      cands.push({ R, score });
+    }
+    cands.sort((a, b) => b.score - a.score || a.R.id - b.R.id);
+    for (const c of cands.slice(0, 2)) if (tryCmd(state, N, { type: 'claim', region: c.R.id })) break;
+  }
+  // 2. advance age when rich enough (tech-loving personalities first)
+  if (!N.ageUp && !N.pending && N.age < 3 && !threatened) {
+    const cost = ageCost(state, N.id);
+    const minArmy = (N.age + 1) * 18 / P.tech;
+    if (cost && canAfford(N, cost) && (soldiers >= minArmy || P.tech > 1.2)) tryCmd(state, N, { type: 'age' });
+  }
+  // 3. buildings: barracks on the front, forts at the border, markets inside, a workshop once rich
+  const free = own.filter(R => !R.capital && !R.building && !R.build);
+  const has = k => own.filter(R => R.building === k || (R.build && R.build.kind === k)).length;
+  const frontSet = new Set(ctx.frontier.map(R => R.id));
+  const pick = (list, pref) => list.sort((a, b) => pref(b) - pref(a) || a.id - b.id)[0];
+  const targetRegion = ai.target >= 0 ? m.regions[ai.target] : null;
+  const distTo = (R, M2) => M2 ? Math.sqrt((m.regions[R.id].cx - M2.cx) ** 2 + (m.regions[R.id].cy - M2.cy) ** 2) : 0;
+  if (free.length) {
+    const wantBarracks = 1 + Math.floor(own.length / 7) + (N.res.gold > 1200 ? 2 : 0);
+    const wantWorkshop = (N.age >= 1 || P.favour === 'siege') && own.length >= 5 ? 1 : 0;
+    const wantForts = Math.floor(ctx.frontier.length * 0.35 * P.forts);
+    const wantMarkets = Math.floor(own.length * 0.18 * P.markets);
+    const order = [];
+    if (has('barracks') < wantBarracks) order.push('barracks');
+    if (has('workshop') < wantWorkshop) order.push('workshop');
+    if (has('fort') < wantForts && ctx.enemies.length) order.push('fort');
+    if (has('market') < wantMarkets) order.push('market');
+    for (const kind of order) {
+      let R;
+      if (kind === 'barracks' || kind === 'workshop') R = pick(free.slice(), X => (frontSet.has(X.id) ? 5 : 0) - distTo(X, targetRegion) * 0.1 + X.level);
+      else if (kind === 'fort') R = pick(free.filter(X => frontSet.has(X.id)), X => X.level + (state.map.regions[X.id].rich ? 2 : 0));
+      else R = pick(free.filter(X => !frontSet.has(X.id)), X => X.level);
+      if (R && tryCmd(state, N, { type: 'build', region: R.id, kind })) break;
+    }
+  }
+  // 4. a rich nation develops its towns (prefer food when the army is hungry)
+  if (N.res.gold > 450 && N.res.wood > 160) {
+    const dev = own.filter(R => R.level < 3).sort((a, b) => (m.regions[b.id].type === 'food') - (m.regions[a.id].type === 'food') || b.level - a.level || a.id - b.id)[0];
+    if (dev) tryCmd(state, N, { type: 'develop', region: dev.id });
+  }
+  // 5. recruit up to what food can feed
+  const upkeepPer = 0.03;
+  const sustainable = Math.max(10, (inc.food + (inc.upkeep || 0)) / upkeepPer * 0.85);
+  const reserveForAge = !N.ageUp && N.age < 3 && P.tech >= 1 && soldiers > 20 ? (ageCost(state, N.id) || {}).gold * 0.5 : 0;
+  const cap = Math.min(sustainable, (20 + state.tick / (TICK_RATE * 4)) * P.aggression * (threatened ? 1.5 : 1));
+  if (soldiers < cap && N.res.food > 5) {
+    const role = chooseRole(state, N, ai, D, P, ctx);
+    const spots = own.filter(R => (R.capital || (R.building === 'barracks' && !R.build) || (role === 'siege' && R.building === 'workshop' && !R.build)) && R.queue.length < 2);
+    const near = targetRegion || (ctx.threats[0] && ctx.threats[0].M);
+    spots.sort((a, b) => distTo(a, near) - distTo(b, near) || a.id - b.id);
+    for (const R of spots) {
+      if (role === 'siege' && R.building !== 'workshop') continue;
+      if (role !== 'siege' && R.building === 'workshop') continue;
+      const cost = recruitCost(state, N.id, role);
+      if (reserveForAge && N.res.gold - (cost.gold || 0) < reserveForAge && !threatened) break;
+      if (tryCmd(state, N, { type: 'recruit', region: R.id, role })) break;
+    }
+  }
+}
+
+function chooseRole(state, N, ai, D, P, ctx) {
+  const mine = { line: 0, ranged: 0, shock: 0, siege: 0 }, theirs = { line: 0, ranged: 0, shock: 0, siege: 0 };
+  for (const s of state.soldiers) {
+    if (s.n === N.id) mine[s.role] += ROLES[s.role].hp / 100;
+    else if (s.n > 0 && hostile(state, N.id, s.n)) theirs[s.role] += ROLES[s.role].hp / 100;
+  }
+  const want = { line: 0.34, ranged: 0.28, shock: 0.22, siege: 0.1 };
+  want[P.favour] += 0.14;
+  if (next(state.rng) < D.counterSkill) {
+    const tot = theirs.line + theirs.ranged + theirs.shock + theirs.siege || 1;
+    want.shock += theirs.ranged / tot * 0.5 + theirs.siege / tot * 0.3;
+    want.line += theirs.shock / tot * 0.6;
+    want.ranged += theirs.line / tot * 0.5;
+  }
+  const hasWorkshop = state.regions.some(R => R.owner === N.id && R.building === 'workshop' && !R.build);
+  const forts = state.regions.some(R => R.owner > 0 && R.owner !== N.id && hostile(state, N.id, R.owner) && R.hp > 0);
+  if (forts) want.siege += 0.12;
+  if (!hasWorkshop) want.siege = 0;
+  const total = mine.line + mine.ranged + mine.shock + mine.siege || 1;
+  let best = 'line', bv = -Infinity;
+  for (const r of ROLE_ORDER) { const v = want[r] - mine[r] / total + next(state.rng) * 0.05; if (v > bv && want[r] > 0) { bv = v; best = r; } }
+  return best;
+}
+
+// ------------------------------------------------------------ military
+function military(state, N, ai, D, P, ctx) {
+  const m = state.map;
+  if (ai.target === undefined) ai.target = -1;
+  const ready = ctx.squads.filter(sq => sq.st === 'idle' || sq.st === 'move');
+  const myPower = ctx.squads.reduce((a, sq) => a + sq._m.reduce((b, s) => b + power(s), 0), 0);
+  // bandit camps next to our land are worth clearing for loot when we are not at war
+  const warTargets = ctx.enemies.filter(o => o.id > 0);
+  if (!warTargets.length) {
+    const camp = state.regions.find(R => R.camp && m.regions[R.id].adj.some(a => state.regions[a].owner === N.id));
+    if (camp && ready.length) {
+      const M = m.regions[camp.id];
+      const def = powerNear(state, M.cx, M.cy, 6, n => n === 0);
+      if (myPower > def * 2.2 * D.attackRatio) { tryCmd(state, N, { type: 'order', squads: ready.map(s => s.id), x: M.cx, y: M.cy, mode: 'attack' }); return; }
+    }
+    // gather at the capital's front door
+    const cap = m.regions[N.capital];
+    const idleFar = ctx.squads.filter(sq => sq.st === 'idle' && (sq.x - cap.cx) ** 2 + (sq.y - cap.cy) ** 2 > 64 && !camp);
+    if (idleFar.length && state.tick % (TICK_RATE * 10) < TICK_RATE * D.think) tryCmd(state, N, { type: 'order', squads: idleFar.map(s => s.id), x: cap.cx, y: cap.cy + 2.5, mode: 'attack' });
+    return;
+  }
+  // choose a target town: weakest valuable enemy region touching our land, or their capital when strong
+  const cands = [];
+  for (const R of state.regions) {
+    if (R.owner <= 0 || !warTargets.some(o => o.id === R.owner)) continue;
+    const M = m.regions[R.id];
+    const touching = M.adj.some(a => state.regions[a].owner === N.id);
+    const def = powerNear(state, M.cx, M.cy, 7, n => n === R.owner || (n > 0 && !hostile(state, R.owner, n) && n !== N.id)) + (R.hp > 0 ? R.hp / 60 : 0);
+    let score = (touching ? 6 : 0) + R.level * 1.5 + (M.rich ? 2 : 0) + (R.capital ? 8 : 0) - def * 0.15;
+    const cap = m.regions[N.capital];
+    score -= Math.sqrt((M.cx - cap.cx) ** 2 + (M.cy - cap.cy) ** 2) * 0.08;
+    cands.push({ R, M, def, score });
+  }
+  if (!cands.length) return;
+  cands.sort((a, b) => b.score - a.score || a.R.id - b.R.id);
+  const T = cands[0];
+  ai.target = T.R.id;
+  const hasSiege = ctx.squads.some(sq => sq.role === 'siege');
+  const wallsBlock = T.R.hp > 0 && !hasSiege && T.R.hp > myPower * 30;
+  const ratio = myPower / Math.max(1, T.def);
+  const attacking = ctx.squads.filter(sq => sq.order.kind === 'move' && sq.order.attack && (sq.order.rx - T.M.cx) ** 2 + (sq.order.ry - T.M.cy) ** 2 < 9);
+  const soldiers = state.soldiers.filter(s => s.n === N.id).length;
+  const sustainable = ((N.inc.food || 0) + (N.inc.upkeep || 0)) / 0.03 * 0.85;
+  const committed = state.totalWar || soldiers >= sustainable * 0.85 || N.res.gold > 2000;
+  if (ratio >= (committed ? 0.85 : D.attackRatio / P.aggression) && !wallsBlock) {
+    const go = ready.filter(sq => !attacking.includes(sq));
+    if (go.length) tryCmd(state, N, { type: 'order', squads: go.map(s => s.id), x: T.M.cx, y: T.M.cy + 0.6, mode: 'attack' });
+  } else {
+    // stage at our town nearest the target and wait for reinforcements
+    let best = null, bd = Infinity;
+    for (const R of ctx.own) { const M = m.regions[R.id], d = (M.cx - T.M.cx) ** 2 + (M.cy - T.M.cy) ** 2; if (d < bd) { bd = d; best = M; } }
+    if (best) {
+      const stray = ctx.squads.filter(sq => sq.st === 'idle' && (sq.x - best.cx) ** 2 + (sq.y - best.cy) ** 2 > 25);
+      if (stray.length) tryCmd(state, N, { type: 'order', squads: stray.map(s => s.id), x: best.cx + (T.M.cx - best.cx) * 0.15, y: best.cy + (T.M.cy - best.cy) * 0.15 + 0.8, mode: 'attack' });
+    }
+  }
+}
+
+// ------------------------------------------------------------ diplomacy (single player)
+const LINES = {
+  weak: ['Your borders look thin. We will take what you cannot hold.', 'Your army is small. That is a mistake.'],
+  grudge: ['You took our land. We have not forgotten.', 'You broke faith with us. Now you pay.'],
+  land: ['Our borders press together. There is room for only one of us.', 'We need your land more than you do.'],
+  chance: ['You are busy with another war. This is our chance.', 'While your army is away, we strike.'],
+  power: ['You grow too strong. We will stop you before it is too late.'],
+  finale: ['Only one of us can rule this land.', 'The time for peace is over.'],
+};
+function say(state, kind, salt) { const l = LINES[kind]; return l[(state.tick + salt) % l.length]; }
+
+function diplomacy(state, N, ai, D, P, ctx) {
+  const m = state.map, myPow = armyPower(state, N.id) + 1;
+  const minWarTick = Math.round(({ easy: 260, normal: 170, hard: 120 }[ai.difficulty] || 170) / P.aggression) * TICK_RATE;
+  const regionsOf = n => state.regions.filter(R => R.owner === n).length;
+  const neighbours = new Set();
+  for (const R of ctx.own) for (const a of m.regions[R.id].adj) { const o = state.regions[a].owner; if (o > 0 && o !== N.id) neighbours.add(o); }
+  const avgRegions = state.nations.filter(o => o.id > 0 && o.alive).reduce((a, o) => a + regionsOf(o.id), 0) / Math.max(1, state.nations.filter(o => o.id > 0 && o.alive).length);
+  // answer offers made to us
+  for (const O of state.nations) {
+    if (!O.offer || O.offer.to !== N.id || !O.alive) continue;
+    const theirPow = armyPower(state, O.id) + 1;
+    let accept;
+    if (O.offer.kind === 'peace') accept = myPow / theirPow < 1.3 * P.warRatio || (N.grudges && N.grudges[O.id] || 0) < 2;
+    else accept = (N.grudges && N.grudges[O.id] || 0) < 1 && state.nations.some(E => E.id > 0 && E.alive && atWar(state, N.id, E.id) && atWar(state, O.id, E.id)) || P.allyBias > 1.2;
+    issue(state, { p: N.id, type: 'diplo', target: O.id, action: accept ? 'accept' : 'decline' });
+  }
+  const aliveCount = state.nations.filter(o => o.id > 0 && o.alive).length;
+  const finale = state.totalWar || aliveCount <= 2;
+  for (const T of state.nations) {
+    if (T.id <= 0 || T.id === N.id || !T.alive) continue;
+    const theirPow = armyPower(state, T.id) + 1, ratio = myPow / theirPow;
+    const war = atWar(state, N.id, T.id), ally = N.rel[T.id] === 'ally';
+    const grudge = (N.grudges && N.grudges[T.id]) || 0;
+    // mood shown in the diplomacy panel
+    ai.mood[T.id] = war ? (ratio > 1.3 ? 'You will not last long.' : ratio < 0.6 ? 'We would welcome peace.' : 'Steel answers steel.')
+      : ally ? 'Friends stand together.' : ratio > P.warRatio && neighbours.has(T.id) ? 'We are watching your border.' : grudge ? 'We remember what you did.' : 'We have no quarrel with you.';
+    if (war) {
+      const since = (ai.warSince && ai.warSince[T.id]) || 0;
+      if (ratio < P.peaceRatio && state.tick - since > DIPLOMACY.minWar * TICK_RATE && (!N.offer || N.offer.to !== T.id) && next(state.rng) < 0.5) {
+        issue(state, { p: N.id, type: 'diplo', target: T.id, action: 'peace' });
+        feed(state, N.id, `${N.name} asks ${T.name} for peace: "Our armies are spent."`, 'diplo');
+      }
+      continue;
+    }
+    if (ally && !(finale && aliveCount <= 2)) continue;
+    if (state.tick < minWarTick || (!finale && ((ai.truce && ai.truce[T.id] > state.tick) || (T.ai && T.ai.truce && T.ai.truce[N.id] > state.tick)))) continue;
+    let reason = null;
+    const otherWar = state.nations.some(E => E.id > 0 && E.alive && E.id !== N.id && atWar(state, T.id, E.id));
+    if (finale) reason = 'finale';
+    else if (grudge >= 2 && ratio > 0.8) reason = 'grudge';
+    else if (neighbours.has(T.id) && ratio > P.warRatio) reason = ratio > P.warRatio * 1.4 ? 'weak' : 'land';
+    else if (otherWar && ai.personality === 'opportunist' && ratio > 0.9) reason = 'chance';
+    else if (regionsOf(T.id) > avgRegions * 1.7 && regionsOf(T.id) > 8 && ratio > 0.7 && T.human) reason = 'power';
+    if (reason && (finale || atWarCount(state, N.id) < (ai.personality === 'warlord' ? 2 : 1)) && next(state.rng) < (finale ? 0.8 : DIPLOMACY.declareChance)) {
+      const text = say(state, reason, N.id);
+      setWar(state, N.id, T.id, true); N.rel[T.id] = T.rel[N.id] = 'war';
+      markWar(state, N, T);
+      feed(state, N.id, `${N.name} declares war on ${T.name}: "${text}"`, 'war');
+      state.events.push({ type: 'war', a: N.id, b: T.id, reason: `${N.name}: "${text}"` });
+      // allies are called in
+      for (const A of state.nations) if (A.id > 0 && A.alive && A.id !== N.id && A.rel[T.id] === 'ally' && !atWar(state, A.id, N.id)) {
+        setWar(state, A.id, N.id, true); A.rel[N.id] = N.rel[A.id] = 'war';
+        feed(state, A.id, `${A.name} joins the war to defend its ally ${T.name}.`, 'war');
+      }
+      break;
+    }
+    // alliances against a shared enemy
+    const shared = state.nations.find(E => E.id > 0 && E.alive && E.id !== T.id && atWar(state, N.id, E.id) && atWar(state, T.id, E.id));
+    if (shared && !ally && next(state.rng) < 0.3 * P.allyBias && (!N.offer || N.offer.to !== T.id)) {
+      issue(state, { p: N.id, type: 'diplo', target: T.id, action: 'ally' });
+      feed(state, N.id, `${N.name} proposes an alliance to ${T.name} against ${shared.name}.`, 'diplo');
+    }
+  }
+}
+function markWar(state, A, B) {
+  for (const [X, Y] of [[A, B], [B, A]]) if (X.ai) { X.ai.warSince = X.ai.warSince || {}; X.ai.warSince[Y.id] = state.tick; }
+}
+function atWarCount(state, n) { let c = 0; for (const o of state.nations) if (o.id > 0 && o.alive && atWar(state, n, o.id)) c++; return c; }
+
+setMatchAI(matchAI);

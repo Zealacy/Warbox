@@ -63,19 +63,19 @@ export const ROLE_INFO = {
 };
 
 export const RECRUIT = {
-  line:   { cost: { gold: 45, wood: 10 }, time: 8,  upkeep: 0.045 },  // upkeep = food per soldier per second
-  ranged: { cost: { gold: 40, wood: 30 }, time: 8,  upkeep: 0.045 },
-  shock:  { cost: { gold: 90 },           time: 11, upkeep: 0.13 },
-  siege:  { cost: { gold: 70, wood: 80 }, time: 14, upkeep: 0.28 },
+  line:   { cost: { gold: 45, wood: 10 }, time: 8,  upkeep: 0.02 },   // upkeep = food per soldier per second
+  ranged: { cost: { gold: 40, wood: 30 }, time: 8,  upkeep: 0.02 },
+  shock:  { cost: { gold: 90 },           time: 11, upkeep: 0.06 },
+  siege:  { cost: { gold: 70, wood: 80 }, time: 14, upkeep: 0.14 },
 };
 export const REINFORCE = { interval: 2.5, costShare: 0.9 };  // a squad at a friendly barracks regains a soldier every 2.5 s for 90% of its share of the price
 
 // ---------------------------------------------------------------- ages
 export const AGES = [
   { name: 'Medieval',   stat: 1.0, speed: 1.0,  costMult: 1.0,  cost: null,                     time: 0 },
-  { name: 'Gunpowder',  stat: 1.5, speed: 1.0,  costMult: 1.35, cost: { gold: 260, wood: 160 }, time: 22 },
-  { name: 'Industrial', stat: 2.2, speed: 1.12, costMult: 1.8,  cost: { gold: 520, wood: 320 }, time: 26 },
-  { name: 'Modern',     stat: 3.2, speed: 1.25, costMult: 2.4,  cost: { gold: 900, wood: 520 }, time: 30 },
+  { name: 'Gunpowder',  stat: 1.5, speed: 1.0,  costMult: 1.6, cost: { gold: 320, wood: 200 },  time: 22 },
+  { name: 'Industrial', stat: 2.2, speed: 1.12, costMult: 2.3, cost: { gold: 720, wood: 420 },  time: 26 },
+  { name: 'Modern',     stat: 3.2, speed: 1.25, costMult: 3.2, cost: { gold: 1250, wood: 700 }, time: 30 },
 ];
 export const UNDERDOG_AGE_DISCOUNT = 0.25;   // ages cost 25% less for a nation holding fewer regions than the leader
 export const DOCTRINES = {
@@ -96,11 +96,12 @@ export const DOCTRINES = {
 // ---------------------------------------------------------------- economy
 export const START_RES = { food: 140, wood: 130, gold: 170 };
 export const CAPITAL_INCOME = { food: 1.6, wood: 1.3, gold: 1.7 };
-export const REGION_YIELD = 1.15;                 // per second at town level 1
+export const REGION_YIELD = 1.0;                  // per second at town level 1
 export const RICH_MULT = 1.6;
-export const LEVEL_MULT = [0, 1, 1.5, 2.1];       // index = town level
+export const LEVEL_MULT = [0, 1, 1.6, 2.3];       // index = town level
 export const LEVEL_UP_TIME = [0, 40, 100];        // seconds of peace a town needs to reach level 2 and 3
-export const MARKET_GOLD = 1.5;
+export const MARKET_GOLD = 1.6;
+export const DEVELOP = { cost: { gold: 90, wood: 50 }, perLevel: 1.6 };   // pay to raise a town one level now (level 2 costs x1, level 3 x1.6)
 export const OVEREXTEND_FREE = 6;                 // regions you can hold before each extra one costs gold
 export const OVEREXTEND_GOLD = 0.12;
 export const CLAIM = { cost: { wood: 40, gold: 20 }, growth: 0.12, time: 7 };
@@ -109,11 +110,12 @@ export const STARVE = { interval: 2, damage: 0.03 };   // with no food, every so
 export const BUILDINGS = {
   barracks: { name: 'Barracks', key: 'B', cost: { wood: 70 },           time: 10, desc: 'Recruit squads here. Damaged squads refill here.' },
   fort:     { name: 'Fort',     key: 'F', cost: { wood: 80, gold: 40 }, time: 14, desc: 'Towers shoot invaders, defenders take less damage, and the town cannot be captured until it falls.' },
-  market:   { name: 'Market',   key: 'M', cost: { wood: 60, gold: 20 }, time: 10, desc: '+1.5 Gold per second. Best deep inside your land.' },
+  market:   { name: 'Market',   key: 'K', cost: { wood: 60, gold: 20 }, time: 10, desc: '+1.6 Gold per second. Best deep inside your land.' },
   workshop: { name: 'Workshop', key: 'W', cost: { wood: 90, gold: 50 }, time: 14, desc: 'Builds Siege units, the only real answer to forts and capitals.' },
 };
-export const FORT = { hp: 900, towers: 2, dmg: 12, range: 6.5, cd: 1.4, defence: 0.85 };
-export const KEEP = { hp: 2400, towers: 3, dmg: 14, range: 7.5, cd: 1.2, defence: 0.85 };
+export const FORT = { hp: 1100, towers: 2, dmg: 12, range: 6.5, cd: 1.4, defence: 0.85 };
+export const KEEP = { hp: 3600, towers: 3, dmg: 14, range: 7.5, cd: 1.2, defence: 0.85 };
+export const WALL_REPAIR = 0.015;                 // walls regain 1.5% of their strength per second when no enemy is near
 export const CAPTURE = { radius: 3, time: 10, fullAt: 6, decay: 2 };   // fullAt = attackers needed for full speed
 export const MILITIA = { size: 6, capitalSize: 9, cooldown: 45, capitalCooldown: 28, hpMult: 0.65, linger: 25 };
 export const BANDITS = { loot: { gold: 110, wood: 60 }, campChance: 0.35, richCampChance: 0.85 };
@@ -129,6 +131,7 @@ export const DIFFICULTY = {
   normal: { label: 'Normal', income: 1.0,  think: 2.0, counterSkill: 0.65, attackRatio: 1.3, expand: 1.0 },
   hard:   { label: 'Hard',   income: 1.15, think: 1.0, counterSkill: 0.95, attackRatio: 1.1, expand: 1.2 },
 };
+export const DIPLOMACY = { truce: 120, minWar: 60, declareChance: 0.35 };   // seconds of truce after peace; seconds before peace talks
 export const PERSONALITIES = {
   warlord:     { label: 'Warlord',     blurb: 'Builds armies early and attacks the weakest neighbour.', aggression: 1.5, expand: 0.85, tech: 0.7, forts: 0.3, markets: 0.6, favour: 'shock', warRatio: 1.05, peaceRatio: 0.35, allyBias: 0.3 },
   architect:   { label: 'Architect',   blurb: 'Expands, fortifies and races through the ages.',        aggression: 0.7, expand: 1.25, tech: 1.5, forts: 1.2, markets: 1.0, favour: 'siege', warRatio: 1.7, peaceRatio: 0.6, allyBias: 0.6 },
