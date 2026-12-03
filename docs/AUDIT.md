@@ -12,13 +12,13 @@ Every feature and button in v11 (`legacy/v11/`), marked **KEEP**, **REBUILD**, *
 | LOAD GAME | KEEP | Saving long single-player games is essential; rebuilt for the new state |
 | World creator: map Random / Ocean / Land / Island | REBUILD | Map types must be designed for play: Continent, Highlands, Twin Rivers |
 | World creator: size Small / Medium / Large / Huge | MERGE | Three sizes tied to the number of rivals |
-| HOW TO PLAY popup | MERGE | Into a 3-minute tutorial that teaches by playing |
+| HOW TO PLAY popup | MERGE | Into a 5-minute tutorial that teaches by playing |
 | Welcome screen | CUT | The title screen and tutorial replace it |
 | 10-lesson, 29-step tutorial | REBUILD | Too long for the new game; one short guided match instead |
 | Lessons list, review, pause tutorial | CUT | Unnecessary for a short tutorial |
 | "Your next objectives" panel | CUT | A clear match goal and readable state replace advice text |
 | First-time menu notes | CUT | Fewer menus; tooltips explain every button |
-| Pause menu (resume, how to play, tutorial, save, exit) | REBUILD | Resume, Save, Load, Settings, Surrender, Quit |
+| Pause menu (resume, how to play, tutorial, save, exit) | REBUILD | Resume, Save, Load, Surrender, Quit. Volume settings live on the title screen; M toggles sound in a match |
 | Game Over overlay | REBUILD | Victory or defeat screen with stats and Rematch |
 | Flag designer | CUT | Bold team colours and emblems identify nations better than custom flags |
 
@@ -76,10 +76,10 @@ Every feature and button in v11 (`legacy/v11/`), marked **KEEP**, **REBUILD**, *
 
 | Feature | Verdict | Reason |
 | --- | --- | --- |
-| Individually simulated civilians: age, family, homes, jobs | MERGE | Each region gets one population number that drives its yield; villagers walking about are scenery |
+| Individually simulated civilians: age, family, homes, jobs | MERGE | Each region's town has a level from 1 to 3 that drives its yield and grows in peacetime |
 | Traits, genes, races, equipment, clans, rulers, religion, culture, language editors | CUT | Hundreds of numbers no player decides anything about |
 | Person inspector, thought bubbles, god possession | CUT | Micromanaging individuals is out |
-| Births, lifespans, housing capacity | CUT | Region population covers growth |
+| Births, lifespans, housing capacity | CUT | Town levels cover growth |
 | Founding with 10–20 settlers | CUT | Start with a capital and act in the first second |
 | Nation colours | REBUILD | Four bold, distinct team colours |
 
@@ -93,7 +93,7 @@ Every feature and button in v11 (`legacy/v11/`), marked **KEEP**, **REBUILD**, *
 | Placement mode with ghost and town layouts | CUT | Two clicks: pick a region, pick a building |
 | Research tree (15 shown, 28 hidden technologies) | REBUILD | At each new age, choose one of two doctrines |
 | Four eras | KEEP | The heart of the fantasy, rebuilt as a short dramatic age-up that transforms every unit and town |
-| Trade routes and caravans | MERGE | Into the Market building |
+| Trade routes and caravans | MERGE | Into the Market building and the Trade action (100 of a surplus buys 50 of another resource) |
 | Overseas colonies and naval transport | CUT | Complexity without a clear decision |
 | Space age: rockets, satellites, GPS, orbit rings, follow launches | CUT | Outside the four-age design |
 
@@ -102,8 +102,8 @@ Every feature and button in v11 (`legacy/v11/`), marked **KEEP**, **REBUILD**, *
 | Feature | Verdict | Reason |
 | --- | --- | --- |
 | Automatic draft slider | CUT | You recruit squads on purpose |
-| Rally flags | MERGE | Into squad orders: right-click anywhere |
-| Stances: hold, hunt, push | MERGE | Into two orders: attack-move (default) and hold (H) |
+| Rally flags | MERGE | Squad orders replace them, plus one optional rally flag for new squads (R) |
+| Stances: hold, hunt, push | MERGE | Into three orders: attack-move (default), march (Ctrl + right-click) and hold (H) |
 | Levy, Elite Guard, Battle Cry, Medics buttons | CUT | Busywork buttons |
 | Scout, Heavy and Artillery tools | REBUILD | Four unit roles with clear counters: Line, Ranged, Shock, Siege |
 | Unit Upgrades panel (60 upgrades, mostly locked) | CUT | Ages and doctrines give a few big, readable upgrades |

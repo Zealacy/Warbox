@@ -37,7 +37,7 @@ class App {
       onExit: kind => this.onExit(kind), options: { ...opts, shake: this.settings.shake } });
     this.game.onFrame = () => this.everyFrame();
     this.game.start();
-    window.__game = this.game;
+    window.__game = this.game; // for automated browser checks; every client already sees the whole match
     if (!opts.attract) { this.screens.clear(); this.audio.music('match'); }
   }
 
@@ -130,4 +130,4 @@ function loadSettings() {
   try { return { ...d, ...JSON.parse(localStorage.getItem('warbox2-settings') || '{}') }; } catch (e) { return d; }
 }
 
-window.__app = new App();
+window.__app = new App(); // for automated browser checks

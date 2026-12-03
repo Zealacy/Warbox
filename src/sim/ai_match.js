@@ -75,7 +75,7 @@ function economy(state, N, ai, D, P, ctx) {
   const threatened = ctx.threats.length > 0;
   const soldiers = state.soldiers.filter(s => s.n === N.id).length;
   // 0. trade a surplus for whatever runs short, keeping enough of everything for the next age
-  const K = ['food', 'wood', 'gold'], nextAge = ageCost(state, N.id) || {};
+  const K = ['food', 'wood', 'gold'], nextAge = (!ai.noAge && ageCost(state, N.id)) || {};
   const keep = k => Math.max(k === 'food' ? 250 : 200, (nextAge[k] || 0) * 1.15);
   const spare = K.filter(k => N.res[k] >= keep(k) + TRADE.lot).sort((a, b) => (N.res[b] - keep(b)) - (N.res[a] - keep(a)) || K.indexOf(a) - K.indexOf(b))[0];
   const short = K.filter(k => N.res[k] < keep(k)).sort((a, b) => (keep(b) - N.res[b]) - (keep(a) - N.res[a]) || K.indexOf(a) - K.indexOf(b))[0];
@@ -102,7 +102,7 @@ function economy(state, N, ai, D, P, ctx) {
     for (const c of cands.slice(0, 2)) if (tryCmd(state, N, { type: 'claim', region: c.R.id })) break;
   }
   // 2. advance age when rich enough (tech-loving personalities first)
-  if (!N.ageUp && !N.pending && N.age < 3 && !threatened) {
+  if (!N.ageUp && !N.pending && N.age < 3 && !threatened && !ai.noAge) {
     const cost = ageCost(state, N.id);
     if (cost && canAfford(N, cost) && (soldiers >= (20 + N.age * 15) / P.tech || P.tech > 1.2)) tryCmd(state, N, { type: 'age' });
   }
@@ -142,10 +142,10 @@ function economy(state, N, ai, D, P, ctx) {
   const sustainable = Math.max(10, (inc.food + (inc.upkeep || 0) + N.res.food / 300) / upkeepPer * 0.85);
   // save for the next age once the army is decent (tech-minded nations save sooner)
   const minArmy = (28 + N.age * 22) / P.tech;
-  const saving = !N.ageUp && !N.pending && N.age < 3 && soldiers >= minArmy && !threatened && state.tick > TICK_RATE * 120;
+  const saving = !ai.noAge && !N.ageUp && !N.pending && N.age < 3 && soldiers >= minArmy && !threatened && state.tick > TICK_RATE * 120;
   const reserveForAge = saving ? (ageCost(state, N.id) || {}).gold || 0 : 0;
   const hoard = 1 + Math.max(0, N.res.gold - reserveForAge - 1000) / 2000;
-  const cap = Math.min(sustainable, (20 + state.tick / (TICK_RATE * 4)) * P.aggression * (threatened ? 1.5 : 1) * hoard);
+  const cap = Math.min(sustainable, (20 + state.tick / (TICK_RATE * 4)) * P.aggression * (threatened ? 1.5 : 1) * hoard, ai.maxArmy || Infinity);
   if (soldiers < cap && N.res.food > 5) {
     const role = chooseRole(state, N, ai, D, P, ctx);
     const spots = own.filter(R => (R.capital || (R.building === 'barracks' && !R.build) || (role === 'siege' && R.building === 'workshop' && !R.build)) && R.queue.length < 2);

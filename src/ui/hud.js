@@ -7,6 +7,7 @@ import { validate } from '../sim/commands.js';
 import { claimCost, buildingCost, recruitCost, ageCost, developCost, nameOf, dominationShare, dominationHold } from '../sim/world.js';
 import { fmtTime } from '../core/util.js';
 import { UNLOCK_NAMES } from '../client/profile.js';
+import { touch } from './device.js';
 
 const RES = ['food', 'wood', 'gold'];
 const RES_TIP = {
@@ -127,7 +128,7 @@ export class Hud {
     this.set('hRes', RES.map(k => {
       const v = inc[k] || 0, low = k === 'food' && v < 0;
       return `<div class="res tradeable ${low ? 'bad' : ''} ${this.tradeOpen === k ? 'on' : ''}" data-act="tradeopen" data-k="${k}" data-title="${k[0].toUpperCase() + k.slice(1)}" data-tip="${RES_TIP[k]}${k === 'food' ? ` Your army eats ${(inc.upkeep || 0).toFixed(1)} per second.` : ''} Click to trade it away.">${icon(k, 22, 'r-' + k)}<b>${fmt(N.res[k])}</b><small class="${v < 0 ? 'neg' : 'pos'}">${v >= 0 ? '+' : ''}${v.toFixed(1)}</small></div>`;
-    }).join('') + `<div class="res army" data-title="Army" data-tip="Soldiers in your army. Food income above already pays for them.">${icon('people', 22)}<b>${soldiers}</b></div>`);
+    }).join('') + `<div class="res army tradeable" data-act="selall" data-title="Army" data-tip="Soldiers in your army; the food income shown already pays for them. ${touch() ? 'Tap' : 'Click (or press Q)'} to select every squad.">${icon('people', 22)}<b>${soldiers}</b></div>`);
     // age
     let age = `<div class="age-name">${AGES[N.age].name.toUpperCase()} AGE</div>`;
     if (N.ageUp) { const f = 1 - N.ageUp.left / N.ageUp.total; age += `<div class="prog"><i style="width:${(f * 100).toFixed(1)}%"></i></div><small>Advancing to the ${AGES[N.age + 1].name} Age</small>`; }
@@ -162,6 +163,8 @@ export class Hud {
     el.classList.remove('on'); this.set('hCtx', '');
   }
 
+  closeBtn() { return `<button class="btn icon xs close" data-act="deselect" data-title="Close" data-tip="Deselect.${touch() ? '' : ' (Esc)'}">${icon('close', 14)}</button>`; }
+
   squadPanel() {
     const st = this.st, groups = {};
     for (const id of this.game.ui.selected) { const sq = st._sq.get(id); if (!sq) continue; (groups[sq.role] = groups[sq.role] || []).push(sq); }
@@ -178,12 +181,12 @@ export class Hud {
         <span class="nm">${list.length > 1 ? list.length + ' × ' : ''}${UNIT_NAMES[role][N.age]}<small>${doing}</small></span>
         <span class="hp"><i style="width:${(alive / size * 100).toFixed(0)}%"></i></span><span class="cnt">${alive}/${size}</span></div>`;
     }
-    return `<div class="ctx-h"><b>${this.game.ui.selected.size} squad${this.game.ui.selected.size > 1 ? 's' : ''} selected</b></div>${rows}
+    return `<div class="ctx-h"><b>${this.game.ui.selected.size} squad${this.game.ui.selected.size > 1 ? 's' : ''} selected</b>${this.closeBtn()}</div>${rows}
       <div class="row">
         <button class="btn sm" data-act="hold" data-title="Hold (H)" data-tip="Stop and hold this position. Squads still fight anything that comes close.">${icon('hold', 16)} Hold</button>
         <button class="btn sm" data-act="selall" data-title="Whole army (Q)" data-tip="Select every squad you own.">${icon('people', 16)} All</button>
       </div>
-      <div class="tiny">Right-click the map to attack-move there. Ctrl+right-click marches without stopping to fight.</div>`;
+      <div class="tiny">${touch() ? 'Tap the map to send them. They fight anything hostile on the way.' : 'Right-click the map to attack-move there. Ctrl+right-click marches without stopping to fight.'}</div>`;
   }
 
   regionPanel(rid) {
@@ -191,7 +194,7 @@ export class Hud {
     const own = R.owner === me, neutral = R.owner === 0;
     const yieldNow = REGION_YIELD * LEVEL_MULT[R.level] * (M.rich ? RICH_MULT : 1);
     const ownerName = neutral ? (R.camp ? 'Bandit camp' : 'Unclaimed village') : own ? 'Your land' : nameOf(st, R.owner);
-    let html = `<div class="ctx-h"><b>${esc(M.name)}</b><span class="tag" style="--c:${neutral ? '#b9ad97' : this.col(R.owner).base}">${esc(ownerName)}</span></div>
+    let html = `<div class="ctx-h"><b>${esc(M.name)}</b><span class="tag" style="--c:${neutral ? '#b9ad97' : this.col(R.owner).base}">${esc(ownerName)}</span>${this.closeBtn()}</div>
       <div class="facts"><span data-title="${cap(M.type)}" data-tip="This region produces ${M.type}. Towns grow from level 1 to 3 in peace time, raising the yield.">${icon(M.type, 18)} +${yieldNow.toFixed(1)}/s ${M.rich ? '<b class="rich">RICH</b>' : ''}</span>
       <span data-title="Town level" data-tip="Towns grow while no fighting happens nearby. Higher levels produce more and raise militia when attacked.">${('<i class="star on">' + icon('star', 14) + '</i>').repeat(R.level)}${('<i class="star">' + icon('star', 14) + '</i>').repeat(3 - R.level)}</span>
       ${R.capital ? `<span>${icon('crown', 16)} Capital</span>` : R.building ? `<span>${icon(R.building, 16)} ${BUILDINGS[R.building].name}</span>` : ''}</div>`;
@@ -221,11 +224,11 @@ export class Hud {
         }).join('') + `</div>`;
         if (R.queue.length) html += `<div class="queue">${R.queue.map((q, i) => `<span class="qi r-${q.role}" title="${UNIT_NAMES[q.role][N.age]}">${icon(q.role, 16)}${i === 0 ? `<i style="width:${((1 - q.left / q.total) * 100).toFixed(0)}%"></i>` : ''}</span>`).join('')}</div>`;
         const rally = N.rally;
-        html += `<div class="tiny">${rally ? 'New squads march to your rally flag.' : 'New squads wait at the town.'} <a href="#" data-act="rally">${rally ? 'Clear rally flag' : 'Set rally flag (R, then click)'}</a></div>`;
+        html += `<div class="tiny">${rally ? 'New squads march to your rally flag.' : 'New squads wait at the town.'} <a href="#" data-act="rally">${rally ? 'Clear rally flag' : touch() ? 'Set rally flag, then tap the map' : 'Set rally flag (R, then click)'}</a></div>`;
       }
     } else {
       const atWar = st.war[me * 8 + R.owner] === 1;
-      html += `<div class="tiny">${atWar ? 'At war. Send an army: select squads, then right-click this town. Walls must fall before it can be taken.' : `You are at peace with ${esc(nameOf(st, R.owner))}. Declare war from the Nations panel to attack.`}</div>`;
+      html += `<div class="tiny">${atWar ? `At war. Send an army: select squads, then ${touch() ? 'tap' : 'right-click'} this town. Walls must fall before it can be taken.` : `You are at peace with ${esc(nameOf(st, R.owner))}. Declare war from the Nations panel to attack.`}</div>`;
     }
     return html;
   }
@@ -233,7 +236,8 @@ export class Hud {
   renderHint() {
     const st = this.st, ui = this.game.ui;
     let h = '';
-    if (st.mode === 'battle') h = ui.selected.size ? 'Right-click to send your squads · Shift-click adds a squad · H holds' : 'Click a banner to select a squad · Q selects your whole army · Drag to move the map · Scroll to zoom';
+    if (touch()) h = this.rallyMode ? 'Tap the map to place your rally flag.' : ui.selected.size ? 'Tap the map to send your squads · Tap a flag to add or swap a squad' : 'Tap a flag to select a squad · Tap the army count to select them all · Drag to move · Pinch to zoom';
+    else if (st.mode === 'battle') h = ui.selected.size ? 'Right-click to send your squads · Shift-click adds a squad · H holds' : 'Click a banner to select a squad · Q selects your whole army · Drag to move the map · Scroll to zoom';
     else if (this.rallyMode) h = 'Click the map to place your rally flag. Esc cancels.';
     else if (ui.selected.size) h = 'Right-click to attack-move · Ctrl+right-click to march · H holds · Esc deselects';
     else if (ui.region >= 0) h = 'Keys: C claim · E develop · B F K G build · 1 2 3 4 recruit · T advance age';
@@ -258,6 +262,7 @@ export class Hud {
       case 'trade': g.send({ type: 'trade', give: b.dataset.give, get: b.dataset.get }); break;
       case 'hold': g.hold(); break;
       case 'selall': g.selectAll(); break;
+      case 'deselect': g.ui.selected.clear(); g.ui.region = -1; this.selectionChanged(); this.hideTip(); break;
       case 'rally': if (this.N.rally) g.send({ type: 'rally', x: null }); else this.startRally(); break;
       case 'pause': g.session.paused = !g.session.paused; this.pauseChanged(); break;
       case 'sound': if (g.audio) { g.audio.toggle(); this.$('hSound').innerHTML = icon(g.audio.muted ? 'mute' : 'sound', 22); } break;
@@ -295,6 +300,10 @@ export class Hud {
   onKey(e, k) {
     if (this.modalOpen) { if (k === 'escape' && this.modalClosable) { this.closeModal(); if (this.game.session.canPause) { this.game.session.paused = false; this.pauseChanged(); } return true; } return true; }
     const st = this.st, g = this.game, rid = g.ui.region;
+    if (k === 's' && (e.ctrlKey || e.metaKey)) {
+      if (st.mode === 'sp') g.onExit && g.onExit('save'); else this.toast(st.mode === 'mp' ? 'Multiplayer matches are not saved.' : 'This match cannot be saved.', 'bad');
+      return true;
+    }
     if (k === 'escape' && this.tradeOpen) { this.tradeOpen = null; this.renderTrade(); this.renderTop(); return true; }
     if (k === 't') { this.clickAct('age'); return true; }
     if (k === 'm') { this.clickAct('sound'); return true; }

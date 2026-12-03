@@ -1,5 +1,44 @@
 # Changelog
 
+## Warbox 2: a complete rebuild (December 2026)
+
+Warbox 2 replaces the pixel sandbox with a short, readable strategy game: a war of nations fought by toy soldiers, swords to tanks in fifteen minutes. No code or saves carry over from v11. The originals are kept untouched in `legacy/` (v10 and v11).
+
+### Cut
+
+Every v11 feature was marked keep, rebuild, merge or cut; `docs/AUDIT.md` has the full list with reasons. The largest cuts:
+
+- **The sandbox:** all 51 sandbox tools, from terrain painting to god powers, plus ores, weather, day and night, and the globe view. None of them asked the player for a decision, and several made the map hard to read.
+- **Simulated civilians:** genes, races, religions, families and the settler founding phase. You start with a capital and act in the first second.
+- **The sprawl:** 11 resources became 3; about 40 building types became 4; a 43-technology tree and 60 unit upgrades became four ages with one doctrine choice each.
+- **Ships, planes and the space age.** Land war keeps battles readable.
+- **Interface clutter:** the 29-step tutorial, objectives panel, first-time notes, flag designer, performance switch, key rebinding, error-recovery panel and load governor.
+
+### New
+
+- **Regions:** claim land next to yours, grow towns, and give each region one building: Barracks, Fort, Market or Workshop.
+- **Three resources, each with a job:** Food feeds the army, Wood buys land and buildings, Gold recruits and buys ages. A surplus can be traded at half value.
+- **Squads, not individuals:** four roles with clear counters (Line beats Shock, Shock beats Ranged and Siege, Ranged beats Line, Siege breaks walls), formations, routing and reinforcement at barracks.
+- **Four ages** (Medieval, Gunpowder, Industrial, Modern) that transform every unit, each with a choice of two doctrines.
+- **Matches that end:** Conquest, Domination or Endless; Total War and the Last Stand raise the pressure late in a match, and multiplayer has a 15-minute limit.
+- **AI rivals** with four personalities and three difficulties. They expand, trade, make alliances and declare war, and always say why.
+- **Bandit camps** that guard loot near your borders.
+- **Multiplayer:** 1v1 and 2v2 with room codes, AI fill-ins, reconnecting, an AI that holds a dropped player's nation in 2v2, desync recovery and one-click rematches, on maps that are exact mirrors.
+- **A 5-minute tutorial** that teaches by playing.
+- **Commander rank,** which unlocks map types and the Large map size. Nothing unlocked makes an army stronger.
+- **A new look:** a painted toy diorama with bobbing, toppling toys, particles, a live AI match behind the title, and procedural music and sound.
+- **Saves:** five slots plus an autosave, with export and import.
+- **Phones and tablets:** touch controls and a compact layout.
+- **One-file offline build,** a test suite, and a fairness script for mirrored AI duels.
+
+### Under the hood
+
+- A deterministic simulation at 20 ticks per second with seeded randomness, separate from rendering. Every action is a command, so the same code runs in the browser, in Node tests and in multiplayer.
+- A dependency-free lockstep relay server (`npm start`) that also serves the game.
+- Smooth online play: the server's turn clock never drifts, and each client buffers turns just enough to absorb network jitter. Over a lossy 120–200 ms round trip, stutter fell from 13% of play time to about 2%.
+- About 60 fps with 1,000 soldiers fighting (59 fps measured in headless Chromium).
+- Every balance number lives in `src/config.js`.
+
 ## v11: a first 15 minutes that teaches (December 2026)
 
 The focus of this version is the new-player experience: Phase 2 of `docs/ROADMAP.md`.

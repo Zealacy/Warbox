@@ -34,9 +34,11 @@ New players should start with **Tutorial** on the title screen. It is a short gu
 | Rally flag for new squads | **R**, then click |
 | Nations and diplomacy | **N** (single player) |
 | Move the camera | Drag, WASD or arrow keys; scroll to zoom; click the minimap |
-| Pause, sound, menu | **Space**, **M**, **Esc** |
+| Pause, sound, menu, save | **Space**, **M**, **Esc**, **Ctrl+S** |
 
-Every button that cannot be used says why when you hover over it.
+Every button that cannot be used says why when you hover over it (or tap it).
+
+**On a phone or tablet:** tap a flag to select a squad, tap the map to send it, tap the army count at the top to select every squad, drag to move and pinch to zoom. The close button on a panel deselects.
 
 **Counters:** Line beats Shock, Shock beats Ranged and Siege, Ranged beats Line, and Siege wrecks walls.
 
@@ -63,6 +65,8 @@ The simulation is deterministic: fixed 20 ticks per second, seeded random number
 
 The server never simulates anything. It stamps commands into 50 ms turns, broadcasts them and keeps the log. This keeps traffic tiny, even with a thousand soldiers on the map, and the server cheap to run. The log also makes reconnecting simple: a snapshot from a player who is still connected, plus the turns since it.
 
+Turns leave the server on an exact 50 ms beat but reach players unevenly, and TCP holds every later packet behind a lost one. A client that ran each turn the moment it landed would make armies stutter. Instead, each client measures how unevenly turns arrive and plays them on its own steady clock, just late enough that 97% arrive in time. That costs almost no delay on a good connection and stays smooth on a bad one. Your own orders still show at once, with a marker and a sound. A client that falls far behind, for example after its tab was hidden, catches up at full speed.
+
 Clients exchange state checksums every five seconds. If one ever disagrees, the majority state wins and only the diverged client reloads.
 
 ## Development
@@ -70,7 +74,7 @@ Clients exchange state checksums every five seconds. If one ever disagrees, the 
 | Command | What it does |
 | --- | --- |
 | `npm start` | Game and multiplayer server on port 8080 |
-| `npm test` | Determinism, map symmetry, save/load and AI-vs-AI checks |
+| `npm test` | Determinism, map symmetry, save/load, AI-vs-AI, network playout and server checks |
 | `npm run build` | One-file offline build in `dist/Warbox.html` (no dependencies) |
 | `node tests/ai_match.mjs <seed> <size> <minutes>` | One headless four-AI match with a timeline |
 | `node tests/mp_fairness.mjs <games> <1v1/2v2> <personality>` | Mirrored AI duels: win rates per side and match lengths |

@@ -5,6 +5,7 @@ import { spawnSquad, rebuildIndex } from '../sim/units.js';
 import { ageCost, buildingCost, recruitCost } from '../sim/world.js';
 import { AGES, UNIT_NAMES } from '../config.js';
 import { icon } from './icons.js';
+import { touch } from './device.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 
@@ -15,13 +16,13 @@ export function startTutorial(app) {
   new Tutorial(app, app.game, st.tutorial);
 }
 
-// A small two-nation map. The rival grows slowly and stays at peace until the last step; one bandit camp
-// sits near the player's capital.
+// A small two-nation map. The rival grows slowly, never advances an age, keeps a small army and stays at
+// peace until the last step; one bandit camp sits near the player's capital.
 function buildScenario() {
   const st = createMatch({ seed: 'warbox-tutorial', mode: 'tutorial', size: 'small', type: 'continent', victory: 'conquest', totalWar: false,
     players: [{ name: 'Valdoria', human: true, color: 1, team: 1 }, { name: 'Kesh', color: 2, team: 2, ai: { personality: 'merchant', difficulty: 'easy' } }] });
   const me = st.nations[1], foe = st.nations[2], map = st.map;
-  foe.ai.income = 0.45;
+  foe.ai.income = 0.45; foe.ai.maxArmy = 30; foe.ai.noAge = true;
   const keep = st.regions[foe.capital]; keep.mhp *= 0.5; keep.hp = keep.mhp;
   // hops from the player's capital, to pick the regions the steps point at
   const hops = new Array(map.regions.length).fill(99), q = [me.capital]; hops[me.capital] = 0;
@@ -81,38 +82,39 @@ class Tutorial {
   makeSteps() {
     const g = this.game, me = g.me, sp = this.spots, unit = r => UNIT_NAMES[r][this.N.age];
     const owned = rid => rid >= 0 && this.st.regions[rid].owner === me;
+    const T = touch(), Tap = T ? 'Tap' : 'Click';   // phones and tablets get touch wording
     return [
-      { title: 'Your soldiers', text: 'Click the flag above one of your squads to select it.',
+      { title: 'Your soldiers', text: `${Tap} the flag above one of your squads to select it.`,
         beacon: () => { const q = this.mine()[0]; return q ? { x: q.x, y: q.y - 1.6 } : null; },
         done: () => g.ui.selected.size > 0 },
-      { title: 'Give an order', text: 'Right-click the land to march there. Squads fight anything hostile they meet on the way.',
+      { title: 'Give an order', text: `${T ? 'Tap' : 'Right-click'} the land to march there. Squads fight anything hostile they meet on the way.`,
         done: () => this.sent.order > 0 },
-      { title: 'The whole army', text: 'Press <b>Q</b> to select every squad at once. You will use it all the time.',
+      { title: 'The whole army', text: T ? 'Tap the <b>army count</b> at the top to select every squad at once. You will use it all the time.' : 'Press <b>Q</b> (or click the army count at the top) to select every squad at once. You will use it all the time.',
         highlight: '[data-act="selall"]',
         done: () => { const m = this.mine(); return m.length > 0 && m.every(q => g.ui.selected.has(q.id)); } },
-      { title: 'Claim land', text: `Click <b>${esc(this.name(sp.claim))}</b> in the gold ring, then press <b>Claim</b> (or <b>C</b>).`,
+      { title: 'Claim land', text: `${Tap} <b>${esc(this.name(sp.claim))}</b> in the gold ring, then press <b>Claim</b>${T ? '' : ' (or <b>C</b>)'}.`,
         region: sp.claim, highlight: '[data-act="claim"]', skipIf: () => sp.claim < 0,
         enter: () => this.ensure({ gold: 80 }),
         done: () => owned(sp.claim) || (this.st.regions[sp.claim].claim && this.st.regions[sp.claim].claim.by === me) },
       { title: 'Land is income', text: 'Your flag goes up in a few seconds. Every region adds <b>food</b>, <b>wood</b> or <b>gold</b> to your income, shown at the top. Food feeds your army.',
         region: sp.claim, highlight: '#hRes', skipIf: () => sp.claim < 0,
         done: () => owned(sp.claim) },
-      { title: 'Build a Barracks', text: `Click <b>${esc(this.name(sp.claim))}</b> again and press <b>Barracks</b> (or <b>B</b>). Each region holds one building; barracks train troops near the front.`,
+      { title: 'Build a Barracks', text: `${Tap} <b>${esc(this.name(sp.claim))}</b> again and press <b>Barracks</b>${T ? '' : ' (or <b>B</b>)'}. Each region holds one building; barracks train troops near the front.`,
         region: sp.claim, highlight: '[data-act="build"][data-kind="barracks"]', skipIf: () => !owned(sp.claim),
         enter: () => this.ensure(buildingCost(this.st, me, 'barracks')),
         done: () => { const R = this.st.regions[sp.claim]; return R.building === 'barracks' || (R.build && R.build.kind === 'barracks'); } },
-      { title: 'Raise an army', text: `Recruit two squads: press <b>1</b> for ${unit('line')} and <b>3</b> for ${unit('shock')}. Spears beat horses, horses beat archers, archers beat spears.`,
-        highlight: '[data-act="recruit"]',
+      { title: 'Raise an army', text: `${T ? `Tap your capital and recruit two squads: <b>${unit('line')}</b> and <b>${unit('shock')}</b>.` : `Recruit two squads: press <b>1</b> for ${unit('line')} and <b>3</b> for ${unit('shock')}.`} Spears beat horses, horses beat archers, archers beat spears.`,
+        highlight: '[data-act="recruit"]', region: T ? this.N.capital : -1,
         enter: () => { const a = recruitCost(this.st, me, 'line'), b = recruitCost(this.st, me, 'shock'); this.ensure({ food: (a.food || 0) + (b.food || 0), wood: (a.wood || 0) + (b.wood || 0), gold: (a.gold || 0) + (b.gold || 0) }); },
         done: () => (this.sent.recruit || 0) >= 2 },
-      { title: 'Clear the bandits', text: `Bandits hold <b>${esc(this.name(sp.camp))}</b>. When your new squads are out, press <b>Q</b> and right-click the camp. Camps pay loot when they fall.`,
+      { title: 'Clear the bandits', text: `Bandits hold <b>${esc(this.name(sp.camp))}</b>. When your new squads are out, ${T ? 'tap the army count, then tap the camp' : 'press <b>Q</b> and right-click the camp'}. Camps pay loot when they fall.`,
         region: sp.camp, skipIf: () => sp.camp < 0,
         done: () => !this.st.squads.some(q => q.n === 0 && q.camp === sp.camp) },
-      { title: 'A new age', text: `Press <b>T</b> or the <b>${AGES[1].name}</b> button at the top. Every soldier grows stronger and changes look, and you choose a doctrine.`,
+      { title: 'A new age', text: `${T ? 'Tap' : 'Press <b>T</b> or'} the <b>${AGES[1].name}</b> button at the top. Every soldier grows stronger and changes look, and you choose a doctrine.`,
         highlight: '[data-act="age"]',
         enter: () => this.ensure(ageCost(this.st, me)),
         done: () => this.N.age >= 1 || !!this.N.ageUp },
-      { title: 'Take their capital', text: `Kesh's capital is marked. Declare war, then send your army. Break the walls, then hold the town until the capture bar fills. Workshops (<b>G</b>) build siege units that wreck walls.`,
+      { title: 'Take their capital', text: `Kesh's capital is marked. Declare war, then send your army. Break the walls, then hold the town until the capture bar fills. Workshops${T ? '' : ' (<b>G</b>)'} build siege units that wreck walls.`,
         region: this.st.nations[sp.foe].capital, war: true,
         done: () => this.st.over },
     ];
@@ -127,9 +129,27 @@ class Tutorial {
     if (s.enter) s.enter();
     this.render();
     this.setHighlight(s.highlight);
-    // bring the step's target into view
-    const M = s.region >= 0 ? this.st.map.regions[s.region] : null;
-    if (M) { const [sx, sy] = this.game.renderer.toScreen(M.cx, M.cy), r = this.game.renderer; if (sx < r.w * 0.2 || sx > r.w * 0.72 || sy < r.h * 0.2 || sy > r.h * 0.8) this.glide = { x: M.cx, y: M.cy, t: 0 }; }
+    // bring the step's target into the part of the map that the interface leaves visible
+    const M = s.region >= 0 ? this.st.map.regions[s.region] : null, tgt = M ? { x: M.cx, y: M.cy } : s.beacon ? s.beacon() : null;
+    if (tgt) {
+      const r = this.game.renderer, v = this.freeView(), [sx, sy] = r.toScreen(tgt.x, tgt.y);
+      const mx = (v.right - v.left) * 0.15, my = (v.bottom - v.top) * 0.15;
+      if (sx < v.left + mx || sx > v.right - mx || sy < v.top + my || sy > v.bottom - my) {
+        const p = r.ppt;
+        this.glide = { x: tgt.x - ((v.left + v.right) / 2 - r.w / 2) / p, y: tgt.y - ((v.top + v.bottom) / 2 - r.h / 2) / p, t: 0 };
+      }
+    }
+  }
+
+  // the screen area not covered by the top bar, the coach card or a full-width panel (phones)
+  freeView() {
+    const r = this.game.renderer, v = { left: 0, top: 0, right: r.w, bottom: r.h };
+    for (const el of document.querySelectorAll('.hud-top > *')) v.top = Math.max(v.top, el.getBoundingClientRect().bottom);
+    const c = this.el.getBoundingClientRect();
+    if (c.width > r.w * 0.6) v.top = Math.max(v.top, c.bottom); else v.right = Math.min(v.right, c.left);
+    const ctx = document.getElementById('hCtx');
+    if (ctx && ctx.classList.contains('on')) { const b = ctx.getBoundingClientRect(); if (b.width > r.w * 0.6) v.bottom = Math.min(v.bottom, b.top); }
+    return v;
   }
 
   render() {

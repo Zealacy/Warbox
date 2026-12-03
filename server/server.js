@@ -284,25 +284,33 @@ function sanitize(c) {
   return out;
 }
 
-// the turn clock
-setInterval(() => {
+// The turn clock. It never drifts: turns fall due every TURN_MS on a monotonic clock and a timer that fires late
+// sends every turn that is due, so a match runs at exactly 20 turns a second and players can measure network
+// jitter against that beat. After a long stall (the machine slept) it skips ahead instead of flooding turns.
+let clockAt = performance.now();
+function turnClock() {
+  const t = performance.now();
+  if (t - clockAt > 1000) clockAt = t - TURN_MS;
+  while (t - clockAt >= TURN_MS) { clockAt += TURN_MS; for (const room of rooms.values()) roomTurn(room); }
+  setTimeout(turnClock, Math.max(1, clockAt + TURN_MS - performance.now()));
+}
+function roomTurn(room) {
   const now = Date.now();
-  for (const room of rooms.values()) {
-    if (room.phase !== 'playing' && room.phase !== 'over') continue;
-    if (room.paused) {
-      if (now < room.paused.until) continue;
-      const slot = room.paused.slot; room.paused = null;
-      const gone = room.slots[slot - 1];
-      if (room.mode === '2v2') { room.pending.push({ p: slot, type: 'aiControl', on: true }); if (gone) gone.aiTook = true; }
-      else room.pending.push({ p: slot, type: 'surrender', reason: 'left' });
-      sendAll(room, { t: 'resumed' });
-    }
-    if (room.snapWait && now - room.snapAt > 15000) { const w = room.snapWait; room.snapWait = null; for (const q of w) if (q.connected) { q.ws.send({ t: 'replay', turns: room.log }); q.live = true; } maybeUnpause(room); }
-    const msg = { t: 'turn', n: room.turn, c: room.pending };
-    room.log.push(room.pending); room.pending = []; room.turn++;
-    sendAll(room, msg);
+  if (room.phase !== 'playing' && room.phase !== 'over') return;
+  if (room.paused) {
+    if (now < room.paused.until) return;
+    const slot = room.paused.slot; room.paused = null;
+    const gone = room.slots[slot - 1];
+    if (room.mode === '2v2') { room.pending.push({ p: slot, type: 'aiControl', on: true }); if (gone) gone.aiTook = true; }
+    else room.pending.push({ p: slot, type: 'surrender', reason: 'left' });
+    sendAll(room, { t: 'resumed' });
   }
-}, TURN_MS);
+  if (room.snapWait && now - room.snapAt > 15000) { const w = room.snapWait; room.snapWait = null; for (const q of w) if (q.connected) { q.ws.send({ t: 'replay', turns: room.log }); q.live = true; } maybeUnpause(room); }
+  const msg = { t: 'turn', n: room.turn, c: room.pending };
+  room.log.push(room.pending); room.pending = []; room.turn++;
+  sendAll(room, msg);
+}
+turnClock();
 
 function scheduleCleanup(room) {
   clearTimeout(room.cleanup);

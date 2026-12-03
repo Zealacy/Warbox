@@ -5,6 +5,17 @@ import { createMatch, step } from '../sim/sim.js';
 import { serialize, deserialize, checksum } from '../sim/state.js';
 
 const TICK_MS = 1000 / TICK_RATE;
+// Playout buffer. Turns leave the server exactly every TICK_MS but reach players unevenly (jitter, and TCP
+// holding later packets behind a lost one). Running each turn the moment it lands makes armies stutter, so
+// the client plays turns on its own steady clock, just late enough to absorb nearly all of that unevenness.
+export const PLAYOUT = {
+  samples: 200,    // recent turn arrivals measured (10 s)
+  quantile: 0.97,  // how many of them should arrive in time
+  margin: 10,      // ms of headroom on top
+  maxDelay: 500,   // never buffer more than this beyond the fastest arrival (ms)
+  slower: 0.1, faster: 0.2, gain: 0.08, // the clock drifts towards its target by at most -10% / +20% speed
+  jump: 20,        // ticks behind (a hidden tab, a rejoin): jump instead of fast-forwarding
+};
 
 export function defaultServer() {
   const saved = (() => { try { return localStorage.getItem('warbox2-server'); } catch { return null; } })();
@@ -39,11 +50,16 @@ export function matchFromStart(start) {
 }
 
 export class NetSession {
-  constructor(conn, start) {
+  constructor(conn, start, now = () => performance.now()) {
     this.conn = conn; this.start = start; this.code = start.code; this.me = start.you;
     this.online = true; this.canPause = false; this.paused = false; this.speed = 1;
     this.state = matchFromStart(start);
-    this.queue = []; this.buffer = []; this.waiting = !!start.resume; this.lastStep = performance.now();
+    this.queue = []; this.buffer = []; this.waiting = !!start.resume;
+    this.now = now;
+    this.play = 0;          // playout clock in ticks: turn n runs when it reaches n + 1
+    this.offsets = [];      // recent arrival offsets: arrival time minus n × TICK_MS
+    this.lead = null;       // when turn 0 should run on this clock, given the measured jitter
+    this.lastArrival = -Infinity;
     this.notice = start.resume ? 'Rejoining the match…' : null; this.onReplace = null; this.onNotice = null;
     this.off = conn.on(m => this.handle(m));
   }
@@ -54,7 +70,7 @@ export class NetSession {
 
   handle(m) {
     switch (m.t) {
-      case 'turn': (this.waiting ? this.buffer : this.queue).push(m); break;
+      case 'turn': this.arrived(m.n); (this.waiting ? this.buffer : this.queue).push(m); break;
       case 'snapreq': this.conn.send({ t: 'snap', tick: this.state.tick, data: serialize(this.state) }); break;
       case 'snap': {
         const st = deserialize(m.data);
@@ -78,23 +94,43 @@ export class NetSession {
   }
   replace(st) { this.state = st; if (this.onReplace) this.onReplace(); }
 
-  update() {
-    const out = []; let n = 0;
-    // catch up quickly when behind, but never freeze a frame for too long
-    const budget = this.queue.length > 40 ? 400 : 8, t0 = performance.now();
+  // Each turn's arrival is measured against the server's steady clock. The spread of those offsets is the
+  // network's jitter, and the playout clock trails far enough behind to absorb nearly all of it.
+  arrived(n) {
+    const t = this.now(), o = this.offsets;
+    // a hidden tab may get its messages late: those say nothing about the network
+    if (typeof document !== 'undefined' && document.hidden) { o.length = 0; this.lead = null; return; }
+    if (t - this.lastArrival > 1000) o.length = 0; // the match was paused or the link stalled: measure afresh
+    this.lastArrival = t;
+    o.push(t - n * TICK_MS); if (o.length > PLAYOUT.samples) o.shift();
+    const s = o.slice().sort((a, b) => a - b), q = s[Math.min(s.length - 1, Math.floor(PLAYOUT.quantile * s.length))];
+    this.lead = Math.min(q, s[0] + PLAYOUT.maxDelay) + PLAYOUT.margin;
+  }
+
+  update(dt = TICK_MS) {
+    const out = [], t0 = this.now(); let n = 0;
+    if (this.lead === null) this.play = this.state.tick + this.queue.length; // no timing yet: run what has arrived
+    else {
+      const err = (t0 - this.lead) / TICK_MS + 1 - this.play;
+      if (err > PLAYOUT.jump) this.play += err;
+      else this.play += dt / TICK_MS * (1 + Math.max(-PLAYOUT.slower, Math.min(PLAYOUT.faster, err * PLAYOUT.gain)));
+    }
+    // catch up quickly when far behind, but never freeze a frame for too long
+    const budget = this.queue.length > 40 ? 400 : 8;
     while (this.queue.length && n < budget) {
       const turn = this.queue[0];
       if (turn.n < this.state.tick) { this.queue.shift(); continue; }
-      if (turn.n > this.state.tick) break;
+      if (turn.n > this.state.tick || this.play < turn.n + 1) break;
       this.queue.shift();
       for (const e of step(this.state, turn.c)) out.push(e);
       n++;
       if (this.state.tick % 100 === 0) this.conn.send({ t: 'hash', n: this.state.tick, h: checksum(this.state) });
-      if (performance.now() - t0 > 30) break;
+      if (this.now() - t0 > 30) break;
     }
-    if (n) this.lastStep = performance.now();
+    // never run ahead of the turns that have arrived: hold the newest state until the next one lands
+    if (this.play > this.state.tick + 1) this.play = this.state.tick + 1;
     if (this.state.over && !this.reported) { this.reported = true; this.conn.send({ t: 'over' }); }
     return n > 30 ? out.filter(e => e.type !== 'die' && e.type !== 'fire' && e.type !== 'melee' && e.type !== 'impact') : out;
   }
-  alpha() { return Math.min(1, (performance.now() - this.lastStep) / TICK_MS); }
+  alpha() { return Math.max(0, Math.min(1, this.play - this.state.tick)); }
 }

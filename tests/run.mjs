@@ -1,5 +1,5 @@
-// npm test: the checks that must always hold. Takes about a minute.
-//   determinism · save/load · fair mirrored maps · command validation · AI matches · multiplayer server
+// npm test: the checks that must always hold. Takes about ten seconds.
+//   determinism · save/load · fair mirrored maps · command validation · AI matches · network playout · multiplayer server
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -8,6 +8,7 @@ import { serialize, deserialize, checksum } from '../src/sim/state.js';
 import { mirrorsOf } from '../src/sim/mapgen.js';
 import { validate } from '../src/sim/commands.js';
 import { TICK_RATE } from '../src/config.js';
+import { NetSession } from '../src/net/client.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let failed = 0;
@@ -86,6 +87,36 @@ await check('an AI duel on a fair map ends by the time limit', () => {
   const st = run(createMatch({ seed: 'duel', mode: 'mp', type: 'continent', players: ais(2, true) }), 16 * 60 * TICK_RATE);
   assert(st.over, 'the match did not end');
   return `${st.endHow} at ${(st.tick / TICK_RATE / 60).toFixed(1)} min`;
+});
+
+await check('multiplayer playout absorbs network jitter', () => {
+  // Turns leave the server every 50 ms and reach the player 80-120 ms later, in order as over TCP, with a 200 ms
+  // hold-up on 2% of packets. Frames run at 60 fps, except for 4 s in the middle while the tab is hidden.
+  let clock = 0, seed = 7;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const conn = { h: null, on(h) { this.h = h; return () => {}; }, send() {} };
+  const s = new NetSession(conn, { seed: 'net', mode: '1v1', mapType: 'continent', code: 'TEST', you: 1,
+    players: [{ slot: 1, name: 'A', ai: null }, { slot: 2, name: 'B', ai: null }] }, () => clock);
+  const TURNS = 1600, FRAME = 1000 / 60, HIDE = [40000, 44000], arrive = [];
+  for (let n = 0, last = 0; n < TURNS; n++) { last = Math.max(last, n * 50 + 80 + 40 * rnd() + (rnd() < 0.02 ? 200 : 0)); arrive.push(last); }
+  let next = 0, frames = 0, stalls = 0, prev = 0, backlog = 0; const delay = [];
+  for (let t = 0; t < TURNS * 50 + 1000; t += FRAME) {
+    while (next < TURNS && arrive[next] <= t) { clock = arrive[next]; conn.h({ t: 'turn', n: next, c: [] }); next++; }
+    if (t >= HIDE[0] && t < HIDE[1]) continue;
+    clock = t; const before = s.state.tick; s.update(FRAME);
+    for (let k = before; k < s.state.tick; k++) if (t < HIDE[0]) delay.push(t - k * 50);
+    const vis = s.state.tick - 1 + s.alpha();
+    if (t > 3000 && (t < HIDE[0] || t > HIDE[1] + 2000) && next < TURNS) { frames++; if (vis <= prev) stalls++; }
+    if (t > HIDE[1] + 2000 && t < HIDE[1] + 2100) backlog = s.queue.length;
+    prev = vis;
+  }
+  assert(s.state.tick === TURNS, `ran ${s.state.tick} of ${TURNS} turns`);
+  assert(stalls / frames < 0.02, `the picture froze on ${stalls} of ${frames} frames`);
+  delay.sort((a, b) => a - b);
+  const med = delay[delay.length >> 1];
+  assert(med < 300, `turns ran ${Math.round(med)} ms after the server sent them`);
+  assert(backlog < 10, `still ${backlog} turns behind 2 s after the tab came back`);
+  return `${(100 * stalls / frames).toFixed(1)}% frames held, turns shown ${Math.round(med)} ms after sending (network 80-120 ms)`;
 });
 
 await check('multiplayer server: rooms, lockstep turns, commands', async () => {
