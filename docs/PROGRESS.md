@@ -8,23 +8,23 @@ Working checklist for the rebuild. Ticked items are done and verified in a brows
 - [x] One-page design (`docs/DESIGN.md`)
 
 ## Stage 1: Fun core battle
-- [ ] Project skeleton: ES modules, `src/config.js`, seeded RNG, fixed-step loop
-- [ ] Map generation: terrain, regions, adjacency, town sites
-- [ ] Deterministic simulation: squads, soldiers, formations, flow-field movement, combat, counters, projectiles, routing
-- [ ] Renderer: toy-diorama terrain plate, unit sprite atlas, interpolation, particles
-- [ ] Input: select squads, right-click orders, camera pan/zoom
-- [ ] Battle scenario playable; tuned until readable and fun
+- [x] Project skeleton: ES modules, `src/config.js`, seeded RNG, fixed-step loop
+- [x] Map generation: terrain, regions, adjacency, town sites
+- [x] Deterministic simulation: squads, soldiers, formations, flow-field movement, combat, counters, projectiles, routing
+- [x] Renderer: toy-diorama terrain plate, unit sprite atlas, interpolation, particles
+- [x] Input: select squads, right-click orders, camera pan/zoom
+- [x] Battle scenario playable; tuned until readable and fun
 
 ## Stage 2: Full single player
-- [ ] Regions: claim, town growth, yields, capture, forts and keeps
-- [ ] Economy: Food / Wood / Gold, upkeep, expansion cost
-- [ ] Buildings: Barracks, Fort, Market, Workshop; recruiting queue; reinforcement
-- [ ] Ages and doctrines
-- [ ] Bandit camps, militia, Total War, victory (Conquest, Domination, Endless)
-- [ ] AI personalities, diplomacy with visible reasons, 3 difficulties
-- [ ] HUD, selection panels, tooltips with "why disabled", event feed, minimap
-- [ ] Menus: title, setup, pause, end screen; save / load / export / import
-- [ ] AI-vs-AI headless runs; balance pass
+- [x] Regions: claim, town growth, yields, capture, forts and keeps
+- [x] Economy: Food / Wood / Gold, upkeep, expansion cost
+- [x] Buildings: Barracks, Fort, Market, Workshop; recruiting queue; reinforcement
+- [x] Ages and doctrines
+- [x] Bandit camps, militia, Total War, victory (Conquest, Domination, Endless)
+- [x] AI personalities, diplomacy with visible reasons, 3 difficulties
+- [x] HUD, selection panels, tooltips with "why disabled", event feed, minimap
+- [x] Menus: title, setup, pause, end screen; save / load / export / import
+- [x] AI-vs-AI headless runs; balance pass
 
 ## Stage 3: Multiplayer
 - [ ] Lockstep relay server (rooms, codes, turns, command log)
@@ -34,7 +34,7 @@ Working checklist for the rebuild. Ticked items are done and verified in a brows
 - [ ] Two connected browser clients tested
 
 ## Stage 4: Content, tutorial, polish
-- [ ] Procedural sound effects and music
+- [x] Procedural sound effects and music
 - [ ] Tutorial match (teaches by playing)
 - [ ] Unlocks: commander rank, doctrines, map types
 - [ ] Visual polish: animations, particles, title attract mode
