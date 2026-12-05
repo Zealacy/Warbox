@@ -1,7 +1,7 @@
 // Squads and soldiers: formations, movement, targeting, combat, projectiles, routing.
 // Deterministic: only + - * / sqrt floor min max, iteration in array order, randomness from state.rng.
 import { ROLES, COUNTER, AGES, TICK_RATE, DT, TERRAIN_SPEED, TERRAIN_DEFENCE, HILL_RANGE_BONUS, T,
-  PROJECTILE_SPEED, PROJECTILE_BY_AGE, DAMAGE_JITTER, LEASH, ROUT_AT, ROUT_SPEED, REFORM_TIME, FORT, KEEP, BANDITS, PATHING } from '../config.js';
+  PROJECTILE_SPEED, PROJECTILE_BY_AGE, DAMAGE_JITTER, LEASH, ROUT_AT, ROUT_SPEED, REFORM_TIME, FORT, KEEP, BANDITS, PATHING, NATION_SLOTS } from '../config.js';
 import { next } from '../core/rng.js';
 
 const CELL = 2;
@@ -20,8 +20,11 @@ export function hostile(state, a, b) {
   const A = state.nations[a], B = state.nations[b];
   if (!A || !B) return false;
   if (A.team === B.team) return false;
-  return state.war[a * 8 + b] === 1;
+  return atWar(state, a, b);
 }
+
+// Whether nations a and b are at war.
+export const atWar = (state, a, b) => state.war[a * NATION_SLOTS + b] === 1;
 
 export function nationAge(state, n) { const N = state.nations[n]; return N ? N.age : 0; }
 export function statMult(state, n) { return AGES[nationAge(state, n)].stat; }

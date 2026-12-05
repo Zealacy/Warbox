@@ -4,6 +4,7 @@ import { ROLES, ROLE_ORDER, ROLE_INFO, UNIT_NAMES, BUILDINGS, AGES, DOCTRINES, N
   LEVEL_MULT, RICH_MULT, MARKET_GOLD, DOMINATION, TOTAL_WAR, PERSONALITIES, CAPITAL_INCOME, TRADE } from '../config.js';
 import { icon } from './icons.js';
 import { validate } from '../sim/commands.js';
+import { atWar } from '../sim/units.js';
 import { claimCost, buildingCost, recruitCost, ageCost, developCost, nameOf, dominationShare, dominationHold } from '../sim/world.js';
 import { fmtTime } from '../core/util.js';
 import { UNLOCK_NAMES } from '../client/profile.js';
@@ -227,8 +228,8 @@ export class Hud {
         html += `<div class="tiny">${rally ? 'New squads march to your rally flag.' : 'New squads wait at the town.'} <a href="#" data-act="rally">${rally ? 'Clear rally flag' : touch() ? 'Set rally flag, then tap the map' : 'Set rally flag (R, then click)'}</a></div>`;
       }
     } else {
-      const atWar = st.war[me * 8 + R.owner] === 1;
-      html += `<div class="tiny">${atWar ? `At war. Send an army: select squads, then ${touch() ? 'tap' : 'right-click'} this town. Walls must fall before it can be taken.` : `You are at peace with ${esc(nameOf(st, R.owner))}. Declare war from the Nations panel to attack.`}</div>`;
+      const war = atWar(st, me, R.owner);
+      html += `<div class="tiny">${war ? `At war. Send an army: select squads, then ${touch() ? 'tap' : 'right-click'} this town. Walls must fall before it can be taken.` : `You are at peace with ${esc(nameOf(st, R.owner))}. Declare war from the Nations panel to attack.`}</div>`;
     }
     return html;
   }
@@ -449,7 +450,7 @@ export class Hud {
   openDiplomacy() {
     const st = this.st, me = this.me;
     const rows = st.nations.filter(T => T.id > 0 && T.id !== me).map(T => {
-      const rel = T.alive ? (st.war[me * 8 + T.id] ? 'war' : this.N.rel[T.id] === 'ally' ? 'ally' : 'peace') : 'fallen';
+      const rel = T.alive ? (atWar(st, me, T.id) ? 'war' : this.N.rel[T.id] === 'ally' ? 'ally' : 'peace') : 'fallen';
       const P = T.ai ? PERSONALITIES[T.ai.personality] : null;
       const mood = T.ai && T.ai.mood && T.ai.mood[me] ? T.ai.mood[me] : '';
       const acts = !T.alive ? '' : rel === 'war' ? `<button class="btn sm" data-act="dip" data-a="peace" data-n="${T.id}">${icon('peace', 16)} Offer peace</button>`

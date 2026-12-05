@@ -5,7 +5,7 @@ import { spawnSquad, rebuildIndex } from './sim/units.js';
 import { LocalSession } from './client/session.js';
 import { Game } from './client/game.js';
 import { Audio } from './audio/audio.js';
-import { Screens } from './ui/screens.js';
+import { Screens, rivalColors } from './ui/screens.js';
 import { saveTo, loadFrom, deleteSave, exportSave } from './client/save.js';
 import { award } from './client/profile.js';
 import { PERSONALITIES, TICK_RATE } from './config.js';
@@ -87,7 +87,7 @@ class App {
     const pool = Object.keys(PERSONALITIES);
     const names = NAMES.slice().sort(() => Math.random() - 0.5);
     const players = [{ name: names[0], human: true, color: setup.color, team: 1 }];
-    const colors = [1, 2, 3, 4].filter(c => c !== setup.color);
+    const colors = rivalColors(setup.color);
     for (let i = 0; i < setup.rivals; i++) {
       let p = setup.personalities[i];
       if (!p || p === 'random') p = pool[Math.floor(Math.random() * pool.length)];

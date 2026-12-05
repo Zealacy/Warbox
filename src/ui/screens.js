@@ -5,10 +5,13 @@ import { listSaves, deleteSave, exportSave, importSave } from '../client/save.js
 import { profile, rankOf, unlocked, unlockRank } from '../client/profile.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+// The colours rivals get, in order: every nation colour but the player's.
+export const rivalColors = mine => NATION_COLORS.map((_, c) => c).filter(c => c > 0 && c !== mine);
+
 const seg = (name, opts, cur) => `<div class="seg" data-seg="${name}">${opts.map(([v, label, extra = '', locked = '']) => `<button class="${v === cur ? 'on' : ''}" data-v="${v}" ${locked ? `aria-disabled="true" data-title="Locked" data-tip="${esc(locked)}"` : extra ? `data-title="${esc(label)}" data-tip="${esc(extra)}"` : ''}>${esc(label)}${locked ? ' ' + icon('close', 12) : ''}</button>`).join('')}</div>`;
 
 export class Screens {
-  constructor(root, app) { this.root = root; this.app = app; this.setup = { size: 'medium', type: 'continent', rivals: 3, difficulty: 'normal', victory: 'conquest', color: 1, personalities: ['random', 'random', 'random'], seed: '' }; }
+  constructor(root, app) { this.root = root; this.app = app; this.setup = { size: 'medium', type: 'continent', rivals: 3, difficulty: 'normal', victory: 'conquest', color: 1, personalities: Array(7).fill('random'), seed: '' }; }
   clear() { this.root.innerHTML = ''; this.root.className = ''; }
   show(html, cls = '') { this.root.className = 'screen ' + cls; this.root.innerHTML = html; this.bind(); }
 
@@ -55,18 +58,20 @@ export class Screens {
     const s = this.setup, p = profile();
     const typeOpts = Object.entries(MAP_TYPES).map(([k, t]) => [k, t.label, t.desc, unlocked(p, 'map:' + k) ? '' : `Reach rank ${unlockRank('map:' + k)} to unlock.`]);
     const persOpts = [['random', 'Random'], ...Object.entries(PERSONALITIES).map(([k, v]) => [k, v.label, v.blurb])];
-    const rivals = [];
-    for (let i = 0; i < s.rivals; i++) rivals.push(`<div class="rival"><span class="sw" style="--c:${NATION_COLORS[(s.color + i) % 4 + 1].base}"></span>${seg('p' + i, persOpts, s.personalities[i])}</div>`);
+    const maxRivals = MAP_SIZES[s.size].rivals, cols = rivalColors(s.color), rivals = [];
+    s.rivals = Math.min(s.rivals, maxRivals);
+    for (let i = 0; i < s.rivals; i++) rivals.push(`<div class="rival"><span class="sw" style="--c:${NATION_COLORS[cols[i]].base}"></span>${seg('p' + i, persOpts, s.personalities[i] || 'random')}</div>`);
+    const sizeTip = k => `${MAP_SIZES[k].regions} regions, up to ${MAP_SIZES[k].rivals + 1} nations.`;
     this.show(`
       <div class="card setup">
         <h2>${icon('flag', 26)} New game</h2>
         <div class="grid2">
-          <label>Map size</label>${seg('size', [['small', 'Small', '20 regions. Quick and close.'], ['medium', 'Medium', '30 regions.'], ['large', 'Large', '42 regions. Room to grow.', unlocked(p, 'size:large') ? '' : `Reach rank ${unlockRank('size:large')} to unlock.`]], s.size)}
+          <label>Map size</label>${seg('size', [['small', 'Small', sizeTip('small') + ' Quick and close.'], ['medium', 'Medium', sizeTip('medium')], ['large', 'Large', sizeTip('large') + ' Room for a world war.', unlocked(p, 'size:large') ? '' : `Reach rank ${unlockRank('size:large')} to unlock.`]], s.size)}
           <label>Map type</label>${seg('type', typeOpts, s.type)}
-          <label>Rivals</label>${seg('rivals', [[1, '1'], [2, '2'], [3, '3']], s.rivals)}
+          <label>Rivals</label>${seg('rivals', Array.from({ length: maxRivals }, (_, i) => [i + 1, String(i + 1)]), s.rivals)}
           <label>Difficulty</label>${seg('difficulty', Object.entries(DIFFICULTY).map(([k, d]) => [k, d.label, k === 'easy' ? 'Slower, gentler rivals. Good for learning.' : k === 'hard' ? 'Faster, richer rivals that counter your army.' : 'A fair fight.']), s.difficulty)}
           <label>Goal</label>${seg('victory', [['conquest', 'Conquest', 'Take every rival capital (or hold 65% of the map for 45 s).'], ['domination', 'Domination', 'Hold 65% of the map for 45 seconds.'], ['endless', 'Endless', 'No victory screen: keep building and fighting as long as you like.']], s.victory)}
-          <label>Your colour</label><div class="seg colors" data-seg="color">${[1, 2, 3, 4].map(c => `<button class="${c === s.color ? 'on' : ''}" data-v="${c}"><span class="sw" style="--c:${NATION_COLORS[c].base}"></span>${NATION_COLORS[c].name}</button>`).join('')}</div>
+          <label>Your colour</label><div class="seg colors" data-seg="color">${NATION_COLORS.slice(1).map((_, k) => k + 1).map(c => `<button class="${c === s.color ? 'on' : ''}" data-v="${c}"><span class="sw" style="--c:${NATION_COLORS[c].base}"></span>${NATION_COLORS[c].name}</button>`).join('')}</div>
         </div>
         <div class="sub">Rival personalities</div>${rivals.join('')}
         <div class="row end">

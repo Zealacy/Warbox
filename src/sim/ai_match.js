@@ -4,12 +4,11 @@ import { ROLES, ROLE_ORDER, RECRUIT, TICK_RATE, AGES, DOCTRINES, BUILDINGS, PERS
 import { next } from '../core/rng.js';
 import { setMatchAI, issue } from './ai.js';
 import { validate } from './commands.js';
-import { hostile } from './units.js';
+import { hostile, atWar } from './units.js';
 import { incomeOf, ownedRegions, claimCost, recruitCost, ageCost, canAfford, feed, nameOf, setWar, enemyNearTown, towardCentre } from './world.js';
 const m0 = state => state.map;
 
 const power = s => s.hp * ROLES[s.role].dmg / ROLES[s.role].cd / 100;
-const atWar = (state, a, b) => state.war[a * 8 + b] === 1;
 
 function armyPower(state, n) { let p = 0; for (const s of state.soldiers) if (s.n === n) p += power(s); return p; }
 function powerNear(state, x, y, r, pred) {

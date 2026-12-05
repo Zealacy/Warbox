@@ -1,7 +1,7 @@
 // Every player and AI action is a command: validated, then applied inside the simulation tick.
 // validate() returns null when allowed, or a sentence saying why not (shown on disabled buttons).
 import { ROLES, BUILDINGS, RECRUIT, AGES, DOCTRINES, CLAIM, TICK_RATE, UNIT_NAMES, DIPLOMACY, TRADE } from '../config.js';
-import { orderSquads, hostile } from './units.js';
+import { orderSquads, hostile, atWar } from './units.js';
 import { claimCost, buildingCost, recruitCost, ageCost, developCost, canAfford, pay, shortfall, isAdjacentToOwned, enemyNearTown,
   feed, nameOf, setWar, eliminate } from './world.js';
 
@@ -70,10 +70,10 @@ export function validate(state, c) {
     case 'diplo': {
       const T = state.nations[c.target]; if (!T || !T.alive || T.id === c.p || T.id === 0) return 'Unknown nation.';
       if (state.mode === 'mp') return 'Teams are fixed in multiplayer.';
-      const atWar = state.war[c.p * 8 + c.target] === 1, allied = N.rel[c.target] === 'ally';
-      if (c.action === 'war') return atWar ? 'Already at war.' : null;
-      if (c.action === 'peace') return !atWar ? 'You are not at war.' : null;
-      if (c.action === 'ally') return atWar ? 'Make peace first.' : allied ? 'Already allies.' : null;
+      const war = atWar(state, c.p, c.target), allied = N.rel[c.target] === 'ally';
+      if (c.action === 'war') return war ? 'Already at war.' : null;
+      if (c.action === 'peace') return !war ? 'You are not at war.' : null;
+      if (c.action === 'ally') return war ? 'Make peace first.' : allied ? 'Already allies.' : null;
       if (c.action === 'accept' || c.action === 'decline') return T.offer && T.offer.to === c.p ? null : 'There is no offer to answer.';
       return 'Unknown action.';
     }
@@ -153,7 +153,7 @@ function diplomacy(state, c, hooks) {
     feed(state, c.p, `${N.name} declared war on ${T.name}.`, 'war');
     hooks.event(state, { type: 'war', a: c.p, b: c.target, reason: 'declared by ' + N.name });
     // allies of the target answer the call
-    for (const A of state.nations) if (A.id > 0 && A.alive && A.id !== c.p && A.rel[c.target] === 'ally' && !state.war[A.id * 8 + c.p]) {
+    for (const A of state.nations) if (A.id > 0 && A.alive && A.id !== c.p && A.rel[c.target] === 'ally' && !atWar(state, A.id, c.p)) {
       setWar(state, A.id, c.p, true); A.rel[c.p] = N.rel[A.id] = 'war';
       feed(state, A.id, `${A.name} joins the war to defend its ally ${T.name}.`, 'war');
     }

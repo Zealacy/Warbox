@@ -7,6 +7,7 @@ import { createMatch, step } from '../src/sim/sim.js';
 import { serialize, deserialize, checksum } from '../src/sim/state.js';
 import { mirrorsOf } from '../src/sim/mapgen.js';
 import { validate } from '../src/sim/commands.js';
+import { atWar } from '../src/sim/units.js';
 import { TICK_RATE } from '../src/config.js';
 import { NetSession } from '../src/net/client.js';
 
@@ -88,6 +89,22 @@ await check('four AIs play a single-player match without errors', () => {
   const regions = st.nations.slice(1).map(N => st.regions.filter(R => R.owner === N.id).length);
   assert(regions.every(r => r >= 3) || st.over, 'an AI failed to expand: ' + regions.join(','));
   return `regions after 6 min: ${regions.join(', ')}`;
+});
+
+await check('eight nations share a Large map', () => {
+  // every map type makes room for 8 starts at least two regions apart, and 8 AIs then play without errors
+  for (const type of ['continent', 'highlands', 'rivers']) {
+    const st = createMatch({ seed: 'eight-' + type, mode: 'sp', size: 'large', type, players: ais(8) }), m = st.map;
+    const caps = st.nations.slice(1).map(N => N.capital);
+    assert(new Set(caps).size === 8, `${type}: capitals are not distinct`);
+    for (const c of caps) assert(!m.regions[c].adj.some(a => caps.includes(a)), `${type}: two capitals are neighbours`);
+    assert(new Set(st.nations.slice(1).map(N => N.color)).size === 8, `${type}: nation colours repeat`);
+  }
+  const st = run(createMatch({ seed: 'eight', mode: 'sp', size: 'large', players: ais(8) }), 4 * 60 * TICK_RATE);
+  const regions = st.nations.slice(1).map(N => st.regions.filter(R => R.owner === N.id).length);
+  assert(regions.filter(r => r >= 2).length >= 6, 'the AIs did not expand: ' + regions.join(','));
+  const wars = st.nations.slice(1).filter(A => st.nations.slice(1).some(B => B.id !== A.id && atWar(st, A.id, B.id))).length;
+  return `regions after 4 min: ${regions.join(', ')} · ${st.soldiers.length} soldiers · ${wars} nations at war`;
 });
 
 await check('an AI duel on a fair map ends by the time limit', () => {

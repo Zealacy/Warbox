@@ -1,7 +1,7 @@
 // The tutorial: a short guided match that teaches by playing. Each step asks for one thing, marks where
 // to do it on the map or the interface, and moves on the moment the player has done it.
 import { createMatch } from '../sim/sim.js';
-import { spawnSquad, rebuildIndex } from '../sim/units.js';
+import { spawnSquad, rebuildIndex, atWar } from '../sim/units.js';
 import { ageCost, buildingCost, recruitCost } from '../sim/world.js';
 import { AGES, UNIT_NAMES } from '../config.js';
 import { icon } from './icons.js';
@@ -154,10 +154,10 @@ class Tutorial {
 
   render() {
     const s = this.steps[this.i], total = this.steps.length;
-    const atWar = this.st.war[this.game.me * 8 + this.spots.foe] === 1;
+    const war = atWar(this.st, this.game.me, this.spots.foe);
     this.el.innerHTML = `<div class="coach-h"><small>Tutorial · ${this.i + 1} of ${total}</small><button class="btn icon xs" data-tut="quit" data-title="Leave the tutorial" data-tip="Back to the title screen.">${icon('close', 14)}</button></div>
       <h3>${s.title}</h3><p>${s.text}</p>
-      <div class="row">${s.war && !atWar ? `<button class="btn red sm" data-tut="war">${icon('war', 16)} Declare war on Kesh</button>` : ''}
+      <div class="row">${s.war && !war ? `<button class="btn red sm" data-tut="war">${icon('war', 16)} Declare war on Kesh</button>` : ''}
       <a href="#" class="skip" data-tut="skip">Skip this step</a></div>`;
   }
 
@@ -193,7 +193,7 @@ class Tutorial {
     ui.beacon = b; ui.beaconRegion = s.region >= 0 ? s.region : -1;
     // keep the glow on the button even when the HUD re-renders it
     if (this.highlight) for (const el of document.querySelectorAll(this.highlight)) if (!el.classList.contains('coach-glow')) el.classList.add('coach-glow');
-    if (s.war) { const atWar = this.st.war[this.game.me * 8 + this.spots.foe] === 1; if (atWar !== this.wasWar) { this.wasWar = atWar; this.render(); } }
+    if (s.war) { const war = atWar(this.st, this.game.me, this.spots.foe); if (war !== this.wasWar) { this.wasWar = war; this.render(); } }
     if (s.done()) {
       if (!this.doneAt) { this.doneAt = performance.now(); this.el.classList.add('good'); this.game.audio && this.game.audio.ui('select'); }
       else if (performance.now() - this.doneAt > 900) { this.doneAt = 0; this.el.classList.remove('good'); this.next(); }

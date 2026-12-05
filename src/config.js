@@ -32,9 +32,9 @@ export const PATHING = {
 };
 
 export const MAP_SIZES = {
-  small:  { w: 58, h: 40, regions: 20, label: 'Small' },
-  medium: { w: 74, h: 50, regions: 30, label: 'Medium' },
-  large:  { w: 92, h: 62, regions: 42, label: 'Large' },
+  small:  { w: 58, h: 40, regions: 20, label: 'Small', rivals: 3 },
+  medium: { w: 74, h: 50, regions: 30, label: 'Medium', rivals: 5 },
+  large:  { w: 120, h: 80, regions: 66, label: 'Large', rivals: 7 },
   duel:   { w: 62, h: 42, regions: 22, label: '1v1' },
   teams:  { w: 80, h: 54, regions: 34, label: '2v2' },
 };
@@ -163,10 +163,17 @@ export const PERSONALITIES = {
   merchant:    { label: 'Merchant',    blurb: 'Grows rich, seeks allies, fights when provoked.',        aggression: 0.55, expand: 1.05, tech: 1.0, forts: 0.6, markets: 1.8, favour: 'ranged', warRatio: 2.0, peaceRatio: 0.8, allyBias: 1.5 },
   opportunist: { label: 'Opportunist', blurb: 'Strikes whoever is already at war or left undefended.',   aggression: 1.05, expand: 1.0, tech: 1.0, forts: 0.5, markets: 0.9, favour: 'line', warRatio: 1.25, peaceRatio: 0.5, allyBias: 0.8 },
 };
+// Nation ids index war and relation tables; bandits are 0 and a match has at most 8 nations besides.
+export const NATION_SLOTS = 16;
+
 export const NATION_COLORS = [
   { id: 'bandit', name: 'Bandits', base: '#8a7f6e', light: '#b9ad97', dark: '#4e463b' },
   { id: 'crimson', name: 'Crimson', base: '#e0443e', light: '#ff8a72', dark: '#8c1f25' },
   { id: 'cobalt', name: 'Cobalt', base: '#3b7fe0', light: '#86b8ff', dark: '#1d4590' },
   { id: 'amber', name: 'Amber', base: '#f0a722', light: '#ffd36b', dark: '#9a5c0d' },
   { id: 'jade', name: 'Jade', base: '#25b07a', light: '#76e0ad', dark: '#0f6646' },
+  { id: 'violet', name: 'Violet', base: '#9157d9', light: '#c49cff', dark: '#4f2a8a' },
+  { id: 'rose', name: 'Rose', base: '#e8579f', light: '#ff9cce', dark: '#8f2360' },
+  { id: 'teal', name: 'Teal', base: '#14aabd', light: '#6fe0ec', dark: '#0b5e69' },
+  { id: 'onyx', name: 'Onyx', base: '#4d5466', light: '#959db0', dark: '#23262f' },
 ];

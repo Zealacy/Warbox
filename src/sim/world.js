@@ -2,7 +2,7 @@
 // Also provides the hooks the unit simulation calls into.
 import { TICK_RATE, DT, ROLES, RECRUIT, REINFORCE, AGES, DOCTRINES, START_RES, CAPITAL_INCOME, REGION_YIELD, RICH_MULT,
   LEVEL_MULT, LEVEL_UP_TIME, MARKET_GOLD, OVEREXTEND_FREE, OVEREXTEND_GOLD, CLAIM, STARVE, BUILDINGS, FORT, KEEP, CAPTURE,
-  MILITIA, BANDITS, TOTAL_WAR, DOMINATION, MATCH_LIMIT, PROJECTILE_BY_AGE, PROJECTILE_SPEED, UNDERDOG_AGE_DISCOUNT, WALL_REPAIR, DEVELOP } from '../config.js';
+  MILITIA, BANDITS, TOTAL_WAR, DOMINATION, MATCH_LIMIT, PROJECTILE_BY_AGE, PROJECTILE_SPEED, UNDERDOG_AGE_DISCOUNT, WALL_REPAIR, DEVELOP, NATION_SLOTS } from '../config.js';
 import { hostile, spawnSquad, addSoldier, orderSquads, countNear, nearestHostile, freeSlot, unitHp } from './units.js';
 
 export const hooks = {
@@ -192,7 +192,7 @@ export function spawnCamps(state) {
 // unit placement offsets point toward the map centre, so mirrored starts get mirrored layouts
 export function towardCentre(map, M) { return [M.cx < map.w / 2 ? 1 : -1, M.cy < map.h / 2 ? 1 : -1]; }
 
-export function setWar(state, a, b, on) { state.war[a * 8 + b] = state.war[b * 8 + a] = on ? 1 : 0; }
+export function setWar(state, a, b, on) { state.war[a * NATION_SLOTS + b] = state.war[b * NATION_SLOTS + a] = on ? 1 : 0; }
 
 // ------------------------------------------------------------ per tick
 export function tickWorld(state) {
