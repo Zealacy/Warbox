@@ -1,5 +1,47 @@
 # Changelog
 
+## Warbox 2.2: painted toy soldiers and land (December 2026)
+
+The soldiers and the board now share the style of the 2.1 buildings: small painted toys in three-quarter view, lit from the upper left, with dark ink outlines.
+
+### Soldiers
+
+- **Every unit is a shaded figurine** on a round team-coloured base, with rounded limbs, faces, gloves and kit. Each one has six frames: standing, four walking steps and an attack pose.
+- **Each age has its own uniforms and headgear:**
+  - Medieval: kettle helmets and hoods.
+  - Gunpowder: morions and cavalier hats.
+  - Industrial: kepis and brodie helmets.
+  - Modern: combat helmets.
+- **Each role keeps one clear silhouette per age:**
+  - Line: spearmen with shields, then pikemen in breastplates, riflemen with bayonets and assault infantry.
+  - Ranged: archers with quivers, then musketeers, then machine gunners who kneel behind a tripod, and fire teams with launchers.
+  - Shock: knights on caparisoned horses with lances and pennants, then cuirassiers with sabres. In the later ages they become armoured cars, then tanks with turning road wheels and track links.
+  - Siege: catapults, then bronze cannons, howitzers and rocket trucks.
+- **Sharp at every zoom.** Figures are drawn as vector art at the exact zoom, a row at a time in the background, so close-ups stay crisp without stalling a frame.
+- **Fallen soldiers** topple as the same figurine.
+
+### Land
+
+- **Coasts are rounded.** The land has rounded corners and inner fillets, a cliff face along its south edges, and an ink outline. White surf runs along the shore, and the land casts a soft shadow on the water.
+- **Water gets deeper away from the shore,** shading from shallow turquoise to deep blue, with painted wave strokes.
+- **Ground shows what a region produces:**
+  - Food regions have crop fields.
+  - Wood regions have log piles.
+  - Gold regions have ore.
+  - Everywhere has tufts, flowers and pebbles.
+- **Shaded scenery:**
+  - Trees are clustered canopies with one outline, shaded from the light side.
+  - Pines are stacked.
+  - Hills are lit domes.
+  - Mountains are faceted, with snow caps.
+  - Trees stay out of town yards.
+- **Borders** are inked fences with a band in the owner's colour. Unclaimed land has dashed edges.
+- **Sharp when zoomed in.** Up close, the ground is painted at the exact zoom in tiles, nearest the centre of the screen first. When a region changes hands, only the tiles near it are repainted.
+
+### Speed
+
+The browser holds a steady 60 fps on a Large map with 8 nations and about 1,000 soldiers, the same as 2.1. This was measured zoomed out, at normal zoom and at full close-up. Changing zoom can cost a slow frame or two while the sharper art is painted.
+
 ## Warbox 2.1: smarter troops, detailed towns, world wars (December 2026)
 
 ### Pathfinding

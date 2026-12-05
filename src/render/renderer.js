@@ -2,8 +2,8 @@
 // Positions are interpolated between simulation ticks so movement is smooth at any frame rate.
 import { NATION_COLORS, ROLES, TICK_RATE } from '../config.js';
 import { INK, CREAM, TABLE, rgba, shade } from './palette.js';
-import { TILE, MARGIN, renderPlate, renderTerritory, setColorTable } from './terrain.js';
-import { UnitSprites, CELL, UNIT, FOOT_Y, roleGlyph } from './sprites.js';
+import { TILE, MARGIN, renderPlate, renderTerritory, paintBoard, paintTerritory, setColorTable } from './terrain.js';
+import { UnitSprites, PX, roleGlyph } from './sprites.js';
 import { Particles } from './particles.js';
 import { drawTown, TownSprites } from './towns.js';
 
@@ -36,7 +36,8 @@ export class Renderer {
     setColorTable(colorOfNation);
     this.colorOf = colorOfNation;
     this.plate = renderPlate(map);
-    this.territoryCanvas = null; this.terrVer = -1; this._groundKey = "";
+    this.territoryCanvas = null; this.terrVer = -1; this._groundKey = ""; this.owners = null; this.terrDirty = null; this.terrPainted = -1; this.regionBoxes = null;
+    this.chunks = new Map(); this.oldChunks = null; this.chunkLvl = 0; this.chunkWant = 0; this.chunkSince = 0; this.chunkQueue = []; this.chunkVer = 0;
     this.fitCamera();
   }
 
@@ -99,9 +100,16 @@ export class Renderer {
     if (this.shake > 0) { if (this.shakeOn !== false) { ox = (Math.random() - 0.5) * this.shake; oy = (Math.random() - 0.5) * this.shake; } this.shake = Math.max(0, this.shake - dt * 20); }
     const ppt = this.ppt;
     if (state.regions && this.terrVer !== state.terrVer) {
-      this.territoryCanvas = renderTerritory(this.map, state.regions.map(r => r.owner), this.territoryCanvas);
-      this.terrVer = state.terrVer; this._groundKey = '';
+      const owners = state.regions.map(r => r.owner);
+      this.terrDirty = this.terrDirty || [];
+      const changed = [];
+      for (let i = 0; i < owners.length; i++) if (!this.owners || this.owners[i] !== owners[i]) changed.push(i);
+      this.terrDirty.push(...changed);
+      if (!this.owners) this.terrDirty = null;   // first time: the whole map
+      this.owners = owners; this.terrVer = state.terrVer; this._groundKey = '';
+      this.staleChunks(changed);
     }
+    this.workChunks(5);
     this.drawGround(g, ox, oy, !!state.regions);
     g.translate(ox, oy);
     g.imageSmoothingEnabled = true;
@@ -142,23 +150,21 @@ export class Renderer {
       list.push({ y, x, s });
     }
     list.sort((a, b) => a.y - b.y);
-    const k = ppt / UNIT, cw = CELL * k, ch = CELL * k, fy = FOOT_Y * k;
-    const sheet = this.sprites.canvas, t = this.time, d = this.dpr;
-    const SS = this.scaledSheet(k), cs = SS ? SS.cs : 0, f = cs / CELL;
+    // soldiers come from sheets drawn at exactly this zoom; while one is being drawn, the base sheet is scaled instead
+    const k = ppt / PX, t = this.time, d = this.dpr, SP = this.sprites;
+    SP.zoom(ppt * d / PX, t);
+    if (SP.queue.length) SP.work(6);
+    let lastKey = -1, P = null, B = null;
     for (const it of list) {
       if (it.town) { drawTown(g, this, state, it.town, it.M, ppt, t); continue; }
-      const s = it.s;
-      const N = state.nations[s.n];
-      const color = this.colorOf[s.n] ?? 0, age = N ? N.age : 0;
-      const walking = s.mv === 1;
-      const frame = walking ? ((t * 7 + s.id * 0.37) | 0) & 1 : 0;
-      const [sx, sy] = this.toScreen(it.x, it.y);
-      let bob = walking ? -Math.abs(Math.sin(t * 13 + s.id)) * 1.4 * k * 2 : 0;
-      if (s.atk > 3) bob -= 1.5 * k;
-      const [srcx, srcy] = this.sprites.src(color, age, s.role, frame, s.face);
-      if (SS) g.drawImage(SS.canvas, srcx * f, srcy * f, cs, cs, Math.round(sx * d - cs / 2) / d, Math.round((sy + bob) * d - FOOT_Y * f) / d, cs / d, cs / d);
-      else g.drawImage(sheet, srcx, srcy, CELL, CELL, sx - cw / 2, sy - fy + bob, cw, ch);
-      if (s.hit > 2) { g.fillStyle = 'rgba(255,255,255,0.55)'; g.beginPath(); g.arc(sx, sy - fy * 0.55, cw * 0.18, 0, 6.283); g.fill(); }
+      const s = it.s, N = state.nations[s.n];
+      const color = this.colorOf[s.n] ?? 0, age = N ? N.age : 0, key = color * 4 + age;
+      if (key !== lastKey) { P = SP.page(color, age); B = P ? null : SP.sheet(color, age, true); lastKey = key; }
+      const frame = s.atk > 2 ? 5 : s.mv === 1 ? 1 + (((t * (s.role === 'shock' ? 9 : 7.5) + s.id * 0.37) | 0) & 3) : 0;
+      const [sx, sy] = this.toScreen(it.x, it.y), Q = P || B, [cx, cy] = UnitSprites.cell(Q, s.role, frame, s.face);
+      if (P) g.drawImage(P.canvas, cx, cy, P.cw, P.ch, Math.round(sx * d - P.ax) / d, Math.round(sy * d - P.ay) / d, P.cw / d, P.ch / d);
+      else { const f = k / B.s; g.drawImage(B.canvas, cx, cy, B.cw, B.ch, sx - B.ax * f, sy - B.ay * f, B.cw * f, B.ch * f); }
+      if (s.hit > 2) { g.fillStyle = 'rgba(255,255,255,0.55)'; g.beginPath(); g.arc(sx, sy - 12 * k, 6.5 * k, 0, 6.283); g.fill(); }
     }
 
     // projectiles
@@ -237,39 +243,121 @@ export class Renderer {
   }
 
   // The box, its terrain and the territory colours, composed at device resolution whenever the camera moves.
-  // A still camera then costs one unscaled copy per frame instead of two scaled ones.
+  // A still camera then costs one unscaled copy per frame. Far away the pre-rendered plate and territory layer are
+  // scaled down; closer than the plate's own resolution, the board and its borders are painted afresh in
+  // 512-pixel chunks at exactly the zoom (a few per frame, nearest the centre first), so trees and coasts stay as
+  // sharp as the buildings. Chunks of the last zoom, scaled, fill in until the new ones are ready.
   drawGround(g, ox, oy, territory) {
-    const d = this.dpr, W = Math.round(this.w * d), H = Math.round(this.h * d), z = this.cam.zoom;
+    const d = this.dpr, W = Math.round(this.w * d), H = Math.round(this.h * d), z = this.cam.zoom, sc = z * d, CS = 512;
     const [px0, py0] = this.toScreen(-MARGIN, -MARGIN), pw = this.plate.width * z, ph = this.plate.height * z;
-    const key = `${px0},${py0},${z},${W},${H},${territory}`;
+    const ox0 = Math.round(px0 * d), oy0 = Math.round(py0 * d);
+    this.chunkZoom(sc > 1.15 ? sc : 0, territory);
+    const key = `${ox0},${oy0},${sc},${W},${H},${territory},${this.chunkLvl},${this.chunkLvl ? 0 : this.terrVer}`;
     const c = this._ground || (this._ground = document.createElement('canvas'));
-    if (this._groundKey !== key) {
+    // new chunks are shown at most ten times a second while many are being painted
+    const fresh = this.chunkFresh && (!this.chunkQueue.length || this.time - this.composedAt > 0.1);
+    if (this._groundKey !== key || fresh) {
+      this.chunkFresh = false; this.composedAt = this.time;
       if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
       const gg = c.getContext('2d');
+      // the chunks in view, and which still need painting
+      const exact = this.chunkLvl && this.chunkLvl === sc, have = [], want = [];
+      if (exact) {
+        const i0 = Math.max(0, Math.floor(-ox0 / CS)), j0 = Math.max(0, Math.floor(-oy0 / CS));
+        const i1 = Math.min(Math.floor((this.plate.width * sc - 1) / CS), Math.floor((W - ox0 - 1) / CS)), j1 = Math.min(Math.floor((this.plate.height * sc - 1) / CS), Math.floor((H - oy0 - 1) / CS));
+        const cx = (W / 2 - ox0) / CS - 0.5, cy = (H / 2 - oy0) / CS - 0.5;
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+          const ch = this.chunks.get(i + ',' + j), dist = (i - cx) ** 2 + (j - cy) ** 2;
+          if (ch) { have.push([ch, i, j]); ch._used = this.time; if (ch._stale) want.push([i, j, dist + 1000]); }
+          else want.push([i, j, dist]);
+        }
+        this.chunkQueue = want.sort((a, b) => a[2] - b[2]);
+      }
+      const missing = want.filter(w => w[2] < 1000).length, complete = exact && have.length > 0 && missing === 0;
       gg.setTransform(d, 0, 0, d, 0, 0); gg.imageSmoothingEnabled = true;
-      gg.fillStyle = TABLE; gg.fillRect(0, 0, this.w, this.h);
-      gg.fillStyle = 'rgba(0,0,0,0.35)'; gg.fillRect(px0 + 10, py0 + 14, pw, ph);   // the box's shadow on the table
-      gg.drawImage(this.plate, px0, py0, pw, ph);
-      if (territory && this.territoryCanvas) gg.drawImage(this.territoryCanvas, px0, py0, pw, ph);
+      if (!complete) {
+        gg.fillStyle = TABLE; gg.fillRect(0, 0, this.w, this.h);
+        gg.fillStyle = 'rgba(0,0,0,0.35)'; gg.fillRect(px0 + 10, py0 + 14, pw, ph);   // the box's shadow on the table
+        gg.drawImage(this.plate, px0, py0, pw, ph);
+        if (territory && this.owners) { this.updateTerritory(); gg.drawImage(this.territoryCanvas, px0, py0, pw, ph); }
+        gg.setTransform(1, 0, 0, 1, 0, 0);
+        const scaled = (map, lvl) => {
+          const f = sc / lvl;
+          for (const [k, ch] of map) { const [i, j] = k.split(',').map(Number), x = px0 * d + i * CS * f, y = py0 * d + j * CS * f; if (x < W && y < H && x + CS * f > 0 && y + CS * f > 0) gg.drawImage(ch, x, y, CS * f, CS * f); }
+        };
+        if (this.oldChunks) scaled(this.oldChunks.map, this.oldChunks.lvl);
+        if (this.chunkLvl && !exact) scaled(this.chunks, this.chunkLvl);
+      } else {
+        // the table shows round the box's edges
+        gg.fillStyle = TABLE; gg.fillRect(0, 0, this.w, this.h);
+        gg.fillStyle = 'rgba(0,0,0,0.35)'; gg.fillRect(px0 + 10, py0 + 14, pw, ph);
+        gg.setTransform(1, 0, 0, 1, 0, 0);
+        this.oldChunks = null;
+      }
+      for (const [ch, i, j] of have) gg.drawImage(ch, ox0 + i * CS, oy0 + j * CS);
       this._groundKey = key;
     }
     g.save(); g.setTransform(1, 0, 0, 1, Math.round(ox * d), Math.round(oy * d)); g.drawImage(c, 0, 0); g.restore();
   }
 
-  // The sprite sheet pre-scaled to the current zoom, in device pixels. Copying a sprite unscaled at whole
-  // pixels costs a fraction of a scaled copy, which is what keeps a thousand soldiers at 60 frames a second.
-  // While the zoom is changing the full-size sheet is scaled on the fly instead.
-  scaledSheet(k) {
-    const cs = Math.max(8, Math.round(CELL * k * this.dpr)), S = this._sheet;
-    if (S && S.cs === cs) return S;
-    if (this._sheetWant !== cs) { this._sheetWant = cs; this._sheetAt = this.time; return null; }
-    if (this.time - this._sheetAt < 0.12) return null;
-    const src = this.sprites.canvas, cols = src.width / CELL, rows = src.height / CELL;
-    const c = (S && S.canvas) || document.createElement('canvas');
-    c.width = cols * cs; c.height = rows * cs;
-    const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-    for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) g.drawImage(src, q * CELL, r * CELL, CELL, CELL, q * cs, r * cs, cs, cs);
-    return (this._sheet = { canvas: c, cs });
+  // The territory layer for far views, repainted only around regions that changed hands.
+  updateTerritory() {
+    if (this.terrPainted === this.terrVer && this.territoryCanvas) return;
+    if (!this.territoryCanvas || !this.terrDirty) this.territoryCanvas = renderTerritory(this.map, this.owners, this.territoryCanvas);
+    else if (this.terrDirty.length) {
+      const m = this.map, box = this.regionBoxes || (this.regionBoxes = regionBoxes(m));
+      let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+      for (const r of this.terrDirty) { const b = box[r]; if (!b) continue; x0 = Math.min(x0, b[0]); y0 = Math.min(y0, b[1]); x1 = Math.max(x1, b[2]); y1 = Math.max(y1, b[3]); }
+      if (x1 >= 0) {
+        const g = this.territoryCanvas.getContext('2d'), px = (x0 - 1 + MARGIN) * TILE, py = (y0 - 1 + MARGIN) * TILE, w = (x1 - x0 + 3) * TILE, h = (y1 - y0 + 3) * TILE;
+        g.save(); g.beginPath(); g.rect(px, py, w, h); g.clip(); g.clearRect(px, py, w, h);
+        paintTerritory(g, m, this.owners, x0 - 2, y0 - 2, x1 + 2, y1 + 2); g.restore();
+      }
+    }
+    this.terrDirty = []; this.terrPainted = this.terrVer;
+  }
+
+  // Chunks showing regions that changed hands are repainted (the rest keep their borders).
+  staleChunks(regions) {
+    if (!this.chunkLvl || !this.chunks.size) return;
+    const box = this.regionBoxes || (this.regionBoxes = regionBoxes(this.map));
+    let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+    for (const r of regions) { const b = box[r]; if (!b) continue; x0 = Math.min(x0, b[0]); y0 = Math.min(y0, b[1]); x1 = Math.max(x1, b[2]); y1 = Math.max(y1, b[3]); }
+    if (x1 < 0) return;
+    const t = 512 / this.chunkLvl / TILE;   // tiles per chunk
+    for (const [k, ch] of this.chunks) {
+      const [i, j] = k.split(',').map(Number), cx0 = i * t - MARGIN, cy0 = j * t - MARGIN;
+      if (cx0 <= x1 + 2 && cx0 + t >= x0 - 2 && cy0 <= y1 + 2 && cy0 + t >= y0 - 2) ch._stale = true;
+    }
+    this._groundKey = '';
+  }
+
+  // The chunk zoom follows the camera once it has held still for a moment.
+  chunkZoom(sc, territory) {
+    this.chunkTerr = territory ? this.terrVer : -1;
+    if (sc !== this.chunkWant) { this.chunkWant = sc; this.chunkSince = this.time; return; }
+    if (sc === this.chunkLvl || this.time - this.chunkSince < 0.15) return;
+    if (this.chunkLvl && this.chunks.size) this.oldChunks = { lvl: this.chunkLvl, map: this.chunks };
+    this.chunks = new Map(); this.chunkQueue = []; this.chunkLvl = sc; this._groundKey = '';
+    if (!sc) this.oldChunks = null;
+  }
+  workChunks(ms) {
+    if (!this.chunkQueue.length || !this.chunkLvl || this.chunkLvl !== this.chunkWant) return;
+    const t0 = performance.now(), CS = 512, lvl = this.chunkLvl, k = Math.min(1, 1.6 / (lvl / this.dpr));
+    while (this.chunkQueue.length && performance.now() - t0 < ms) {
+      const [i, j] = this.chunkQueue.shift(), key = i + ',' + j;
+      const c = this.chunks.get(key) || document.createElement('canvas'); c.width = c.height = CS;
+      const g = c.getContext('2d'); g.setTransform(lvl, 0, 0, lvl, -i * CS, -j * CS);
+      const wx0 = i * CS / lvl, wy0 = j * CS / lvl, wx1 = (i + 1) * CS / lvl, wy1 = (j + 1) * CS / lvl;
+      paintBoard(g, this.map, wx0, wy0, wx1, wy1);
+      if (this.chunkTerr >= 0 && this.owners) paintTerritory(g, this.map, this.owners, Math.floor(wx0 / TILE) - MARGIN - 1, Math.floor(wy0 / TILE) - MARGIN - 1, Math.ceil(wx1 / TILE) - MARGIN + 1, Math.ceil(wy1 / TILE) - MARGIN + 1, k);
+      c._used = this.time; c._stale = false; this.chunks.set(key, c); this.chunkFresh = true;
+    }
+    // keep memory bounded: forget the chunks seen longest ago
+    if (this.chunks.size > 72) {
+      const old = [...this.chunks].sort((a, b) => a[1]._used - b[1]._used).slice(0, this.chunks.size - 72);
+      for (const [key] of old) this.chunks.delete(key);
+    }
   }
 
   // Region labels: yield icon, name, rich star; the hovered or selected region gets a bright outline.
@@ -347,4 +435,15 @@ function yieldIcon(g, type, x, y) {
     g.fillStyle = '#ffd24a'; g.beginPath(); g.arc(x, y, 5.5, 0, 6.283); g.fill(); g.stroke();
     g.beginPath(); g.moveTo(x, y - 3); g.lineTo(x, y + 3); g.stroke();
   }
+}
+
+// tile bounds of every region: [x0, y0, x1, y1]
+function regionBoxes(m) {
+  const box = [];
+  for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
+    const r = m.region[y * m.w + x]; if (r < 0) continue;
+    const b = box[r] || (box[r] = [x, y, x, y]);
+    if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y;
+  }
+  return box;
 }

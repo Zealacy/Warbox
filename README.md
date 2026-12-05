@@ -6,7 +6,7 @@ Claim land, choose what each region builds, send your armies at the enemy and ra
 
 Warbox runs in the browser. Single player needs nothing installed.
 
-![Three nations fight over a border town at minute 4](docs/screenshots/battle.jpg)
+![Amber musketeers and cuirassiers clash with blue machine gunners and armoured cars at minute 5](docs/screenshots/battle.jpg)
 
 ## Play
 

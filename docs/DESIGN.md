@@ -28,9 +28,9 @@ The world is a hand-made diorama in a wooden box, and your nation is an army of 
 
 ## Art direction: "Painted Toy Diorama"
 
-- **The board** sits in a wooden box on a dark table. Land is a raised plate with a visible cliff edge, felt-green plains, round lollipop trees, clay hills and stacked grey mountains with white caps. Water is glossy blue with painted wave strokes.
+- **The board** sits in a wooden box on a dark table. Land is a raised plate with rounded coasts, a visible cliff edge, white surf and an ink outline. Plains are felt green with tufts and flowers; trees are shaded clustered canopies, hills are lit domes and mountains are faceted grey with snow caps. Food regions show crop fields, wood regions log piles and gold regions ore. Water deepens from turquoise shallows to deep blue, with painted wave strokes.
 - **Nations** are eight bold plastic-toy colours (crimson, cobalt, amber, jade, violet, rose, teal, onyx) with dark ink outlines and a flat highlight. Owned regions are edged with thick coloured borders like fences on a game board.
-- **Units** are little figurines on round bases with a clear silhouette per role and age (spear, bow, horse, catapult; then musket, cannon, rifle, tank). They bob as they march, flash when hit and topple over when killed.
+- **Units** are shaded painted figurines on round team-coloured bases, in the same three-quarter view and upper-left light as the buildings. Each role keeps a clear silhouette per age (spear, bow, knight, catapult; pike, musket, cuirassier, cannon; rifle, machine gun, armoured car, howitzer; assault rifle, launcher, tank, rocket truck), and each age has its own uniform and headgear. They step as they march, strike when they attack, flash when hit and topple over when killed.
 - **Effects** are cartoon smoke puffs, sparks and arcing shells; captures throw confetti and new ages sweep a shockwave of colour.
 - **The interface** looks like packaging cards: cream plates, thick ink outlines and hard offset shadows, with one rounded, chunky typeface and hand-drawn vector icons. No gradients and no emoji.
 - **Sound** is all procedural: drum and fife marches that swell when battles start, wooden clacks, musket pops and cannon booms.
@@ -53,3 +53,4 @@ The world is a hand-made diorama in a wooden box, and your nation is an army of 
 - **Movement:** whole-map flow fields with a clearance margin, small local fields round corners, and string-pulled waypoints. Soldiers steer around friends and give way by firmness; armies march as a block behind a lead squad. `tests/pathing_bench.mjs` measures it.
 - **Scale:** a Large map holds 8 nations (120×80 tiles, about 66 regions). Enemy searches use a spatial grid with a per-cell nation mask, so a tick stays near 2 ms with 1,000 soldiers.
 - **Buildings** are small 3D toy models in an oblique projection, drawn once per kind, colour and age into cached canvases at 3× resolution.
+- **Soldiers and terrain** use the same toy kit (`src/render/toy.js`). Soldier sheets (4 roles × 6 frames × 2 facings per colour and age) are drawn as vectors at the exact zoom a row at a time; the ground is painted at the exact zoom in 512 px tiles, and only tiles near a region that changes hands are repainted.

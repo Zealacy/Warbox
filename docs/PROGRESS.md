@@ -60,6 +60,15 @@ Working checklist for the rebuild. Ticked items are done and verified in a brows
 - [x] Detailed buildings for every age: houses in 3 designs, capitals, barracks, markets, workshops, forts, camps and building sites, with smoke and town ground patches
 - [x] Checked in the browser: 8 nations on Large at 60 fps, setup screen on desktop and phone, the one-file build
 
+## Stage 6: Warbox 2.2 (painted toy soldiers and land)
+- [x] Shared toy drawing kit (`src/render/toy.js`) for buildings, soldiers and terrain: oblique projection, materials, shaded boxes, cylinders, limbs and balls
+- [x] Soldiers: a shaded figurine for every role and age, six frames each (stand, four steps, attack), uniforms and headgear per age, team-coloured bases
+- [x] Vehicles and machines: horses, armoured cars, tanks with moving tracks, catapults, cannons, howitzers and rocket trucks
+- [x] Figures drawn as vectors at the exact zoom, a row at a time within a frame budget; a base sheet stands in meanwhile
+- [x] Land: rounded coasts with fillets, surf, cliff faces and an ink outline; water deepening from the shore; fields, log piles and ore by region type; shaded trees, pines, hills and mountains
+- [x] Ground painted at the exact zoom in 512 px tiles, nearest the centre first; only tiles near a region that changed hands are repainted
+- [x] Checked in the browser: 8 nations on Large at 60 fps at every zoom, every age in a match, phone, tutorial, the one-file build
+
 ## Verification log
 - `npm test`: determinism, save/load continuation, mirror symmetry (18 maps), command validation (including trade), a four-AI match, an AI duel, the playout buffer under network jitter, and the server's turn and sanitizing logic.
 - Fairness, mirrored AI duels: 80 1v1 games before the economy changes (slot 1 won 41, slot 2 won 39; east side 43, west 37). After the trade and economy changes: 1v1 11 to 9 (median 12.3 min), 2v2 9 to 7 (median 9.7 min).
@@ -73,3 +82,5 @@ Working checklist for the rebuild. Ticked items are done and verified in a brows
 - Browser with eight nations on Large: 60 fps at the start, at normal zoom, and zoomed out over about 1,000 soldiers (59.5 fps).
 - `npm test` adds: a save and continue every 25 s through a battle, and eight nations on every Large map type (distinct capitals and colours, none adjacent, at least 6 of 8 AIs expand in 4 minutes).
 - A Warbox 2.0 save loads, keeps all its wars and runs 2,400 ticks cleanly.
+- Warbox 2.2, eight nations on Large after 9 minutes (about 1,000 soldiers), steady fps zoomed out / normal / close: 60.4, 60.2, 59.3 to 60.4. Warbox 2.1 on the same test: 59.8, 59.2, 60.2. A zoom change can cost one or two frames of 50 to 80 ms in headless software rendering while sharper art is painted; steady frames stay at 16.8 ms.
+- Warbox 2.2 sprite and ground costs (software rendering): a base figure sheet 7 ms, a close-up sheet 17 ms split into rows of under 6 ms, a 512 px ground tile 0.1 to 1.8 ms.

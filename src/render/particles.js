@@ -1,7 +1,7 @@
 // Visual-only effects. They never touch the simulation, so they may use Math.random freely.
 import { INK, rgba } from './palette.js';
 import { NATION_COLORS } from '../config.js';
-import { CELL, UNIT, FOOT_Y } from './sprites.js';
+import { UnitSprites, PX } from './sprites.js';
 
 const MAX = 2600;
 
@@ -11,8 +11,7 @@ export class Particles {
   push(list, p) { if (list.length < MAX) list.push(p); else list[(Math.random() * MAX) | 0] = p; }
 
   fallen(x, y, color, age, role, face, sprites) {
-    const [sx, sy] = sprites.src(color, age, role, 0, face);
-    this.push(this.ground, { k: 'fallen', x, y, sx, sy, face, t: 0, life: 3.2, roll: face > 0 ? 1 : -1 });
+    this.push(this.ground, { k: 'fallen', x, y, color, age, role, face, t: 0, life: 3.2, roll: face > 0 ? 1 : -1 });
     for (let i = 0; i < 3; i++) this.push(this.air, { k: 'bit', x, y: y - 0.3, vx: (Math.random() - 0.5) * 2.4, vy: -1.5 - Math.random() * 1.5, col: NATION_COLORS[color].light, t: 0, life: 0.6 });
   }
   spark(x, y) { this.push(this.air, { k: 'spark', x: x + (Math.random() - 0.5) * 0.3, y: y - 0.35 - Math.random() * 0.3, t: 0, life: 0.22, r: 0.18 + Math.random() * 0.12 }); }
@@ -53,10 +52,10 @@ export class Particles {
       const u = p.t / p.life;
       switch (p.k) {
         case 'fallen': {
-          const k = ppt / UNIT, a = u > 0.75 ? 1 - (u - 0.75) / 0.25 : 1;
-          const tip = Math.min(1, p.t / 0.18);
+          const B = sprites.sheet(p.color, p.age), f = ppt / PX / B.s, a = u > 0.75 ? 1 - (u - 0.75) / 0.25 : 1;
+          const tip = Math.min(1, p.t / 0.18), [cx, cy] = UnitSprites.cell(B, p.role, 0, p.face);
           g.save(); g.globalAlpha = a; g.translate(sx, sy); g.rotate(p.roll * tip * Math.PI / 2 * 0.92);
-          g.drawImage(sprites.canvas, p.sx, p.sy, CELL, CELL, -CELL * k / 2, -FOOT_Y * k, CELL * k, CELL * k);
+          g.drawImage(B.canvas, cx, cy, B.cw, B.ch, -B.ax * f, -B.ay * f, B.cw * f, B.ch * f);
           g.restore(); break;
         }
         case 'dust': g.fillStyle = rgba('#d8c7a0', 0.45 * (1 - u)); g.beginPath(); g.arc(sx, sy, p.r * ppt * (1 + u), 0, 6.283); g.fill(); break;

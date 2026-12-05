@@ -1,5 +1,8 @@
-// Pre-rendered board: the wooden box, water, land blocks, trees and mountains (drawn once per map),
-// plus a territory layer redrawn only when ownership changes.
+// The board: a wooden box holding a raised land plate with rounded coasts and surf, smooth shading on water and
+// grass, and toy trees, hills and mountains lit from the upper left like the buildings. Food regions have crop
+// fields, wood regions log piles and gold regions ore. Everything is painted by one function for any window of
+// the board at any scale: once into a plate for far views, and again into sharp chunks when zoomed in.
+// The territory layer (coloured fills and borders) is painted the same way.
 import { T, NATION_COLORS } from '../config.js';
 import { INK, LAND, WATER, TREE, WOOD, rgba, shade } from './palette.js';
 import { lattice } from '../core/rng.js';
@@ -8,200 +11,471 @@ export const TILE = 28;     // plate pixels per tile
 export const MARGIN = 3;    // tiles of wooden frame around the map
 
 const isLand = t => t >= T.SAND;
+const RAD = 0.3 * TILE;     // rounding of convex coast corners
+const FACE = 9;             // height of the cliff under south-facing coasts
+const X = x => (x + MARGIN) * TILE, Y = y => (y + MARGIN) * TILE;
+const TAU = Math.PI * 2;
 
-export function renderPlate(map) {
-  const { w, h, tiles } = map, seed = (map.seed.length * 7919) >>> 0;
-  const c = document.createElement('canvas');
-  c.width = (w + 2 * MARGIN) * TILE; c.height = (h + 2 * MARGIN) * TILE;
-  const g = c.getContext('2d');
-  g.lineJoin = 'round'; g.lineCap = 'round';
-  const X = x => (x + MARGIN) * TILE, Y = y => (y + MARGIN) * TILE;
+const WATER_RAMP = ['#62b6ee', '#4ea2e2', '#4190d8', '#367dcb', '#2f6fbf', '#2c66b5'];
+const GROUND = {
+  [T.SAND]: '#f0d58f', [T.PLAINS]: '#8fd067', [T.FOREST]: '#62ad4e', [T.HILLS]: '#b7c66a', [T.MOUNTAIN]: '#a7ae8a',
+};
+const CANOPY = ['#46a34a', '#3d9644', '#53ae4c', '#5db64d', '#3f9b52'];
+const CROPS = [['#efcc5c', '#d9b043'], ['#a6d35e', '#86b94a'], ['#c49563', '#a97b4d'], ['#e4d77a', '#c8bb5c']];
+const SNOW_SHADE = '#d2ddef';
+
+// ------------------------------------------------------------------ preparation, once per map
+const prepared = new WeakMap();
+export function prepare(map) {
+  let P = prepared.get(map); if (P) return P;
+  const { w, h, tiles } = map, seed = (map.seed.length * 7919 + w * 31 + h) >>> 0;
   const rnd = (x, y, k = 0) => lattice(seed + k * 101, x, y);
+  const land = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) land[i] = isLand(tiles[i]) ? 1 : 0;
+  const L = (x, y) => x >= 0 && y >= 0 && x < w && y < h && land[y * w + x] === 1;
 
-  // --- wooden box
-  g.fillStyle = WOOD.frame; g.fillRect(0, 0, c.width, c.height);
-  g.strokeStyle = WOOD.grain; g.lineWidth = 2;
-  for (let k = 0; k < 120; k++) {
-    const horiz = k % 2 === 0, t = rnd(k, 3, 9);
-    g.beginPath();
-    if (horiz) { const yy = (k % 4 < 2 ? t * MARGIN * TILE : c.height - t * MARGIN * TILE); const x0 = rnd(k, 1, 4) * c.width; g.moveTo(x0, yy); g.lineTo(x0 + 60 + rnd(k, 2, 4) * 160, yy); }
-    else { const xx = (k % 4 < 2 ? t * MARGIN * TILE : c.width - t * MARGIN * TILE); const y0 = rnd(k, 5, 4) * c.height; g.moveTo(xx, y0); g.lineTo(xx, y0 + 60 + rnd(k, 6, 4) * 160); }
-    g.stroke();
-  }
-  g.fillStyle = WOOD.light; g.fillRect(0, 0, c.width, 6); g.fillRect(0, 0, 6, c.height);
-  g.fillStyle = WOOD.dark; g.fillRect(0, c.height - 8, c.width, 8); g.fillRect(c.width - 8, 0, 8, c.height);
-  g.lineWidth = 4; g.strokeStyle = INK; g.strokeRect(2, 2, c.width - 4, c.height - 4);
-  // inner wall: the map sits a step lower than the rim
-  g.fillStyle = WOOD.dark; g.fillRect(X(0) - 10, Y(0) - 10, w * TILE + 20, h * TILE + 20);
-  g.strokeRect(X(0) - 10, Y(0) - 10, w * TILE + 20, h * TILE + 20);
-
-  // --- water with shallows by distance to land
-  const n = w * h, dist = new Uint8Array(n).fill(9), q = [];
-  for (let i = 0; i < n; i++) if (isLand(tiles[i])) { dist[i] = 0; q.push(i); }
+  // water depth: steps from the nearest land
+  const dist = new Uint8Array(w * h).fill(9), q = [];
+  for (let i = 0; i < w * h; i++) if (land[i]) { dist[i] = 0; q.push(i); }
   for (let qi = 0; qi < q.length; qi++) {
-    const i = q[qi], x = i % w; if (dist[i] >= 3) continue;
-    for (const j of [i - 1, i + 1, i - w, i + w]) { if (j < 0 || j >= n || (j === i - 1 && x === 0) || (j === i + 1 && x === w - 1)) continue; if (dist[j] > dist[i] + 1) { dist[j] = dist[i] + 1; q.push(j); } }
-  }
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = y * w + x; if (isLand(tiles[i])) continue;
-    g.fillStyle = dist[i] === 1 ? WATER.foam : dist[i] === 2 ? WATER.shallow : WATER.deep;
-    g.fillRect(X(x), Y(y), TILE + 1, TILE + 1);
-  }
-  g.strokeStyle = WATER.wave; g.lineWidth = 2.2;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = y * w + x; if (dist[i] < 3 || rnd(x, y, 2) > 0.16) continue;
-    const px = X(x) + rnd(x, y, 3) * TILE * 0.6, py = Y(y) + rnd(x, y, 4) * TILE * 0.8;
-    g.beginPath(); g.moveTo(px, py); g.quadraticCurveTo(px + 6, py - 4, px + 12, py); g.quadraticCurveTo(px + 18, py + 4, px + 24, py); g.stroke();
-  }
-
-  // --- cliff faces under south-facing coasts (the land is a raised block)
-  const face = Math.round(TILE * 0.32);
-  for (let y = 0; y < h - 1; y++) for (let x = 0; x < w; x++) {
-    const i = y * w + x; if (!isLand(tiles[i]) || isLand(tiles[i + w])) continue;
-    g.fillStyle = LAND.cliff; g.fillRect(X(x) - 0.5, Y(y + 1), TILE + 1, face);
-    g.fillStyle = LAND.cliffDark; g.fillRect(X(x) - 0.5, Y(y + 1) + face - 4, TILE + 1, 4);
-  }
-
-  // --- ground
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const t = tiles[y * w + x]; if (!isLand(t)) continue;
-    const v = rnd(x, y, 1);
-    let col;
-    if (t === T.SAND) col = LAND.sand[v < 0.5 ? 0 : 1];
-    else if (t === T.FOREST) col = LAND.forest[Math.floor(v * 3)];
-    else if (t === T.HILLS) col = LAND.hills[v < 0.5 ? 0 : 1];
-    else if (t === T.MOUNTAIN) col = shade(LAND.hills[1], -0.12);
-    else col = LAND.plains[Math.floor(v * 4)];
-    g.fillStyle = col; g.fillRect(X(x), Y(y), TILE + 0.6, TILE + 0.6);
-    if (t === T.PLAINS && rnd(x, y, 5) < 0.55) {
-      g.strokeStyle = LAND.plainsTuft; g.lineWidth = 2;
-      const px = X(x) + 5 + rnd(x, y, 6) * (TILE - 12), py = Y(y) + 8 + rnd(x, y, 7) * (TILE - 14);
-      g.beginPath(); g.moveTo(px - 3, py - 4); g.lineTo(px, py); g.lineTo(px + 3, py - 5); g.stroke();
+    const i = q[qi], x = i % w, y = (i / w) | 0; if (dist[i] >= 6) continue;
+    for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+      const j = ny * w + nx; if (dist[j] > dist[i] + 1) { dist[j] = dist[i] + 1; q.push(j); }
     }
   }
-  // ink outline around the land block
-  g.strokeStyle = INK; g.lineWidth = 3;
-  g.beginPath();
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = y * w + x; if (!isLand(tiles[i])) continue;
-    if (x > 0 && !isLand(tiles[i - 1])) { g.moveTo(X(x), Y(y)); g.lineTo(X(x), Y(y + 1)); }
-    if (x < w - 1 && !isLand(tiles[i + 1])) { g.moveTo(X(x + 1), Y(y)); g.lineTo(X(x + 1), Y(y + 1)); }
-    if (y > 0 && !isLand(tiles[i - w])) { g.moveTo(X(x), Y(y)); g.lineTo(X(x + 1), Y(y)); }
-    if (y < h - 1 && !isLand(tiles[i + w])) { g.moveTo(X(x), Y(y + 1) + face); g.lineTo(X(x + 1), Y(y + 1) + face); g.moveTo(X(x), Y(y + 1)); g.lineTo(X(x + 1), Y(y + 1)); }
-  }
-  g.stroke();
+  // one pixel per tile, scaled up smoothly: the water shades gently from shallows to deep sea
+  const water = document.createElement('canvas'); water.width = w; water.height = h;
+  { const g = water.getContext('2d'), img = g.createImageData(w, h);
+    for (let i = 0; i < w * h; i++) { const c = hex(WATER_RAMP[Math.min(5, Math.max(0, dist[i] - 1))]); img.data.set([c[0], c[1], c[2], 255], i * 4); }
+    g.putImageData(img, 0, 0); }
+  // four pixels per tile of mottled ground colour, also scaled up smoothly so terrain types blend at their edges
+  const S = 4, ground = document.createElement('canvas'); ground.width = w * S; ground.height = h * S;
+  { const g = ground.getContext('2d'), img = g.createImageData(w * S, h * S);
+    for (let py = 0; py < h * S; py++) for (let px = 0; px < w * S; px++) {
+      const x = (px / S) | 0, y = (py / S) | 0, t = tiles[y * w + x];
+      const c = hex(isLand(t) ? GROUND[t] : GROUND[T.SAND]);
+      const n = (rnd(px, py, 3) - 0.5) * 0.05 + (rnd(x >> 1, y >> 1, 4) - 0.5) * 0.07;
+      const k = (py * w * S + px) * 4;
+      img.data[k] = clamp(c[0] * (1 + n)); img.data[k + 1] = clamp(c[1] * (1 + n)); img.data[k + 2] = clamp(c[2] * (1 + n)); img.data[k + 3] = 255;
+    }
+    g.putImageData(img, 0, 0); }
 
-  // --- hills, trees and mountains, back to front
+  // towns keep their yards clear of trees
+  const towns = map.regions.map(R => [R.cx, R.cy]);
+  const nearTown = (x, y, ax = 2.3, ay = 1.6) => towns.some(([cx, cy]) => { const dx = (x - cx) / ax, dy = (y - cy) / ay; return dx * dx + dy * dy < 1; });
+
+  // decorations, each with an anchor on the ground (plate pixels), sorted back to front
+  const items = [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const t = tiles[y * w + x];
-    if (t === T.HILLS) { if (rnd(x, y, 13) < 0.42) drawHill(g, X(x), Y(y), rnd(x, y, 8), 0.8 + rnd(x, y, 14) * 0.6); }
-    else if (t === T.FOREST) {
-      const k = 2 + (rnd(x, y, 9) < 0.45 ? 1 : 0);
-      const pts = [];
-      for (let j = 0; j < k; j++) pts.push([X(x) + 4 + rnd(x, y, 10 + j) * (TILE - 8), Y(y) + 6 + rnd(x, y, 20 + j) * (TILE - 8), 0.85 + rnd(x, y, 30 + j) * 0.35]);
-      pts.sort((a, b) => a[1] - b[1]);
-      for (const [px, py, s] of pts) drawTree(g, px, py, s);
+    const t = tiles[y * w + x], px = X(x), py = Y(y);
+    if (t === T.FOREST) {
+      const near = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].some(([a, b]) => a >= 0 && b >= 0 && a < w && b < h && tiles[b * w + a] >= T.HILLS);
+      const k = 2 + (rnd(x, y, 9) < 0.5 ? 1 : 0);
+      for (let j = 0; j < k; j++) {
+        const ax = px + 4 + rnd(x, y, 10 + j) * (TILE - 8), ay = py + 7 + rnd(x, y, 20 + j) * (TILE - 9);
+        if (nearTown(ax / TILE - MARGIN, ay / TILE - MARGIN, 2.2, 1.7)) continue;
+        const pine = near ? rnd(x, y, 40 + j) < 0.7 : rnd(x, y, 40 + j) < 0.16;
+        items.push({ k: pine ? 'pine' : 'tree', x: ax, y: ay, s: 0.85 + rnd(x, y, 30 + j) * 0.35, v: (rnd(x, y, 50 + j) * CANOPY.length) | 0 });
+      }
+    } else if (t === T.HILLS) {
+      if (rnd(x, y, 13) < 0.5) items.push({ k: 'hill', x: px + TILE * (0.3 + rnd(x, y, 8) * 0.4), y: py + TILE * (0.62 + rnd(x, y, 7) * 0.3), s: 0.8 + rnd(x, y, 14) * 0.55, v: rnd(x, y, 15) });
+      else if (rnd(x, y, 16) < 0.35 && !nearTown(x + 0.5, y + 0.5)) items.push({ k: 'pine', x: px + 6 + rnd(x, y, 17) * 16, y: py + 10 + rnd(x, y, 18) * 14, s: 0.75 + rnd(x, y, 19) * 0.25, v: 0 });
     } else if (t === T.MOUNTAIN) {
-      // big peaks on some tiles, smaller rocks on the rest, so ranges read as massifs rather than a grid
-      const around = [tiles[(y - 1) * w + x], tiles[(y + 1) * w + x], tiles[y * w + x - 1], tiles[y * w + x + 1]].filter(v => v === T.MOUNTAIN).length;
-      const r = rnd(x, y, 15);
-      if (around >= 3 && r < 0.45) drawMountain(g, X(x), Y(y), rnd(x, y, 11), rnd(x, y, 12), 1.35 + r);
-      else if (r < 0.75) drawMountain(g, X(x), Y(y), rnd(x, y, 11), rnd(x, y, 12), 0.75 + rnd(x, y, 16) * 0.35);
-      else drawRocks(g, X(x), Y(y), rnd(x, y, 17));
+      const around = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].filter(([a, b]) => a >= 0 && b >= 0 && a < w && b < h && tiles[b * w + a] === T.MOUNTAIN).length;
+      const r = rnd(x, y, 15), v = rnd(x, y, 11), u = rnd(x, y, 12);
+      if (around >= 3 && r < 0.45) items.push({ k: 'peak', x: px + TILE / 2 + (v - 0.5) * 6, y: py + TILE + 2, s: 1.3 + r * 0.9, v, u });
+      else if (r < 0.75) items.push({ k: 'peak', x: px + TILE / 2 + (v - 0.5) * 6, y: py + TILE + 2, s: 0.72 + rnd(x, y, 16) * 0.35, v, u });
+      else items.push({ k: 'rocks', x: px + TILE / 2, y: py + TILE * 0.7, s: 1, v: rnd(x, y, 17) });
+    } else if (t === T.PLAINS && rnd(x, y, 21) < 0.045 && !nearTown(x + 0.5, y + 0.5, 3, 2.2)) {
+      items.push({ k: 'bush', x: px + 6 + rnd(x, y, 22) * 16, y: py + 10 + rnd(x, y, 23) * 14, s: 0.8 + rnd(x, y, 24) * 0.4, v: (rnd(x, y, 25) * CANOPY.length) | 0 });
+    } else if (t === T.SAND && rnd(x, y, 26) < 0.05) {
+      items.push({ k: 'rocks', x: px + 8 + rnd(x, y, 27) * 12, y: py + 14 + rnd(x, y, 28) * 8, s: 0.55, v: rnd(x, y, 29) });
     }
   }
+
+  // what each region yields shows around its town: crop fields, log piles, ore
+  const fields = [];
+  map.regions.forEach((R, ri) => {
+    const cand = [];
+    for (let y = Math.max(0, Math.floor(R.cy - 5)); y < Math.min(h, R.cy + 5); y++) for (let x = Math.max(0, Math.floor(R.cx - 6)); x < Math.min(w, R.cx + 6); x++) {
+      const i = y * w + x; if (map.region[i] !== ri) continue;
+      const dx = x + 0.5 - R.cx, dy = y + 0.5 - R.cy, d = Math.sqrt(dx * dx + dy * dy);
+      if (d < 1.9 || d > 4.6 || nearTown(x + 0.5, y + 0.5)) continue;
+      cand.push({ x, y, t: tiles[i], d, r: rnd(x, y, 60) });
+    }
+    cand.sort((a, b) => a.d + a.r - (b.d + b.r));
+    if (R.type === 'food') {
+      let n = 0;
+      for (const c of cand) if (c.t === T.PLAINS && n < 7) { fields.push({ x: c.x, y: c.y, crop: (rnd(c.x, c.y, 61) * CROPS.length) | 0, dir: rnd(c.x, c.y, 62) < 0.5 }); n++; }
+    } else if (R.type === 'wood') {
+      const c = cand.find(c => c.t === T.PLAINS || c.t === T.FOREST || c.t === T.SAND);
+      if (c) items.push({ k: 'logs', x: X(c.x) + 14, y: Y(c.y) + 18, s: 1, v: c.r });
+    } else if (R.type === 'gold') {
+      let n = 0;
+      for (const c of cand) if (n < 2 && c.t >= T.SAND && c.t !== T.FOREST) { items.push({ k: 'ore', x: X(c.x) + 14, y: Y(c.y) + 18, s: 0.9 + c.r * 0.3, v: c.r }); n++; }
+    }
+  });
+  // trees standing on a field make way for it
+  const fieldAt = new Set(fields.map(f => f.y * w + f.x));
+  const kept = items.filter(it => !((it.k === 'tree' || it.k === 'pine' || it.k === 'bush') && fieldAt.has(Math.floor(it.y / TILE - MARGIN) * w + Math.floor(it.x / TILE - MARGIN))));
+  kept.sort((a, b) => a.y - b.y);
+  const fieldMap = new Map(fields.map(f => [f.y * w + f.x, f]));
+
+  P = { w, h, tiles, land, L, dist, water, ground, items: kept, ys: Float64Array.from(kept, it => it.y), fields: fieldMap, rnd };
+  prepared.set(map, P);
+  return P;
+}
+
+function hex(c) { const n = parseInt(c.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function clamp(v) { return Math.max(0, Math.min(255, Math.round(v))); }
+
+// ------------------------------------------------------------------ painting
+export function renderPlate(map) {
+  const P = prepare(map), c = document.createElement('canvas');
+  c.width = (P.w + 2 * MARGIN) * TILE; c.height = (P.h + 2 * MARGIN) * TILE;
+  paintBoard(c.getContext('2d'), map, 0, 0, c.width, c.height);
   return c;
 }
 
-function drawTree(g, x, y, s) {
-  const r = 7.5 * s;
-  g.fillStyle = rgba('#000000', 0.2); g.beginPath(); g.ellipse(x + 3, y + 3, r * 0.95, r * 0.45, 0, 0, Math.PI * 2); g.fill();
-  g.fillStyle = TREE.trunk; g.strokeStyle = INK; g.lineWidth = 1.6;
-  g.beginPath(); g.roundRect(x - 1.8, y - 4, 3.6, 7, 1); g.fill(); g.stroke();
-  g.beginPath(); g.arc(x, y - r - 2, r, 0, Math.PI * 2); g.fillStyle = TREE.canopy; g.fill(); g.lineWidth = 2; g.stroke();
-  g.fillStyle = TREE.dark; g.beginPath(); g.arc(x + r * 0.3, y - r * 0.75 - 2, r * 0.62, 0.1, Math.PI * 0.95); g.fill();
-  g.fillStyle = TREE.light; g.beginPath(); g.arc(x - r * 0.35, y - r * 1.35 - 2, r * 0.34, 0, Math.PI * 2); g.fill();
-}
+// Paint the window [x0, x1) x [y0, y1) of the board, in plate pixels, through the context's current transform.
+export function paintBoard(g, map, x0, y0, x1, y1) {
+  const P = prepare(map), { w, h, L } = P, W = (w + 2 * MARGIN) * TILE, H = (h + 2 * MARGIN) * TILE;
+  g.lineJoin = 'round'; g.lineCap = 'round'; g.imageSmoothingEnabled = true;
+  // tile range touched by the window (one more all round for shadows, surf and cliffs)
+  const tx0 = Math.max(0, Math.floor(x0 / TILE) - MARGIN - 1), tx1 = Math.min(w - 1, Math.floor(x1 / TILE) - MARGIN + 1);
+  const ty0 = Math.max(0, Math.floor(y0 / TILE) - MARGIN - 1), ty1 = Math.min(h - 1, Math.floor(y1 / TILE) - MARGIN + 1);
 
-function drawHill(g, x, y, v, s = 1) {
-  const cx = x + TILE * (0.25 + v * 0.5), by = y + TILE * (0.6 + v * 0.35), rw = TILE * 0.55 * s, rh = TILE * 0.36 * s;
-  g.fillStyle = LAND.hillShade; g.beginPath(); g.ellipse(cx + 2, by, rw, rh, 0, Math.PI, 0); g.fill();
-  g.fillStyle = LAND.hillLight; g.strokeStyle = INK; g.lineWidth = 2;
-  g.beginPath(); g.ellipse(cx, by, rw * 0.92, rh, 0, Math.PI, 0); g.closePath(); g.fill(); g.stroke();
-  g.fillStyle = rgba('#ffffff', 0.35); g.beginPath(); g.ellipse(cx - rw * 0.3, by - rh * 0.62, rw * 0.28, rh * 0.18, -0.4, 0, Math.PI * 2); g.fill();
-}
+  frame(g, P, W, H, x0, y0, x1, y1);
+  g.drawImage(P.water, X(0), Y(0), w * TILE, h * TILE);
+  waves(g, P, tx0, ty0, tx1, ty1);
+  if (tx0 > tx1 || ty0 > ty1) return;
 
-function drawRocks(g, x, y, v) {
-  for (let k = 0; k < 2; k++) {
-    const cx = x + TILE * (0.3 + k * 0.4) + (v - 0.5) * 5, cy = y + TILE * (0.55 + k * 0.2), r = TILE * (0.16 + v * 0.08);
-    g.fillStyle = k ? LAND.mountainDark : LAND.mountainLight; g.strokeStyle = INK; g.lineWidth = 1.8;
-    g.beginPath(); g.ellipse(cx, cy, r * 1.3, r, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+  // the land block's shape: tiles with rounded outer corners, and fillets in the inner corners
+  const shape = new Path2D(), cliff = new Path2D(), outline = new Path2D(), cliffLine = new Path2D(), coast = new Path2D();
+  for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++) {
+    const px = X(x), py = Y(y);
+    if (L(x, y)) {
+      const n = !L(x, y - 1), s = !L(x, y + 1), wv = !L(x - 1, y), e = !L(x + 1, y);
+      const cr = [n && wv ? RAD : 0, n && e ? RAD : 0, s && e ? RAD : 0, s && wv ? RAD : 0];
+      shape.roundRect(px, py, TILE, TILE, cr);
+      if (n || s || wv || e) coast.roundRect(px + 5, py + 7, TILE, TILE, cr);
+      if (s) cliff.roundRect(px, py + FACE, TILE, TILE, cr);
+      edges(outline, cliffLine, L, x, y, px, py, n, s, wv, e);
+    } else {
+      // inner corners: land on both sides and across the corner
+      const f = [[L(x, y - 1) && L(x - 1, y) && L(x - 1, y - 1), px, py, 1, 1], [L(x, y - 1) && L(x + 1, y) && L(x + 1, y - 1), px + TILE, py, -1, 1],
+        [L(x, y + 1) && L(x + 1, y) && L(x + 1, y + 1), px + TILE, py + TILE, -1, -1], [L(x, y + 1) && L(x - 1, y) && L(x - 1, y + 1), px, py + TILE, 1, -1]];
+      for (const [on, cx, cy, sx, sy] of f) {
+        if (!on) continue;
+        fillet(shape, cx, cy, sx, sy, 0); fillet(coast, cx + 5, cy + 7, sx, sy, 0);
+        if (sy > 0) { fillet(cliff, cx, cy + FACE, sx, sy, 0); filletArc(cliffLine, cx, cy + FACE, sx, sy); }
+        filletArc(outline, cx, cy, sx, sy);
+      }
+    }
+  }
+  // shadow of the land on the water, then surf along the shore
+  g.fillStyle = 'rgba(14,38,92,0.26)'; g.fill(coast);
+  g.strokeStyle = 'rgba(255,255,255,0.16)'; g.lineWidth = 16; g.stroke(outline);
+  g.strokeStyle = 'rgba(236,248,255,0.75)'; g.lineWidth = 7; g.stroke(outline);
+  // cliffs: earth with a darker foot
+  g.fillStyle = LAND.cliff; g.fill(cliff);
+  g.save(); g.clip(cliff); g.strokeStyle = LAND.cliffDark; g.lineWidth = 7; g.stroke(cliffLine);
+  g.strokeStyle = rgba('#e0b27c', 0.5); g.lineWidth = 1.4; g.translate(0, -FACE * 0.55); g.stroke(cliffLine); g.restore();
+  g.strokeStyle = INK; g.lineWidth = 2.4; g.stroke(cliffLine);
+  // the ground, clipped to the land
+  g.save(); g.clip(shape);
+  g.drawImage(P.ground, X(0), Y(0), w * TILE, h * TILE);
+  groundDetail(g, P, tx0, ty0, tx1, ty1);
+  g.restore();
+  g.strokeStyle = INK; g.lineWidth = 2.6; g.stroke(outline);
+
+  // trees, hills, mountains and the rest, back to front
+  const { items, ys } = P, lo = lower(ys, y0 - 0.6 * TILE), hiY = y1 + 2.7 * TILE, ax0 = x0 - 1.9 * TILE, ax1 = x1 + 1.9 * TILE;
+  for (let i = lo; i < items.length && ys[i] <= hiY; i++) {
+    const it = items[i]; if (it.x < ax0 || it.x > ax1) continue;
+    DRAW[it.k](g, it);
   }
 }
 
-function drawMountain(g, x, y, v, u, s = 1) {
-  const bx = x + TILE / 2 + (v - 0.5) * 6, by = y + TILE + 2, hw = TILE * (0.62 + u * 0.12) * s, ht = TILE * (1.05 + v * 0.35) * s;
-  g.fillStyle = rgba('#000000', 0.2); g.beginPath(); g.ellipse(bx + 4, by - 1, hw, 5, 0, 0, Math.PI * 2); g.fill();
-  const peakX = bx + (u - 0.5) * 5, peakY = by - ht;
-  g.lineWidth = 2.2; g.strokeStyle = INK;
-  g.fillStyle = LAND.mountainLight; g.beginPath(); g.moveTo(bx - hw, by); g.lineTo(peakX, peakY); g.lineTo(peakX + 1, by); g.closePath(); g.fill();
-  g.fillStyle = LAND.mountainDark; g.beginPath(); g.moveTo(peakX, peakY); g.lineTo(bx + hw, by); g.lineTo(peakX + 1, by); g.closePath(); g.fill();
-  g.beginPath(); g.moveTo(bx - hw, by); g.lineTo(peakX, peakY); g.lineTo(bx + hw, by); g.stroke();
-  g.fillStyle = LAND.snow;
-  g.beginPath(); g.moveTo(peakX, peakY); g.lineTo(peakX - ht * 0.22, peakY + ht * 0.3); g.lineTo(peakX - ht * 0.05, peakY + ht * 0.24); g.lineTo(peakX + ht * 0.06, peakY + ht * 0.34); g.lineTo(peakX + ht * 0.2, peakY + ht * 0.27); g.closePath(); g.fill(); g.lineWidth = 1.6; g.stroke();
+function lower(a, v) { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < v) lo = m + 1; else hi = m; } return lo; }
+
+// fillet in the corner (cx, cy) of a water tile; (sx, sy) point into the tile
+function fillet(p, cx, cy, sx, sy) {
+  p.moveTo(cx, cy); p.lineTo(cx + sx * RAD, cy);
+  p.quadraticCurveTo(cx, cy, cx, cy + sy * RAD); p.closePath();
+}
+function filletArc(p, cx, cy, sx, sy) { p.moveTo(cx + sx * RAD, cy); p.quadraticCurveTo(cx, cy, cx, cy + sy * RAD); }
+
+// coast outline of one land tile: each side facing water, shortened where a corner is rounded
+function edges(out, cl, L, x, y, px, py, n, s, wv, e) {
+  const r = RAD, T1 = TILE;
+  // a corner is cut when the next tile along is water (an outer corner) or the tile across the corner is land (an inner one)
+  const cut = (sideLand, diagLand) => !sideLand || diagLand ? r : 0;
+  if (n) { const a = cut(L(x - 1, y), L(x - 1, y - 1)), b = cut(L(x + 1, y), L(x + 1, y - 1)); out.moveTo(px + a, py); out.lineTo(px + T1 - b, py); }
+  if (s) {
+    const a = cut(L(x - 1, y), L(x - 1, y + 1)), b = cut(L(x + 1, y), L(x + 1, y + 1));
+    out.moveTo(px + a, py + T1); out.lineTo(px + T1 - b, py + T1);
+    cl.moveTo(px + a, py + T1 + FACE); cl.lineTo(px + T1 - b, py + T1 + FACE);
+  }
+  if (wv) { const a = cut(L(x, y - 1), L(x - 1, y - 1)), b = cut(L(x, y + 1), L(x - 1, y + 1)); out.moveTo(px, py + a); out.lineTo(px, py + T1 - b); }
+  if (e) { const a = cut(L(x, y - 1), L(x + 1, y - 1)), b = cut(L(x, y + 1), L(x + 1, y + 1)); out.moveTo(px + T1, py + a); out.lineTo(px + T1, py + T1 - b); }
+  // rounded outer corners
+  const arc = (p, cx, cy, a0, a1) => { p.moveTo(cx + Math.cos(a0) * r, cy + Math.sin(a0) * r); p.arc(cx, cy, r, a0, a1); };
+  if (n && wv) arc(out, px + r, py + r, Math.PI, Math.PI * 1.5);
+  if (n && e) arc(out, px + T1 - r, py + r, Math.PI * 1.5, TAU);
+  if (s && e) { arc(out, px + T1 - r, py + T1 - r, 0, Math.PI / 2); arc(cl, px + T1 - r, py + T1 - r + FACE, 0, Math.PI / 2); cl.moveTo(px + T1, py + T1 - r); cl.lineTo(px + T1, py + T1 - r + FACE); }
+  if (s && wv) { arc(out, px + r, py + T1 - r, Math.PI / 2, Math.PI); arc(cl, px + r, py + T1 - r + FACE, Math.PI / 2, Math.PI); cl.moveTo(px, py + T1 - r); cl.lineTo(px, py + T1 - r + FACE); }
 }
 
-// --- territory layer: coloured fills and bold borders, neutral region outlines
-export function renderTerritory(map, owners, canvas) {
-  const { w, h, region, tiles } = map;
-  const c = canvas || document.createElement('canvas');
-  c.width = (w + 2 * MARGIN) * TILE; c.height = (h + 2 * MARGIN) * TILE;
-  const g = c.getContext('2d');
-  g.clearRect(0, 0, c.width, c.height);
-  const X = x => (x + MARGIN) * TILE, Y = y => (y + MARGIN) * TILE;
-  const own = i => (region[i] >= 0 ? owners[region[i]] : -2);
-  // fills
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = y * w + x, o = own(i);
-    if (o > 0) { g.fillStyle = rgba(NATION_COLORS[colorOf(o)].base, 0.2); g.fillRect(X(x), Y(y), TILE, TILE); }
+function frame(g, P, W, H, x0, y0, x1, y1) {
+  const m = MARGIN * TILE;
+  if (x0 >= m && y0 >= m && x1 <= W - m && y1 <= H - m) return;   // the window is all map
+  g.fillStyle = WOOD.frame; g.fillRect(0, 0, W, H);
+  g.strokeStyle = WOOD.grain; g.lineWidth = 2;
+  for (let k = 0; k < 160; k++) {
+    const horiz = k % 2 === 0, t = P.rnd(k, 3, 9);
+    g.beginPath();
+    if (horiz) { const yy = k % 4 < 2 ? t * m : H - t * m, xs = P.rnd(k, 1, 4) * W; g.moveTo(xs, yy); g.bezierCurveTo(xs + 50, yy - 2, xs + 110, yy + 2, xs + 60 + P.rnd(k, 2, 4) * 160, yy); }
+    else { const xx = k % 4 < 2 ? t * m : W - t * m, ys = P.rnd(k, 5, 4) * H; g.moveTo(xx, ys); g.bezierCurveTo(xx - 2, ys + 50, xx + 2, ys + 110, xx, ys + 60 + P.rnd(k, 6, 4) * 160); }
+    g.stroke();
   }
-  // neutral region boundaries: soft dashed lines
-  g.setLineDash([5, 6]); g.lineWidth = 2; g.strokeStyle = rgba('#ffffff', 0.55); g.beginPath();
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = y * w + x; if (region[i] < 0) continue;
-    if (x < w - 1 && region[i + 1] >= 0 && region[i + 1] !== region[i] && own(i) <= 0 && own(i + 1) <= 0) { g.moveTo(X(x + 1), Y(y)); g.lineTo(X(x + 1), Y(y + 1)); }
-    if (y < h - 1 && region[i + w] >= 0 && region[i + w] !== region[i] && own(i) <= 0 && own(i + w) <= 0) { g.moveTo(X(x), Y(y + 1)); g.lineTo(X(x + 1), Y(y + 1)); }
+  // bevels lit from the upper left
+  g.fillStyle = WOOD.light; g.fillRect(0, 0, W, 7); g.fillRect(0, 0, 7, H);
+  g.fillStyle = WOOD.dark; g.fillRect(0, H - 9, W, 9); g.fillRect(W - 9, 0, 9, H);
+  g.lineWidth = 4; g.strokeStyle = INK; g.strokeRect(2, 2, W - 4, H - 4);
+  // the inner wall: the map sits a step lower than the rim, lit on its far sides
+  g.fillStyle = WOOD.dark; g.fillRect(m - 12, m - 12, W - 2 * m + 24, H - 2 * m + 24);
+  g.fillStyle = shade(WOOD.dark, -0.25); g.fillRect(m - 12, m - 12, W - 2 * m + 24, 7); g.fillRect(m - 12, m - 12, 7, H - 2 * m + 24);
+  g.fillStyle = WOOD.light; g.fillRect(m - 12, H - m + 6, W - 2 * m + 24, 6); g.fillRect(W - m + 6, m - 12, 6, H - 2 * m + 24);
+  g.strokeRect(m - 12, m - 12, W - 2 * m + 24, H - 2 * m + 24);
+}
+
+function waves(g, P, tx0, ty0, tx1, ty1) {
+  const { w, h, dist, rnd } = P;
+  g.lineWidth = 2; g.strokeStyle = rgba(WATER.wave, 0.85);
+  g.beginPath();
+  for (let y = Math.max(0, ty0); y <= Math.min(h - 1, ty1); y++) for (let x = Math.max(0, tx0); x <= Math.min(w - 1, tx1); x++) {
+    const i = y * w + x; if (dist[i] < 3 || rnd(x, y, 2) > 0.13) continue;
+    const px = X(x) + rnd(x, y, 3) * TILE * 0.5, py = Y(y) + 6 + rnd(x, y, 4) * TILE * 0.7;
+    g.moveTo(px, py); g.quadraticCurveTo(px + 5, py - 3.5, px + 10, py); g.quadraticCurveTo(px + 15, py + 3.5, px + 20, py);
+  }
+  g.stroke();
+  g.fillStyle = 'rgba(255,255,255,0.35)';
+  for (let y = Math.max(0, ty0); y <= Math.min(h - 1, ty1); y++) for (let x = Math.max(0, tx0); x <= Math.min(w - 1, tx1); x++) {
+    const i = y * w + x; if (dist[i] < 2 || rnd(x, y, 5) > 0.08) continue;
+    const px = X(x) + 4 + rnd(x, y, 6) * 20, py = Y(y) + 4 + rnd(x, y, 7) * 20;
+    g.beginPath(); g.ellipse(px, py, 2.6, 1, 0, 0, TAU); g.fill();
+  }
+}
+
+function groundDetail(g, P, tx0, ty0, tx1, ty1) {
+  const { w, tiles, rnd, fields } = P;
+  // crop fields: rows of a crop inside a hedge
+  for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++) {
+    const f = fields.get(y * w + x); if (!f) continue;
+    const px = X(x) + 2, py = Y(y) + 2, s = TILE - 4, [c0, c1] = CROPS[f.crop];
+    g.fillStyle = c0; g.fillRect(px, py, s, s);
+    g.fillStyle = c1;
+    for (let k = 1; k < 6; k += 2) { if (f.dir) g.fillRect(px, py + k * s / 6, s, s / 6); else g.fillRect(px + k * s / 6, py, s / 6, s); }
+    g.strokeStyle = '#4f8f3c'; g.lineWidth = 2.2; g.strokeRect(px, py, s, s);
+  }
+  // grass tufts, flowers and pebbles
+  g.lineWidth = 1.6;
+  for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++) {
+    const t = tiles[y * w + x]; if (!isLand(t) || fields.has(y * w + x)) continue;
+    const px = X(x), py = Y(y);
+    if (t === T.PLAINS || t === T.HILLS) {
+      for (let j = 0; j < 2; j++) {
+        if (rnd(x, y, 70 + j) > 0.5) continue;
+        const ax = px + 4 + rnd(x, y, 72 + j) * (TILE - 8), ay = py + 6 + rnd(x, y, 74 + j) * (TILE - 10);
+        g.strokeStyle = t === T.PLAINS ? LAND.plainsTuft : LAND.hillShade;
+        g.beginPath(); g.moveTo(ax - 3, ay - 3.6); g.lineTo(ax - 0.6, ay); g.lineTo(ax + 0.6, ay - 4.6); g.moveTo(ax + 0.6, ay); g.lineTo(ax + 3.2, ay - 3); g.stroke();
+      }
+      if (t === T.PLAINS && rnd(x, y, 76) < 0.16) {
+        const ax = px + 5 + rnd(x, y, 77) * 18, ay = py + 5 + rnd(x, y, 78) * 18, col = ['#ffffff', '#ffe066', '#ff9ec7'][(rnd(x, y, 79) * 3) | 0];
+        for (let k = 0; k < 3; k++) { g.fillStyle = col; g.beginPath(); g.arc(ax + (k - 1) * 3.4, ay + (k === 1 ? -2.4 : 0), 1.3, 0, TAU); g.fill(); }
+      }
+    } else if (t === T.SAND) {
+      g.fillStyle = rgba(LAND.sandShade, 0.8);
+      for (let j = 0; j < 3; j++) if (rnd(x, y, 80 + j) < 0.6) { g.beginPath(); g.arc(px + 4 + rnd(x, y, 83 + j) * 20, py + 4 + rnd(x, y, 86 + j) * 20, 1.1, 0, TAU); g.fill(); }
+    } else if (t === T.FOREST) {
+      g.fillStyle = rgba(TREE.dark, 0.35);
+      for (let j = 0; j < 2; j++) { g.beginPath(); g.ellipse(px + 5 + rnd(x, y, 90 + j) * 18, py + 6 + rnd(x, y, 92 + j) * 16, 3, 1.4, 0, 0, TAU); g.fill(); }
+    }
+  }
+}
+
+// ------------------------------------------------------------------ decorations (anchored on the ground)
+function shadowE(g, x, y, rx, ry, a = 0.2) { g.fillStyle = rgba('#1b1426', a); g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, TAU); g.fill(); }
+function radial(g, x, y, r, col, hi = 0.42, lo = -0.32) {
+  const gr = g.createRadialGradient(x - r * 0.42, y - r * 0.48, r * 0.08, x, y, r * 1.15);
+  gr.addColorStop(0, shade(col, hi)); gr.addColorStop(0.5, col); gr.addColorStop(1, shade(col, lo));
+  return gr;
+}
+// circles drawn as one lumpy blob: the outline first, then the fill over it, so only the outer edge stays inked
+function blob(g, circles, fill, lw = 2) {
+  g.beginPath(); for (const [x, y, r] of circles) { g.moveTo(x + r, y); g.arc(x, y, r, 0, TAU); }
+  g.lineWidth = lw * 2; g.strokeStyle = INK; g.stroke(); g.fillStyle = fill; g.fill();
+}
+
+function tree(g, it) {
+  const { x, y, s } = it, r = 7 * s, col = CANOPY[it.v], cy = y - r - 4 * s;
+  shadowE(g, x + r * 0.55, y + 1, r * 1.05, r * 0.42);
+  g.fillStyle = TREE.trunk; g.strokeStyle = INK; g.lineWidth = 1.4;
+  g.beginPath(); g.roundRect(x - 1.7 * s, y - 6 * s, 3.4 * s, 6.4 * s, 1); g.fill(); g.stroke();
+  const c = [[x - r * 0.5, cy + r * 0.32, r * 0.62], [x + r * 0.5, cy + r * 0.36, r * 0.6], [x, cy, r]];
+  blob(g, c, radial(g, x, cy, r * 1.15, col), 1.05);
+  g.fillStyle = 'rgba(255,255,255,0.22)'; g.beginPath(); g.ellipse(x - r * 0.38, cy - r * 0.42, r * 0.3, r * 0.2, -0.5, 0, TAU); g.fill();
+}
+function bush(g, it) {
+  const { x, y, s } = it, r = 4 * s, col = CANOPY[it.v];
+  shadowE(g, x + r * 0.6, y + 0.5, r * 1.4, r * 0.5, 0.16);
+  blob(g, [[x - r * 0.7, y - r * 0.6, r * 0.75], [x + r * 0.7, y - r * 0.6, r * 0.7], [x, y - r, r]], radial(g, x, y - r, r * 1.4, col), 0.9);
+}
+function pine(g, it) {
+  const { x, y, s } = it, hgt = 21 * s, wd = 8.5 * s;
+  shadowE(g, x + wd * 0.7, y + 1, wd * 1.1, wd * 0.42);
+  g.fillStyle = TREE.trunk; g.strokeStyle = INK; g.lineWidth = 1.3; g.beginPath(); g.roundRect(x - 1.5 * s, y - 4 * s, 3 * s, 4.6 * s, 1); g.fill(); g.stroke();
+  const tiers = [[y - 3 * s, wd, hgt * 0.5], [y - hgt * 0.32, wd * 0.78, hgt * 0.45], [y - hgt * 0.6, wd * 0.55, hgt * 0.42]];
+  const gr = g.createLinearGradient(x - wd, 0, x + wd, 0);
+  gr.addColorStop(0, '#5aa85a'); gr.addColorStop(0.5, '#3a8a48'); gr.addColorStop(1, '#25653a');
+  g.beginPath();
+  for (const [by, hw, th] of tiers) { g.moveTo(x - hw, by); g.quadraticCurveTo(x, by + 2.2 * s, x + hw, by); g.lineTo(x, by - th); g.closePath(); }
+  g.lineWidth = 2.1; g.strokeStyle = INK; g.stroke(); g.fillStyle = gr; g.fill();
+}
+function hill(g, it) {
+  const { x, y, s } = it, rw = 15 * s, rh = 10 * s, col = LAND.hills[it.v < 0.5 ? 0 : 1];
+  shadowE(g, x + rw * 0.35, y + 1.5, rw * 1.02, rh * 0.3, 0.16);
+  const dome = new Path2D(); dome.ellipse(x, y, rw, rh, 0, Math.PI, 0); dome.quadraticCurveTo(x, y + rh * 0.22, x - rw, y); dome.closePath();
+  // shaded body, then the lit side as a cap shifted up and left, like the lit faces of the buildings
+  g.fillStyle = shade(col, -0.2); g.fill(dome);
+  g.save(); g.clip(dome);
+  g.fillStyle = col; g.beginPath(); g.ellipse(x - rw * 0.2, y + rh * 0.12, rw * 0.9, rh * 1.02, 0, 0, TAU); g.fill();
+  g.fillStyle = shade(col, 0.22); g.beginPath(); g.ellipse(x - rw * 0.34, y - rh * 0.3, rw * 0.5, rh * 0.5, 0, 0, TAU); g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.28)'; g.beginPath(); g.ellipse(x - rw * 0.4, y - rh * 0.68, rw * 0.22, rh * 0.13, -0.3, 0, TAU); g.fill();
+  g.restore();
+  g.lineWidth = 1.8; g.strokeStyle = INK; g.stroke(dome);
+  g.strokeStyle = rgba(LAND.hillShade, 0.95); g.lineWidth = 1.3;
+  g.beginPath(); g.moveTo(x + rw * 0.3, y - rh * 0.42); g.lineTo(x + rw * 0.36, y - rh * 0.7); g.moveTo(x + rw * 0.42, y - rh * 0.38); g.lineTo(x + rw * 0.52, y - rh * 0.58); g.stroke();
+}
+function peak(g, it) {
+  const { x, y, s, v, u } = it, hw = 15 * s * (1 + u * 0.15), ht = 27 * s * (0.9 + v * 0.3);
+  const ax = x + (u - 0.5) * 5 * s, ay = y - ht, mx = ax + 2 * s, ml = x - hw * 0.25;
+  // shadow cast to the right
+  g.fillStyle = 'rgba(27,20,38,0.18)'; g.beginPath(); g.moveTo(ax, ay + ht * 0.1); g.lineTo(x + hw + ht * 0.32, y + 3); g.lineTo(x - hw * 0.4, y + 3); g.closePath(); g.fill();
+  // three faces: lit left, middle, shaded right
+  g.fillStyle = LAND.mountainLight; g.beginPath(); g.moveTo(x - hw, y); g.lineTo(ax, ay); g.lineTo(ml, y); g.closePath(); g.fill();
+  g.fillStyle = LAND.mountain; g.beginPath(); g.moveTo(ml, y); g.lineTo(ax, ay); g.lineTo(mx, y); g.closePath(); g.fill();
+  g.fillStyle = LAND.mountainDark; g.beginPath(); g.moveTo(mx, y); g.lineTo(ax, ay); g.lineTo(x + hw, y); g.closePath(); g.fill();
+  // snow cap with a jagged hem, bright on the lit side
+  const k = 0.36, lx = ax + (x - hw - ax) * k, ly = ay + ht * k, rx = ax + (x + hw - ax) * k * 0.9, ry = ay + ht * k * 0.9;
+  const mlx = ax + (ml - ax) * k * 1.15, mly = ay + ht * k * 1.15, mxx = ax + (mx - ax) * k * 0.8, mxy = ay + ht * k * 0.8;
+  g.fillStyle = LAND.snow; g.beginPath(); g.moveTo(ax, ay); g.lineTo(lx, ly); g.lineTo(lx + (mlx - lx) * 0.5, ly - ht * 0.06); g.lineTo(mlx, mly); g.lineTo(mxx, mxy - ht * 0.05); g.closePath(); g.fill();
+  g.fillStyle = SNOW_SHADE; g.beginPath(); g.moveTo(ax, ay); g.lineTo(mxx, mxy - ht * 0.05); g.lineTo(mxx + (rx - mxx) * 0.5, ry + ht * 0.04); g.lineTo(rx, ry); g.closePath(); g.fill();
+  // ridge lines and the outline
+  g.strokeStyle = rgba(INK, 0.35); g.lineWidth = 1; g.beginPath(); g.moveTo(ax, ay); g.lineTo(ml, y); g.moveTo(ax, ay); g.lineTo(mx, y); g.stroke();
+  g.strokeStyle = INK; g.lineWidth = 2.1; g.beginPath(); g.moveTo(x - hw, y); g.lineTo(ax, ay); g.lineTo(x + hw, y); g.stroke();
+  // a few boulders at the foot
+  if (s > 1) for (let j = 0; j < 2; j++) rock(g, x + (j ? hw * 0.62 : -hw * 0.7), y + 1, 3.2 + v * 2, '#9aa1ad');
+}
+function rock(g, x, y, r, col) {
+  g.beginPath(); g.moveTo(x - r * 1.25, y); g.quadraticCurveTo(x - r * 1.2, y - r * 1.2, x - r * 0.1, y - r * 1.1); g.quadraticCurveTo(x + r * 1.3, y - r * 0.9, x + r * 1.2, y); g.closePath();
+  g.fillStyle = radial(g, x - r * 0.2, y - r * 0.6, r * 1.3, col, 0.35, -0.3); g.fill(); g.lineWidth = 1.5; g.strokeStyle = INK; g.stroke();
+}
+function rocks(g, it) {
+  const { x, y, s, v } = it;
+  shadowE(g, x + 4 * s, y + 1, 10 * s, 3 * s, 0.15);
+  rock(g, x - 4.5 * s, y - 1, (4.2 + v * 1.5) * s, LAND.mountainLight);
+  rock(g, x + 4 * s, y + 1.5, (3.4 + v) * s, LAND.mountain);
+}
+function logs(g, it) {
+  const { x, y } = it;
+  shadowE(g, x + 4, y + 1, 11, 3.2, 0.18);
+  for (const [dx, dy] of [[-6, 0], [0, 0], [6, 0], [-3, -5], [3, -5], [0, -10]]) {
+    g.fillStyle = TREE.trunk; g.strokeStyle = INK; g.lineWidth = 1.3;
+    g.beginPath(); g.roundRect(x + dx - 3.2, y + dy - 6, 9, 6, 3); g.fill(); g.stroke();
+    g.fillStyle = '#e8c58c'; g.beginPath(); g.arc(x + dx - 0.2, y + dy - 3, 2.9, 0, TAU); g.fill(); g.stroke();
+    g.strokeStyle = rgba(INK, 0.4); g.lineWidth = 0.7; g.beginPath(); g.arc(x + dx - 0.2, y + dy - 3, 1.2, 0, TAU); g.stroke();
+  }
+  // an axe in a stump
+  g.fillStyle = TREE.trunk; g.strokeStyle = INK; g.lineWidth = 1.3; g.beginPath(); g.ellipse(x + 15, y - 1.5, 4.5, 2.2, 0, 0, TAU); g.fill(); g.stroke();
+  g.strokeStyle = '#6e4a2c'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(x + 14, y - 3); g.lineTo(x + 18, y - 10); g.stroke();
+  g.fillStyle = '#c9d0db'; g.beginPath(); g.moveTo(x + 13.6, y - 2.6); g.lineTo(x + 11.6, y - 5); g.lineTo(x + 15, y - 4.6); g.closePath(); g.fill(); g.lineWidth = 1; g.strokeStyle = INK; g.stroke();
+}
+function ore(g, it) {
+  const { x, y, s, v } = it;
+  shadowE(g, x + 5 * s, y + 1, 12 * s, 3.5 * s, 0.18);
+  rock(g, x - 4 * s, y, 6 * s, '#9c8f86'); rock(g, x + 5 * s, y + 1.5, 4.6 * s, '#8a8079');
+  for (let j = 0; j < 5; j++) {
+    const px = x - 7 * s + lattice(j * 7, (v * 1000) | 0, 3) * 14 * s, py = y - 2 - lattice(j * 7, (v * 1000) | 0, 4) * 6 * s;
+    g.fillStyle = '#ffd24a'; g.strokeStyle = '#8c5d10'; g.lineWidth = 0.8;
+    g.beginPath(); g.moveTo(px, py - 2); g.lineTo(px + 1.6, py); g.lineTo(px, py + 1.6); g.lineTo(px - 1.6, py); g.closePath(); g.fill(); g.stroke();
+  }
+}
+const DRAW = { tree, bush, pine, hill, peak, rocks, logs, ore };
+
+// ------------------------------------------------------------------ territory
+// Coloured fills and bold borders for owned regions, dashed outlines for neutral ones, over the window of tiles
+// [tx0, tx1] x [ty0, ty1] (map tiles). k thins the borders when zoomed far in.
+export function paintTerritory(g, map, owners, tx0, ty0, tx1, ty1, k = 1) {
+  const { w, h, region } = map;
+  tx0 = Math.max(0, tx0); ty0 = Math.max(0, ty0); tx1 = Math.min(w - 1, tx1); ty1 = Math.min(h - 1, ty1);
+  const own = (x, y) => (x < 0 || y < 0 || x >= w || y >= h) ? -2 : region[y * w + x] >= 0 ? owners[region[y * w + x]] : -2;
+  const reg = (x, y) => (x < 0 || y < 0 || x >= w || y >= h) ? -1 : region[y * w + x];
+  g.lineCap = 'butt';
+  // fills, merged into runs along each row
+  for (let y = ty0; y <= ty1; y++) {
+    let x = tx0;
+    while (x <= tx1) {
+      const o = own(x, y); let e = x + 1;
+      while (e <= tx1 && own(e, y) === o) e++;
+      if (o > 0) { g.fillStyle = rgba(NATION_COLORS[colorOf(o)].base, 0.2); g.fillRect(X(x), Y(y), (e - x) * TILE, TILE); }
+      x = e;
+    }
+  }
+  // neutral region boundaries: soft dashes
+  g.setLineDash([5 * k, 6 * k]); g.lineWidth = 2 * k; g.strokeStyle = rgba('#ffffff', 0.55); g.beginPath();
+  for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++) {
+    const r = reg(x, y); if (r < 0) continue;
+    if (reg(x + 1, y) >= 0 && reg(x + 1, y) !== r && own(x, y) <= 0 && own(x + 1, y) <= 0) { g.moveTo(X(x + 1), Y(y)); g.lineTo(X(x + 1), Y(y + 1)); }
+    if (reg(x, y + 1) >= 0 && reg(x, y + 1) !== r && own(x, y) <= 0 && own(x, y + 1) <= 0) { g.moveTo(X(x), Y(y + 1)); g.lineTo(X(x + 1), Y(y + 1)); }
   }
   g.stroke(); g.setLineDash([]);
-  // owned borders: thick team-coloured band on the inside edge, ink line on the outside
-  const edges = []; // [x0,y0,x1,y1, owner, nx, ny]
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = y * w + x, o = own(i); if (o <= 0) continue;
-    const nb = [[x - 1, y, -1, 0], [x + 1, y, 1, 0], [x, y - 1, 0, -1], [x, y + 1, 0, 1]];
-    for (const [nx, ny, dx, dy] of nb) {
-      const j = nx >= 0 && ny >= 0 && nx < w && ny < h ? ny * w + nx : -1;
-      const oj = j >= 0 ? own(j) : -2;
-      if (oj === o) continue;
-      const x0 = dx === 1 ? X(x + 1) : X(x), y0 = dy === 1 ? Y(y + 1) : Y(y);
-      const x1 = dx === 0 ? x0 + TILE : x0, y1 = dy === 0 ? y0 + TILE : y0;
-      edges.push([x0, y0, x1, y1, o, dx, dy]);
+  // owned borders: an ink line on the edge and a thick team band just inside it
+  const ink = new Path2D(), bands = new Map();
+  for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++) {
+    const o = own(x, y); if (o <= 0) continue;
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      if (own(x + dx, y + dy) === o) continue;
+      const x0 = dx === 1 ? X(x + 1) : X(x), y0 = dy === 1 ? Y(y + 1) : Y(y), x1 = dx === 0 ? x0 + TILE : x0, y1 = dy === 0 ? y0 + TILE : y0;
+      ink.moveTo(x0, y0); ink.lineTo(x1, y1);
+      let b = bands.get(o); if (!b) bands.set(o, b = new Path2D());
+      const ins = 3.5 * k; b.moveTo(x0 - dx * ins, y0 - dy * ins); b.lineTo(x1 - dx * ins, y1 - dy * ins);
     }
   }
-  for (const pass of [0, 1]) {
-    for (const [x0, y0, x1, y1, o, dx, dy] of edges) {
-      const col = NATION_COLORS[colorOf(o)];
-      if (pass === 0) { g.strokeStyle = INK; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
-      else { g.strokeStyle = col.base; g.lineWidth = 5; g.beginPath(); g.moveTo(x0 - dx * 3.5, y0 - dy * 3.5); g.lineTo(x1 - dx * 3.5, y1 - dy * 3.5); g.stroke(); }
-    }
-  }
+  g.strokeStyle = INK; g.lineWidth = 2.5 * k; g.stroke(ink);
+  g.lineCap = 'round'; g.lineWidth = 5 * k;
+  for (const [o, b] of bands) { g.strokeStyle = NATION_COLORS[colorOf(o)].base; g.stroke(b); }
   // internal boundaries between regions of the same owner
-  g.setLineDash([3, 5]); g.lineWidth = 1.6; g.beginPath();
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = y * w + x, o = own(i); if (o <= 0) continue;
-    if (x < w - 1 && own(i + 1) === o && region[i + 1] !== region[i]) { g.strokeStyle = rgba(NATION_COLORS[colorOf(o)].dark, 0.6); g.moveTo(X(x + 1), Y(y)); g.lineTo(X(x + 1), Y(y + 1)); }
-    if (y < h - 1 && own(i + w) === o && region[i + w] !== region[i]) { g.strokeStyle = rgba(NATION_COLORS[colorOf(o)].dark, 0.6); g.moveTo(X(x), Y(y + 1)); g.lineTo(X(x + 1), Y(y + 1)); }
+  g.setLineDash([3 * k, 5 * k]); g.lineWidth = 1.6 * k; g.lineCap = 'butt';
+  const inner = new Map();
+  for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++) {
+    const o = own(x, y); if (o <= 0) continue;
+    let p = inner.get(o);
+    if (own(x + 1, y) === o && reg(x + 1, y) !== reg(x, y)) { if (!p) inner.set(o, p = new Path2D()); p.moveTo(X(x + 1), Y(y)); p.lineTo(X(x + 1), Y(y + 1)); }
+    if (own(x, y + 1) === o && reg(x, y + 1) !== reg(x, y)) { if (!p) inner.set(o, p = new Path2D()); p.moveTo(X(x), Y(y + 1)); p.lineTo(X(x + 1), Y(y + 1)); }
   }
-  g.stroke(); g.setLineDash([]);
+  for (const [o, p] of inner) { g.strokeStyle = rgba(NATION_COLORS[colorOf(o)].dark, 0.6); g.stroke(p); }
+  g.setLineDash([]); g.lineCap = 'round';
+}
+
+export function renderTerritory(map, owners, canvas) {
+  const c = canvas || document.createElement('canvas');
+  const W = (map.w + 2 * MARGIN) * TILE, H = (map.h + 2 * MARGIN) * TILE;
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
+  paintTerritory(g, map, owners, 0, 0, map.w - 1, map.h - 1);
   return c;
 }
 
