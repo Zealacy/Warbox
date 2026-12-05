@@ -1,5 +1,7 @@
 # Changelog
 
+Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
+
 ## Warbox 2.2: painted toy soldiers and land (December 2026)
 
 The soldiers and the board now share the style of the 2.1 buildings: small painted toys in three-quarter view, lit from the upper left, with dark ink outlines.
