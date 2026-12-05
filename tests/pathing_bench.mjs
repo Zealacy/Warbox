@@ -14,6 +14,7 @@ function world(seed, type) {
     players: [{ name: 'A', human: true, color: 1, team: 1 }, { name: 'B', human: true, color: 2, team: 2 }] });
   st.squads = st.squads.filter(q => q.n !== 0); st.soldiers = st.soldiers.filter(s => s.n !== 0);
   for (const R of st.regions) R.camp = false;
+  for (const N of st.nations) N.res.food = N.res.wood = N.res.gold = 1e7;   // big armies never starve mid-march
   rebuildIndex(st);
   return st;
 }
@@ -138,6 +139,22 @@ for (let trial = 0; trial < TRIALS; trial++) {
         (totals['eight squads, one spot'].piled = (totals['eight squads, one spot'].piled || 0) + close);
       }
     }
+    // 7. an army marching straight through a friendly army standing on its route
+    {
+      rs = 7000 + trial * 31 + type.length; const st = world(seed, type);
+      const start = center(st, randomLand(st)), dest = destination(st, start.x, start.y, 22, 40);
+      if (dest) {
+        const f = st.path.field(dest.g); let i = tileOf(st, start.x, start.y);
+        while (f.dist[i] > f.dist[tileOf(st, start.x, start.y)] / 2 && f.next[i] >= 0) i = f.next[i];
+        const mid = center(st, i);
+        for (const [k, role] of ['line', 'line', 'line', 'ranged', 'ranged', 'siege'].entries()) spawn(st, 1, role, mid.x + (k % 3 - 1) * 2.4, mid.y + (Math.floor(k / 3) - 0.5) * 2.4);
+        const squads = ['line', 'line', 'ranged', 'ranged', 'shock', 'line'].map((role, k) => spawn(st, 1, role, start.x + (k % 3 - 1) * 2, start.y + Math.floor(k / 3) * 2));
+        rebuildIndex(st); const D = center(st, dest.g); orderSquads(st, squads, D.x, D.y, 'move');
+        const goals = squads.map(q => ({ x: q.order.gx, y: q.order.gy }));
+        const r = run(st, squads, goals, 150);
+        add('through a standing army', r, squads.length, squads.map(q => r.arrived.has(q.id) ? r.arrived.get(q.id) / (dest.d / 1.55) : null).filter(v => v));
+      }
+    }
     // 4. attack-move on an enemy just across a river: close in a straight line, far by land.
     //    Do the attackers march round by the ford and win, or stall at the bank?
     if (type === 'rivers') {
@@ -156,9 +173,10 @@ for (let trial = 0; trial < TRIALS; trial++) {
         const A = ['line', 'line', 'shock'].map((role, k) => spawn(st, 1, role, pair.a.x + (k - 1) * 1.5, pair.a.y));
         const foe = spawn(st, 2, 'ranged', pair.b.x, pair.b.y);
         rebuildIndex(st); orderSquads(st, A, pair.b.x, pair.b.y, 'attack');
-        let t = 0; for (; t < 120 * TICK_RATE && st._sq.has(foe.id); t++) step(st, null);
+        const beaten = () => !st._sq.has(foe.id) || foe.st === 'rout';   // destroyed, or broken and fleeing
+        let t = 0; for (; t < 120 * TICK_RATE && !beaten(); t++) step(st, null);
         const T = totals['attack across a river'] || (totals['attack across a river'] = { squads: 0, arrived: 0, soldiers: 0, formed: 0, stranded: 0, ratio: [], note: true });
-        T.squads++; if (!st._sq.has(foe.id)) { T.arrived++; T.ratio.push(t / TICK_RATE / (pair.d / 1.55)); }
+        T.squads++; if (beaten()) { T.arrived++; T.ratio.push(t / TICK_RATE / (pair.d / 1.55)); }
       }
     }
   }
@@ -172,7 +190,7 @@ for (const [name, T] of Object.entries(totals)) {
   console.log(name.padEnd(30), String(T.squads).padStart(6), pct(T.arrived, T.squads).padStart(8), med(T.ratio).padStart(14),
     (T.note ? '-' : pct(T.formed, T.soldiers)).padStart(13), (T.note ? '-' : pct(T.stranded, T.soldiers)).padStart(9));
 }
-console.log('\narrived: the squad reached its spot (attack across a river: the enemy squad was destroyed within 2 minutes).');
+console.log('\narrived: the squad reached its spot (attack across a river: the enemy squad was destroyed or broken within 2 minutes).');
 console.log('time vs ideal: median time / (walking distance / speed). in formation: soldiers within 1.2 tiles of their slot.');
 console.log('stranded: soldiers more than 4 tiles from their squad.');
 if (totals['eight squads, one spot']) console.log(`eight squads, one spot: ${totals['eight squads, one spot'].piled} pairs of squads ended on top of each other (centres under 1.5 tiles apart).`);
