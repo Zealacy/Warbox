@@ -2,7 +2,7 @@
 
 **A war of nations fought in a toy box. Swords to tanks in fifteen minutes.**
 
-Claim land, choose what each region builds, send your armies at the enemy and race through four ages: Medieval, Gunpowder, Industrial and Modern. You give orders to squads and make the big decisions; the little painted soldiers do the fighting. Play against AI rivals with their own personalities, or against friends in 1v1 and 2v2.
+Claim land, choose what each region builds, send your armies at the enemy and race through four ages: Medieval, Gunpowder, Industrial and Modern. You give orders to squads and make the big decisions; the little painted soldiers do the fighting. Play against up to seven AI rivals with their own personalities, or against friends in 1v1 and 2v2.
 
 Warbox runs in the browser. Single player needs nothing installed.
 
@@ -74,10 +74,11 @@ Clients exchange state checksums every five seconds. If one ever disagrees, the 
 | Command | What it does |
 | --- | --- |
 | `npm start` | Game and multiplayer server on port 8080 |
-| `npm test` | Determinism, map symmetry, save/load, AI-vs-AI, network playout and server checks |
+| `npm test` | Determinism, map symmetry, save/load in mid-battle, eight nations on a Large map, AI-vs-AI, network playout and server checks |
 | `npm run build` | One-file offline build in `dist/Warbox.html` (no dependencies) |
 | `node tests/ai_match.mjs <seed> <size> <minutes>` | One headless four-AI match with a timeline |
 | `node tests/mp_fairness.mjs <games> <1v1/2v2> <personality>` | Mirrored AI duels: win rates per side and match lengths |
+| `node tests/pathing_bench.mjs [trials]` | Movement benchmark: how reliably squads and armies reach their spot, keep formation and get round obstacles and other troops |
 
 Every balance number lives in `src/config.js`.
 

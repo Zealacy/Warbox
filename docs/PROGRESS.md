@@ -49,6 +49,17 @@ Working checklist for the rebuild. Ticked items are done and verified in a brows
 - [x] Ctrl+S opens Save in single player
 - [x] Final report
 
+## Stage 5: Warbox 2.1 (smarter troops, detailed towns, eight nations)
+- [x] Pathfinding: routes keep a margin from cliffs and water; soldiers aim for the furthest visible point and use small local routes round corners
+- [x] Troops make way for each other (keep right head on, give way by firmness) and sidestep when they stop making progress
+- [x] Armies march as a block behind a lead squad, fall into column through narrow ground and re-form; each squad stops at its own spot
+- [x] Squads only chase reachable enemies, get back onto land, wait a limited time for stragglers and spread out at a shared destination
+- [x] Movement benchmark (`tests/pathing_bench.mjs`) with seven scenarios, run against the old code and the new
+- [x] Large maps of 120×80 with about 66 regions and up to 7 rivals; four new nation colours; the war table holds 8 nations
+- [x] Saves from version 2 migrate with their wars intact
+- [x] Detailed buildings for every age: houses in 3 designs, capitals, barracks, markets, workshops, forts, camps and building sites, with smoke and town ground patches
+- [x] Checked in the browser: 8 nations on Large at 60 fps, setup screen on desktop and phone, the one-file build
+
 ## Verification log
 - `npm test`: determinism, save/load continuation, mirror symmetry (18 maps), command validation (including trade), a four-AI match, an AI duel, the playout buffer under network jitter, and the server's turn and sanitizing logic.
 - Fairness, mirrored AI duels: 80 1v1 games before the economy changes (slot 1 won 41, slot 2 won 39; east side 43, west 37). After the trade and economy changes: 1v1 11 to 9 (median 12.3 min), 2v2 9 to 7 (median 9.7 min).
@@ -57,3 +68,8 @@ Working checklist for the rebuild. Ticked items are done and verified in a brows
 - Phone (390 × 664 emulation): tap to select, tap to order, close button deselects, army count selects all, region panel as a bottom sheet; the top bar uses 124 px.
 - Networking over TLS with emulated internet delay (60–100 ms each way, 2% of packets held 200 ms), 30 s with two clients: stalls fell from 61 (3.8 s) to 8–10 (0.4–0.7 s), frame jank from 8 to 0.5–0.8 ticks/s (localhost: 0.5), and no frames ran several turns at once (before: 12–13). Orders take effect about 350 ms after the click on that link, and the click itself shows at once. `npm test` replays 80 s of jittery arrivals with a hidden-tab gap and checks the same.
 - The tutorial rival is capped (30 soldiers, no age-ups) so the lesson cannot be lost while learning.
+- Movement benchmark, 8 trials on every map type, Warbox 2.0 → 2.1: every scenario now arrives 100% (an attack across a river went from 38%), soldiers in formation 79–93% → 98–99%, stranded soldiers 3–19% → 0%, and eight squads sent to one spot pile up in 13 pairs instead of 672.
+- Eight AIs on Large for 15 minutes: 1.66 ms per tick on average, worst tick 12 ms, peak 1,144 soldiers, no errors. Four hard AIs for 10 minutes: 0.86 ms average, worst 11 ms.
+- Browser with eight nations on Large: 60 fps at the start, at normal zoom, and zoomed out over about 1,000 soldiers (59.5 fps).
+- `npm test` adds: a save and continue every 25 s through a battle, and eight nations on every Large map type (distinct capitals and colours, none adjacent, at least 6 of 8 AIs expand in 4 minutes).
+- A Warbox 2.0 save loads, keeps all its wars and runs 2,400 ticks cleanly.

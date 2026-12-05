@@ -1,5 +1,54 @@
 # Changelog
 
+## Warbox 2.1: smarter troops, detailed towns, world wars (December 2026)
+
+### Pathfinding
+
+Troops now reach where they are sent. Before, soldiers often stopped short behind a lake edge, a town or another squad and stayed there.
+
+- **Routes keep clear of edges.** Whole-map routes keep a margin from cliffs and water. Each soldier heads for the furthest point it can see on the route, and uses a small local route to get round tight corners.
+- **Troops make way for each other.** A soldier bends around friendly troops in its path, keeping right when meeting another squad head on. Moving troops ease past standing ones, and a soldier that stops making progress sidesteps and tries again.
+- **Armies march as one block** behind a lead squad, fall into column through narrow ground, and re-form on the far side. Each squad stops at its own spot instead of crowding the centre.
+- **Squads are sensible about targets.** They only chase enemies they can reach, step back onto land if they end up somewhere impassable, wait a limited time for stragglers, and spread out when several are sent to the same spot.
+- **Faster, too.** Enemy searches skip grid cells that hold only friends, so the same results cost about a quarter less time.
+
+Measured with the new movement benchmark (`node tests/pathing_bench.mjs 8`). It runs the real simulation on every map type with no AI, 8 trials each. "Before" is Warbox 2.0 on its own Large map (92×62).
+
+- *Arrived:* the squad reached its spot.
+- *Time:* median march time against the ideal walking time.
+- *In formation:* soldiers within 1.2 tiles of their place.
+- *Stranded:* soldiers more than 4 tiles from their squad.
+
+| Scenario | Arrived (before → after) | Time | In formation | Stranded |
+| --- | --- | --- | --- | --- |
+| Long march, one squad | 99% → 100% | 0.99× → 0.87× | 79% → 99% | 19% → 0% |
+| Army of six | 99% → 100% | 0.95× → 0.98× | 90% → 99% | 8% → 0% |
+| Two armies crossing paths | 99% → 100% | | 93% → 99% | 4% → 0% |
+| Eight squads sent to one spot | 100% → 100% | | 91% → 99% | 3% → 0% |
+| Marching through a standing army | 100% → 100% | 1.02× → 1.01× | 90% → 99% | 7% → 0% |
+| Army of twelve in the highlands | 100% → 100% | 1.00× → 1.04× | 93% → 98% | 4% → 0% |
+| Attack across a river (enemy beaten in 2 min) | 38% → 100% | | | |
+
+When eight squads are sent to one spot, they used to pile on top of each other: 672 pairs before, 13 now.
+
+### Eight nations on Large maps
+
+- **Bigger Large maps:** 120×80 tiles with about 66 regions, for up to 7 AI rivals. Medium takes up to 5 rivals and Small up to 3, and the setup screen offers the right counts for each size.
+- **Four new nation colours:** Violet, Rose, Teal and Onyx.
+- **Smooth with a full map:** eight AIs played 15 minutes on Large with up to 1,144 soldiers. A simulation tick averaged 1.7 ms (worst 12 ms), and the browser held 60 fps, zoomed out over about 1,000 soldiers.
+- **Old saves still load,** with their wars intact.
+
+### Buildings
+
+- **Every building is a detailed toy model** in three-quarter view, with lit and shaded sides, textured roofs, windows, doors and props. Models are drawn at three times screen resolution, with a smaller copy for far zoom.
+- **Each age has its own architecture:** timber and thatch, then stone and tile, then brick and smokestacks, then glass and concrete. Houses come in three designs.
+- **New models for every building:**
+  - capitals: a castle, a bastioned palace, a town hall with a clock tower, a domed capitol;
+  - barracks, markets and forts;
+  - workshops: a smithy, a windmill, a factory and a power plant;
+  - bandit camps and building sites.
+- **Living towns:** chimneys, smokestacks and camp fires smoke when you zoom in, and towns sit on a ground patch that grows with them.
+
 ## Warbox 2: a complete rebuild (December 2026)
 
 Warbox 2 replaces the pixel sandbox with a short, readable strategy game: a war of nations fought by toy soldiers, swords to tanks in fifteen minutes. No code or saves carry over from v11. The originals are kept untouched in `legacy/` (v10 and v11).

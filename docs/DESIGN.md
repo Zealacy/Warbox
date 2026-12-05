@@ -29,7 +29,7 @@ The world is a hand-made diorama in a wooden box, and your nation is an army of 
 ## Art direction: "Painted Toy Diorama"
 
 - **The board** sits in a wooden box on a dark table. Land is a raised plate with a visible cliff edge, felt-green plains, round lollipop trees, clay hills and stacked grey mountains with white caps. Water is glossy blue with painted wave strokes.
-- **Nations** are four bold plastic-toy colours (crimson, cobalt, amber, jade) with dark ink outlines and a flat highlight. Owned regions are edged with thick coloured borders like fences on a game board.
+- **Nations** are eight bold plastic-toy colours (crimson, cobalt, amber, jade, violet, rose, teal, onyx) with dark ink outlines and a flat highlight. Owned regions are edged with thick coloured borders like fences on a game board.
 - **Units** are little figurines on round bases with a clear silhouette per role and age (spear, bow, horse, catapult; then musket, cannon, rifle, tank). They bob as they march, flash when hit and topple over when killed.
 - **Effects** are cartoon smoke puffs, sparks and arcing shells; captures throw confetti and new ages sweep a shockwave of colour.
 - **The interface** looks like packaging cards: cream plates, thick ink outlines and hard offset shadows, with one rounded, chunky typeface and hand-drawn vector icons. No gradients and no emoji.
@@ -50,3 +50,6 @@ The world is a hand-made diorama in a wooden box, and your nation is an army of 
 - **Multiplayer:** a lockstep relay server. Clients send only commands; the server stamps them into 50 ms turns and keeps the command log, so reconnecting is a snapshot plus replay. Desyncs are caught with state checksums, and only the client that diverged reloads. Each client plays turns on a steady clock that trails their arrival just enough to absorb network jitter, so armies move smoothly over real connections. Maps are exact mirrors (rotated for 1v1, mirrored both ways for 2v2), and every unit placement is mirrored too.
 - **Unlocks** are sideways: map types and the Large map size. Nothing unlocked makes an army stronger.
 - **Balance:** every number lives in `src/config.js`.
+- **Movement:** whole-map flow fields with a clearance margin, small local fields round corners, and string-pulled waypoints. Soldiers steer around friends and give way by firmness; armies march as a block behind a lead squad. `tests/pathing_bench.mjs` measures it.
+- **Scale:** a Large map holds 8 nations (120×80 tiles, about 66 regions). Enemy searches use a spatial grid with a per-cell nation mask, so a tick stays near 2 ms with 1,000 soldiers.
+- **Buildings** are small 3D toy models in an oblique projection, drawn once per kind, colour and age into cached canvases at 3× resolution.
