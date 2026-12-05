@@ -6,7 +6,7 @@ import { generateMap } from './mapgen.js';
 import { Pathing } from './pathing.js';
 import { rebuildIndex } from './units.js';
 
-export const STATE_VERSION = 2;
+export const STATE_VERSION = 3;
 
 export function blankState({ seed, map: mapOpts, mode, settings }) {
   const map = generateMap(mapOpts);
@@ -39,9 +39,18 @@ export function serialize(state) {
   return JSON.stringify(state, (k, v) => (SKIP.has(k) || (k.length && k[0] === '_')) ? undefined : v);
 }
 export function deserialize(str) {
-  const s = JSON.parse(str);
+  const s = migrate(JSON.parse(str));
   if (s.version !== STATE_VERSION) throw new Error('This save is from a different version of Warbox.');
   return attach(s, generateMap(s.mapOpts));
+}
+
+// Bring a save from an earlier version up to date.
+function migrate(s) {
+  if (s.version === 2) {   // v3: soldiers track their progress and detours
+    for (const u of s.soldiers) { u.ms = u.ms || 0; u.stk = u.stk || 0; u.prg = u.prg || 0; u.det = u.det || 0; }
+    s.version = 3;
+  }
+  return s;
 }
 
 // A compact fingerprint of everything that matters; equal on every machine that ran the same commands.

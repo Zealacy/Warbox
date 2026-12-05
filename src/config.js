@@ -11,6 +11,26 @@ export const TERRAIN_SPEED = [0, 0, 0.95, 1, 0.72, 0.82, 0];  // movement multip
 export const TERRAIN_DEFENCE = [1, 1, 1, 1, 0.8, 0.88, 1];    // damage taken multiplier (forest and hills give cover)
 export const HILL_RANGE_BONUS = 1.15;                          // ranged/siege shooting from hills
 
+// ---------------------------------------------------------------- path finding
+export const PATHING = {
+  fieldCache: 96,          // whole-map flow fields kept in memory
+  localRadius: 12,         // local fields cover this many tiles around their goal
+  localCache: 384,         // local fields kept in memory
+  localBudget: 40,         // different local fields soldiers may ask for in one tick
+  edgeCost: 6,             // extra cost of a step beside a mountain or water (a plains step costs 10)
+  nearEdgeCost: 2,         // ... and one tile further out, so formations keep a margin when a short detour allows
+  look: 10,                // tiles ahead a squad looks for the furthest point it can walk to in a straight line
+  avoid: 0.9,              // how hard soldiers bend around other troops in their way
+  stuckAfter: 1.0,         // seconds without real progress before a soldier sidesteps...
+  detour: 0.8,             // ...for this long
+  waitFor: 4,              // seconds a squad slows for stragglers before marching on regardless
+  goalSpacing: 1.8,        // squads sent to the same spot spread out at least this far
+  blockPace: 1.0,          // an army's lead squad marches at this share of the army's pace, so the rest can keep up
+  blockHurry: 1.3,         // a squad out of its place in the army block may go this much faster to get back in
+  blockLag: 4,             // tiles out of place before a squad counts as having fallen out of the block
+  blockEase: 0.6,          // the lead squad slows to this share while most of the block has fallen out
+};
+
 export const MAP_SIZES = {
   small:  { w: 58, h: 40, regions: 20, label: 'Small' },
   medium: { w: 74, h: 50, regions: 30, label: 'Medium' },

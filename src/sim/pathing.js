@@ -1,16 +1,35 @@
-// Flow fields over the tile grid (integer Dijkstra, deterministic tie-breaking).
-// A squad heading to a goal tile asks the field for the next tile to walk towards.
+// Path finding over the tile grid. Deterministic: integer costs, fixed tie-breaking, no history in results.
+//
+//   Flow fields (whole map): one per goal tile, shared by every squad heading there. Built with Dijkstra.
+//   Local fields: the same, but only in a small window around a goal. Cheap enough for soldiers to use
+//     whenever terrain blocks their straight line, so they walk around obstacles instead of pressing into them.
+//   Clear lines: whether a straight walk between two points crosses only passable tiles. Squads and soldiers
+//     follow the furthest point of their path that they can walk to in a straight line ("string pulling").
+// Paths keep a margin from mountains and water when a short detour allows, so formations do not scrape walls.
+import { PATHING } from '../config.js';
 
 const DIRS = [[1, 0, 10], [-1, 0, 10], [0, 1, 10], [0, -1, 10], [1, 1, 14], [-1, 1, 14], [1, -1, 14], [-1, -1, 14]];
+const FAR = 0x3fffffff;
 
 export class Pathing {
   constructor(map) {
     this.map = map;
-    this.cache = new Map();   // goal tile -> { dist, next, used }
+    this.cache = new Map();   // goal tile -> whole-map field
+    this.locals = new Map();  // goal tile -> local field
     this.clock = 0;
+    this.tick = -1; this.keys = new Set();   // local fields asked for this tick (the per-tick budget)
+    this.pen = clearance(map);
+    const n = map.w * map.h;
+    this.hd = new Int32Array(n * 8 + 16); this.hi = new Int32Array(n * 8 + 16);   // heap buffers, reused
   }
 
   passable(i) { return this.map.cost[i] > 0; }
+  tileAt(x, y) {
+    const { w, h } = this.map;
+    if (x < 0 || y < 0 || x >= w || y >= h) return -1;
+    return Math.floor(y) * w + Math.floor(x);
+  }
+  open(x, y) { const i = this.tileAt(x, y); return i >= 0 && this.map.cost[i] > 0; }
 
   // Nearest passable tile to a point (used when an order targets water or a mountain).
   nearestPassable(x, y) {
@@ -22,7 +41,7 @@ export class Pathing {
         if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
         if (Math.max(Math.abs(xx - cx), Math.abs(yy - cy)) !== r) continue;
         const i = yy * w + xx; if (!this.passable(i)) continue;
-        const d = (xx + 0.5 - x) ** 2 + (yy + 0.5 - y) ** 2;
+        const d = (xx + 0.5 - x) * (xx + 0.5 - x) + (yy + 0.5 - y) * (yy + 0.5 - y);
         if (d < bd) { bd = d; best = i; }
       }
       if (best >= 0) return best;
@@ -30,73 +49,177 @@ export class Pathing {
     return -1;
   }
 
+  // ------------------------------------------------------------ clear lines
+  // True when a point walking straight from (x0, y0) to (x1, y1) only crosses passable tiles.
+  // A line through the exact corner of four tiles needs both side tiles open (no squeezing between rocks).
+  clearLine(x0, y0, x1, y1) {
+    const { w, h, cost } = this.map;
+    if (x0 < 0 || y0 < 0 || x1 < 0 || y1 < 0 || x0 >= w || y0 >= h || x1 >= w || y1 >= h) return false;
+    let x = Math.floor(x0), y = Math.floor(y0);
+    const ex = Math.floor(x1), ey = Math.floor(y1);
+    if (cost[y * w + x] === 0) return false;
+    const dx = x1 - x0, dy = y1 - y0, sx = dx > 0 ? 1 : dx < 0 ? -1 : 0, sy = dy > 0 ? 1 : dy < 0 ? -1 : 0;
+    const adx = dx < 0 ? -dx : dx, ady = dy < 0 ? -dy : dy;
+    let tx = sx === 0 ? Infinity : (sx > 0 ? x + 1 - x0 : x0 - x) / adx;
+    let ty = sy === 0 ? Infinity : (sy > 0 ? y + 1 - y0 : y0 - y) / ady;
+    const stepX = sx === 0 ? Infinity : 1 / adx, stepY = sy === 0 ? Infinity : 1 / ady;
+    let n = (ex > x ? ex - x : x - ex) + (ey > y ? ey - y : y - ey);
+    while (n > 0) {
+      if (tx < ty) { x += sx; tx += stepX; n--; }
+      else if (ty < tx) { y += sy; ty += stepY; n--; }
+      else {
+        if (cost[y * w + x + sx] === 0 || cost[(y + sy) * w + x] === 0) return false;
+        x += sx; y += sy; tx += stepX; ty += stepY; n -= 2;
+      }
+      if (x < 0 || y < 0 || x >= w || y >= h || cost[y * w + x] === 0) return false;
+    }
+    return true;
+  }
+
+  // A clear line for something with width: the centre line and both edges must be clear.
+  clearWide(x0, y0, x1, y1, half) {
+    if (!this.clearLine(x0, y0, x1, y1)) return false;
+    if (!half) return true;
+    const dx = x1 - x0, dy = y1 - y0, d = Math.sqrt(dx * dx + dy * dy);
+    if (d < 1e-6) return true;
+    const ox = -dy / d * half, oy = dx / d * half;
+    return this.clearLine(x0 + ox, y0 + oy, x1 + ox, y1 + oy) && this.clearLine(x0 - ox, y0 - oy, x1 - ox, y1 - oy);
+  }
+
+  // ------------------------------------------------------------ whole-map fields
   field(goal) {
     let f = this.cache.get(goal);
     if (f) { f.used = ++this.clock; return f; }
-    f = this.build(goal);
+    f = this.build(goal, 0, 0, this.map.w - 1, this.map.h - 1);
     f.used = ++this.clock;
     this.cache.set(goal, f);
-    if (this.cache.size > 64) {
-      let oldK = -1, oldU = Infinity;
-      for (const [k, v] of this.cache) if (v.used < oldU) { oldU = v.used; oldK = k; }
-      this.cache.delete(oldK);
+    if (this.cache.size > PATHING.fieldCache) evict(this.cache);
+    return f;
+  }
+
+  // ------------------------------------------------------------ local fields
+  // A field over the window of PATHING.localRadius tiles around a goal. Each tick only PATHING.localBudget
+  // different goals may be asked for, counted whether or not they are cached, so the answer never depends on
+  // what this machine happened to cache (a player who rejoins from a snapshot must decide exactly the same).
+  local(goal, tick) {
+    if (goal < 0) return null;
+    if (tick !== this.tick) { this.tick = tick; this.keys.clear(); }
+    if (!this.keys.has(goal)) { if (this.keys.size >= PATHING.localBudget) return null; this.keys.add(goal); }
+    return this.localFree(goal);
+  }
+  // The same without the budget, for squads (there are few of them, and each asks for its own goal once).
+  localFree(goal) {
+    let f = this.locals.get(goal);
+    if (f) { f.used = ++this.clock; return f; }
+    const { w, h } = this.map, R = PATHING.localRadius, gx = goal % w, gy = (goal - gx) / w;
+    f = this.build(goal, Math.max(0, gx - R), Math.max(0, gy - R), Math.min(w - 1, gx + R), Math.min(h - 1, gy + R));
+    f.used = ++this.clock;
+    this.locals.set(goal, f);
+    if (this.locals.size > PATHING.localCache) evict(this.locals);
+    return f;
+  }
+
+  // Dijkstra from the goal over the window [x0..x1] x [y0..y1]. Moving onto a tile costs its terrain plus a
+  // margin penalty near obstacles; diagonal steps may not cut a blocked corner.
+  build(goal, x0, y0, x1, y1) {
+    const { w, cost } = this.map, pen = this.pen, lw = x1 - x0 + 1, n = lw * (y1 - y0 + 1);
+    const dist = new Int32Array(n).fill(FAR), next = new Int32Array(n).fill(-1);
+    const f = { goal, x0, y0, x1, y1, lw, dist, next, used: 0 };
+    if (goal < 0 || cost[goal] === 0) return f;
+    const hd = this.hd, hi = this.hi; let size = 0;
+    const push = (d, i) => {
+      let k = size++;
+      while (k > 0) {
+        const p = (k - 1) >> 1;
+        if (hd[p] < d || (hd[p] === d && hi[p] <= i)) break;
+        hd[k] = hd[p]; hi[k] = hi[p]; k = p;
+      }
+      hd[k] = d; hi[k] = i;
+    };
+    const L = i => ((i - (i % w)) / w - y0) * lw + (i % w) - x0;
+    dist[L(goal)] = 0; push(0, goal);
+    while (size > 0) {
+      const d = hd[0], i = hi[0];
+      // pop
+      const ld = hd[--size], li = hi[size];
+      if (size > 0) {
+        let k = 0;
+        for (;;) {
+          const l = 2 * k + 1, r = l + 1; let m = -1, md = ld, mi = li;
+          if (l < size && (hd[l] < md || (hd[l] === md && hi[l] < mi))) { m = l; md = hd[l]; mi = hi[l]; }
+          if (r < size && (hd[r] < md || (hd[r] === md && hi[r] < mi))) { m = r; md = hd[r]; mi = hi[r]; }
+          if (m < 0) break;
+          hd[k] = md; hi[k] = mi; k = m;
+        }
+        hd[k] = ld; hi[k] = li;
+      }
+      if (d !== dist[L(i)]) continue;
+      const x = i % w, y = (i - x) / w, enter = cost[i] + pen[i];
+      for (let k = 0; k < 8; k++) {
+        const D = DIRS[k], nx = x + D[0], ny = y + D[1];
+        if (nx < x0 || ny < y0 || nx > x1 || ny > y1) continue;
+        const j = ny * w + nx;
+        if (cost[j] === 0) continue;
+        if (k >= 4 && (cost[y * w + nx] === 0 || cost[ny * w + x] === 0)) continue;
+        const nd = d + ((D[2] * enter) / 10 | 0), lj = (ny - y0) * lw + nx - x0;   // j -> i costs the tile entered
+        if (nd < dist[lj]) { dist[lj] = nd; next[lj] = i; push(nd, j); }
+      }
     }
     return f;
   }
 
-  build(goal) {
-    const { w, h, cost } = this.map, n = w * h;
-    const dist = new Int32Array(n).fill(0x3fffffff);
-    const next = new Int32Array(n).fill(-1);
-    // binary heap of (dist, index)
-    const hd = [], hi = [];
-    const push = (d, i) => {
-      let k = hd.length; hd.push(d); hi.push(i);
-      while (k > 0) { const p = (k - 1) >> 1; if (hd[p] < hd[k] || (hd[p] === hd[k] && hi[p] <= hi[k])) break; [hd[p], hd[k]] = [hd[k], hd[p]]; [hi[p], hi[k]] = [hi[k], hi[p]]; k = p; }
-    };
-    const pop = () => {
-      const d = hd[0], i = hi[0], ld = hd.pop(), li = hi.pop();
-      if (hd.length) {
-        hd[0] = ld; hi[0] = li; let k = 0;
-        for (;;) {
-          const l = 2 * k + 1, r = l + 1; let m = k;
-          if (l < hd.length && (hd[l] < hd[m] || (hd[l] === hd[m] && hi[l] < hi[m]))) m = l;
-          if (r < hd.length && (hd[r] < hd[m] || (hd[r] === hd[m] && hi[r] < hi[m]))) m = r;
-          if (m === k) break;
-          [hd[m], hd[k]] = [hd[k], hd[m]]; [hi[m], hi[k]] = [hi[k], hi[m]]; k = m;
-        }
-      }
-      return [d, i];
-    };
-    if (goal < 0 || goal >= n || cost[goal] === 0) return { dist, next, goal };
-    dist[goal] = 0; push(0, goal);
-    while (hd.length) {
-      const [d, i] = pop();
-      if (d !== dist[i]) continue;
-      const x = i % w, y = (i / w) | 0;
-      for (const [dx, dy, step] of DIRS) {
-        const nx = x + dx, ny = y + dy;
-        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
-        const j = ny * w + nx;
-        if (cost[j] === 0) continue;
-        if (dx && dy && (cost[y * w + nx] === 0 || cost[ny * w + x] === 0)) continue; // no corner cutting
-        // moving j -> i costs the terrain of the tile being entered (i)
-        const nd = d + ((step * cost[i]) / 10 | 0);
-        if (nd < dist[j]) { dist[j] = nd; next[j] = i; push(nd, j); }
-      }
-    }
-    return { dist, next, goal };
+  // Index into a field for map tile i, or -1 outside its window.
+  slot(f, i) {
+    const w = this.map.w, x = i % w, y = (i - x) / w;
+    if (i < 0 || x < f.x0 || x > f.x1 || y < f.y0 || y > f.y1) return -1;
+    return (y - f.y0) * f.lw + x - f.x0;
   }
+  // Walking cost from (x, y) to the field's goal (10 = one plains tile), or -1 when there is no way.
+  distAt(f, x, y) {
+    const k = this.slot(f, this.tileAt(x, y));
+    return k < 0 || f.dist[k] >= FAR ? -1 : f.dist[k];
+  }
+  nextTile(f, i) { const k = this.slot(f, i); return k < 0 ? -1 : f.next[k]; }
 
-  // Point a little ahead along the field from (x, y); null when the goal is unreachable.
-  steer(field, x, y) {
-    const { w } = this.map;
-    const i = Math.floor(y) * w + Math.floor(x);
-    if (i === field.goal) return { x: (field.goal % w) + 0.5, y: Math.floor(field.goal / w) + 0.5 };
-    let j = field.next[i];
-    if (j < 0) return null;
-    const k = field.next[j];
-    if (k >= 0 && k !== field.goal) j = k;       // look two tiles ahead for smoother paths
-    return { x: (j % w) + 0.5, y: Math.floor(j / w) + 0.5 };
+  // The furthest point along the field from (x, y), within `look` tiles, that can be walked to in a straight line
+  // (with `half` tiles of clearance on each side). Null when (x, y) has no way to the goal.
+  waypoint(f, x, y, look, half) {
+    const w = this.map.w, i = this.tileAt(x, y);
+    if (i === f.goal) return { x: (i % w) + 0.5, y: (i - (i % w)) / w + 0.5, end: true };
+    const k0 = this.slot(f, i);
+    if (k0 < 0 || f.dist[k0] >= FAR) return null;
+    let j = i, best = null, first = null;
+    for (let k = 0; k < look; k++) {
+      const nj = this.nextTile(f, j); if (nj < 0) break;
+      j = nj;
+      const px = (j % w) + 0.5, py = (j - (j % w)) / w + 0.5;
+      if (!first) first = { x: px, y: py, end: j === f.goal };
+      if (this.clearWide(x, y, px, py, half)) best = { x: px, y: py, end: j === f.goal };
+      else if (best) break;
+    }
+    return best || first;
   }
+}
+
+// Extra cost for stepping next to obstacles, in the same units as terrain costs (plains = 10).
+function clearance(map) {
+  const { w, h, cost } = map, n = w * h, d = new Uint8Array(n).fill(9), pen = new Uint8Array(n);
+  const q = [];
+  for (let i = 0; i < n; i++) if (cost[i] === 0) { d[i] = 0; q.push(i); }
+  for (let k = 0; k < q.length; k++) {
+    const i = q[k], x = i % w, y = (i - x) / w;
+    if (d[i] >= 2) continue;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+      const j = ny * w + nx; if (d[j] > d[i] + 1) { d[j] = d[i] + 1; q.push(j); }
+    }
+  }
+  for (let i = 0; i < n; i++) if (cost[i] > 0) pen[i] = d[i] === 1 ? PATHING.edgeCost : d[i] === 2 ? PATHING.nearEdgeCost : 0;
+  return pen;
+}
+
+function evict(cache) {
+  let oldK = -1, oldU = Infinity;
+  for (const [k, v] of cache) if (v.used < oldU) { oldU = v.used; oldK = k; }
+  cache.delete(oldK);
 }

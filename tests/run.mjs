@@ -33,11 +33,18 @@ await check('same seed and commands give the same match', () => {
 });
 
 await check('a saved match continues exactly like the original', () => {
+  // saved again and again, including mid-battle, so movement and path state must survive a save exactly
   const st = run(createMatch({ seed: 'save', mode: 'sp', size: 'small', players: ais(3) }), 60 * TICK_RATE);
-  const copy = deserialize(serialize(st));
-  assert(checksum(copy) === checksum(st), 'checksum changed on load');
-  run(st, 40 * TICK_RATE); run(copy, 40 * TICK_RATE);
-  assert(checksum(copy) === checksum(st), 'diverged after loading');
+  let saves = 0, fighting = 0;
+  for (let k = 0; k < 8; k++) {
+    const copy = deserialize(serialize(st));
+    assert(checksum(copy) === checksum(st), `checksum changed on load (save ${k + 1})`);
+    fighting = Math.max(fighting, st.squads.filter(q => q.st === 'fight').length);
+    run(st, 25 * TICK_RATE); run(copy, 25 * TICK_RATE); saves++;
+    assert(checksum(copy) === checksum(st), `diverged after loading (save ${k + 1}, tick ${st.tick})`);
+  }
+  assert(fighting >= 2, 'no battle happened while saving');
+  return `${saves} saves, up to ${fighting} squads fighting`;
 });
 
 await check('multiplayer maps are exact mirrors', () => {

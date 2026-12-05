@@ -1,7 +1,7 @@
 // Squads and soldiers: formations, movement, targeting, combat, projectiles, routing.
 // Deterministic: only + - * / sqrt floor min max, iteration in array order, randomness from state.rng.
 import { ROLES, COUNTER, AGES, TICK_RATE, DT, TERRAIN_SPEED, TERRAIN_DEFENCE, HILL_RANGE_BONUS, T,
-  PROJECTILE_SPEED, PROJECTILE_BY_AGE, DAMAGE_JITTER, LEASH, ROUT_AT, ROUT_SPEED, REFORM_TIME, FORT, KEEP, BANDITS } from '../config.js';
+  PROJECTILE_SPEED, PROJECTILE_BY_AGE, DAMAGE_JITTER, LEASH, ROUT_AT, ROUT_SPEED, REFORM_TIME, FORT, KEEP, BANDITS, PATHING } from '../config.js';
 import { next } from '../core/rng.js';
 
 const CELL = 2;
@@ -60,7 +60,8 @@ export function spawnSquad(state, n, role, x, y, opts = {}) {
 export function addSoldier(state, sq, slot) {
   const hp = unitHp(state, sq.n, sq.role, sq.militia);
   const s = { id: state.nextId++, sq: sq.id, n: sq.n, role: sq.role, slot, x: sq.x, y: sq.y, px: sq.x, py: sq.y,
-    hp, mhp: hp, cd: Math.floor(next(state.rng) * 10), tgt: -1, acq: slot % 6, face: sq.fx < 0 ? -1 : 1, mv: 0, chg: 0, atk: 0, hit: 0 };
+    hp, mhp: hp, cd: Math.floor(next(state.rng) * 10), tgt: -1, acq: slot % 6, face: sq.fx < 0 ? -1 : 1, mv: 0, chg: 0, atk: 0, hit: 0,
+    ms: 0, stk: 0, prg: 0, det: 0 };   // ms: 0 standing, 1 marching, 2 fighting; stk/prg/det: stuck detection
   state.soldiers.push(s);
   sq._m.push(s);
   return s;
@@ -72,6 +73,18 @@ function slotPos(sq, slot) {
   const ox = (col - (cols - 1) / 2) * R.spacing, oy = (row - (rows - 1) / 2) * R.spacing;
   // facing f, right vector r = (-fy, fx); rows trail behind the front
   return { x: sq.x + -sq.fy * ox - sq.fx * oy, y: sq.y + sq.fx * ox - sq.fy * oy };
+}
+
+// Where a soldier's slot really is: pulled in towards the squad's centre whenever rock or water would cut it off,
+// so every slot can be walked to in a straight line from the centre.
+function slotPoint(state, sq, slot) {
+  const p = slotPos(sq, slot), P = state.path;
+  if (P.clearLine(sq.x, sq.y, p.x, p.y)) return p;
+  for (let f = 0.7; f > 0.1; f -= 0.3) {
+    const x = sq.x + (p.x - sq.x) * f, y = sq.y + (p.y - sq.y) * f;
+    if (P.clearLine(sq.x, sq.y, x, y)) return { x, y };
+  }
+  return { x: sq.x, y: sq.y };
 }
 
 function placeAtSlots(state, sq) {
@@ -119,41 +132,108 @@ export function orderSquads(state, squads, x, y, mode) {
   });
   const center = squads.length > 1 ? state.path.nearestPassable(x, y) : -1;
   let pace = Infinity; for (const sq of squads) pace = Math.min(pace, ROLES[sq.role].speed);
+  // the army marches as a block: the front-centre squad leads, the others keep their place around it
+  const grp = squads.length > 1 ? squads.filter(q => q.st !== 'rout').sort((a, b) => lead(goals.get(a)) - lead(goals.get(b)) || a.id - b.id).map(q => q.id) : null;
+  const gid = grp ? state.nextId++ : 0;
   for (const sq of squads) {
     if (sq.st === 'rout') continue;
     const [ox, oy] = goals.get(sq);
-    const gx = x + rx * ox - fx * oy, gy = y + ry * ox - fy * oy;
+    const spot = freeSpot(state, sq, squads, x + rx * ox - fx * oy, y + ry * ox - fy * oy, rx, ry, fx, fy);
+    const gx = spot.x, gy = spot.y;
     const goal = state.path.nearestPassable(gx, gy);
     if (goal < 0) continue;
     const w = state.map.w;
     const px = passableAt(state, gx, gy) ? gx : (goal % w) + 0.5, py = passableAt(state, gx, gy) ? gy : Math.floor(goal / w) + 0.5;
     // a group shares one route (so an army never splits around a mountain) and marches at its slowest pace
-    sq.order = { kind: 'move', gx: px, gy: py, goal, attack: mode !== 'move', fx, fy, route: center, rx: x, ry: y, pace: squads.length > 1 ? pace : 0 };
+    sq.order = { kind: 'move', gx: px, gy: py, goal, attack: mode !== 'move', fx, fy, route: center, rx: x, ry: y, pace: squads.length > 1 ? pace : 0,
+      gid, grp, ox, oy };
     if (sq.st !== 'reform') sq.st = 'move';
     sq.idleT = 0;
   }
+}
+
+// How central a squad's place in the army block is (lower leads): front row first, then nearest the middle.
+const lead = ([ox, oy]) => (oy > 0.5 ? 1000 : 0) + (ox < 0 ? -ox : ox);
+
+// Where a squad marching with its army should be: its place in the block around the lead squad, turned to the
+// way the leader faces. Null when it leads, has no army, or the ground there is not open (a pass, a ford):
+// then it falls into column along the route and re-forms once there is room again.
+function blockPlace(state, sq) {
+  const o = sq.order, P = state.path;
+  if (!o.grp || o.route < 0) return null;
+  let L = null;
+  for (const id of o.grp) { const q = state._sq.get(id); if (q && q.order.gid === o.gid && q.order.route >= 0 && q.st === 'move') { L = q; break; } }
+  if (!L || L === sq) return null;
+  const dx = o.ox - L.order.ox, dy = o.oy - L.order.oy, rx = -L.fy, ry = L.fx;
+  const x = L.x + rx * dx - L.fx * dy, y = L.y + ry * dx - L.fy * dy;
+  if (!P.open(x, y) || !P.clearWide(L.x, L.y, x, y, 0.4)) return null;
+  return { x, y, L };
+}
+
+// True when this squad leads an army block and most of the others are well out of their places.
+function blockBehind(state, sq) {
+  const o = sq.order; let n = 0, out = 0;
+  for (const id of o.grp) {
+    const q = state._sq.get(id);
+    if (!q || q === sq || q.order.gid !== o.gid || q.st !== 'move') continue;
+    const p = blockPlace(state, q); if (!p) continue;
+    if (p.L !== sq) return false;
+    n++; const dx = p.x - q.x, dy = p.y - q.y; if (dx * dx + dy * dy > PATHING.blockLag * PATHING.blockLag) out++;
+  }
+  return out * 2 > n && n > 0;
+}
+
+// A spot near (x, y) that no other friendly squad holds or is heading to, so squads sent to one place spread out
+// instead of crowding the same ground. Tries sideways first, then further back.
+const SPOT_TRIES = [[1, 0], [-1, 0], [2, 0], [-2, 0], [0, 1], [1, 1], [-1, 1], [0, 2], [3, 0], [-3, 0], [2, 1], [-2, 1]];
+function freeSpot(state, sq, group, x, y, rx, ry, fx, fy) {
+  const gap = PATHING.goalSpacing, P = state.path;
+  const taken = (px, py) => {
+    for (const o of state.squads) {
+      if (o.n !== sq.n || o === sq || o.militia || o.st === 'rout' || group.includes(o)) continue;
+      const m = o.order.kind === 'move', ox = (m ? o.order.gx : o.x) - px, oy = (m ? o.order.gy : o.y) - py;
+      if (ox * ox + oy * oy < gap * gap) return true;
+    }
+    return false;
+  };
+  if (!taken(x, y)) return { x, y };
+  for (const [a, b] of SPOT_TRIES) {
+    const px = x + (rx * a - fx * b) * gap, py = y + (ry * a - fy * b) * gap;
+    if (P.open(px, py) && P.clearLine(x, y, px, py) && !taken(px, py)) return { x: px, y: py };
+  }
+  return { x, y };
 }
 
 // ------------------------------------------------------------ spatial hash
 export function buildGrid(state) {
   const m = state.map, gw = Math.ceil(m.w / CELL), gh = Math.ceil(m.h / CELL);
   let g = state._grid;
-  if (!g || g.gw !== gw || g.gh !== gh) { g = { gw, gh, cells: Array.from({ length: gw * gh }, () => []) }; state._grid = g; }
+  if (!g || g.gw !== gw || g.gh !== gh) { g = { gw, gh, cells: Array.from({ length: gw * gh }, () => []), mask: new Int32Array(gw * gh) }; state._grid = g; }
   for (const c of g.cells) c.length = 0;
+  g.mask.fill(0);
   for (const s of state.soldiers) {
     if (s.hp <= 0) continue;
     const cx = Math.min(gw - 1, Math.max(0, Math.floor(s.x / CELL))), cy = Math.min(gh - 1, Math.max(0, Math.floor(s.y / CELL)));
-    g.cells[cy * gw + cx].push(s);
+    g.cells[cy * gw + cx].push(s); g.mask[cy * gw + cx] |= 1 << s.n;   // which nations have soldiers in each cell
   }
 }
 
+// The nations hostile to n, as bits, so searches for enemies skip cells that hold only friends.
+function foesOf(state, n) {
+  let m = 0; for (let b = 0; b < state.nations.length; b++) if (hostile(state, n, b)) m |= 1 << b;
+  return m;
+}
+
 // Nearest hostile soldier within r of (x, y); counters make preferred targets look closer.
-export function nearestHostile(state, n, x, y, r, role) {
-  const g = state._grid, pref = role ? COUNTER[role] : null;
+// With `from`, a target that can be walked to in a straight line from that soldier beats one that cannot
+// (a melee soldier picks the enemy on its own bank before the one across the river).
+export function nearestHostile(state, n, x, y, r, role, from) {
+  const g = state._grid, pref = role ? COUNTER[role] : null, P = state.path;
   const x0 = Math.max(0, Math.floor((x - r) / CELL)), x1 = Math.min(g.gw - 1, Math.floor((x + r) / CELL));
   const y0 = Math.max(0, Math.floor((y - r) / CELL)), y1 = Math.min(g.gh - 1, Math.floor((y + r) / CELL));
-  let best = null, bs = Infinity; const r2 = r * r;
+  let best = null, bs = Infinity, seen = null, ss = Infinity; const r2 = r * r, foes = foesOf(state, n);
   for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
+    if (!(g.mask[cy * g.gw + cx] & foes)) continue;
     for (const s of g.cells[cy * g.gw + cx]) {
       if (s.hp <= 0 || !hostile(state, n, s.n)) continue;
       const dx = s.x - x, dy = s.y - y, d2 = dx * dx + dy * dy;
@@ -161,9 +241,54 @@ export function nearestHostile(state, n, x, y, r, role) {
       let score = d2;
       if (pref) { const p = 1 + (pref[s.role] - 1) * 0.45; score = d2 / (p > 0.3 ? p * p : 0.09); }
       if (score < bs || (score === bs && s.id < best.id)) { bs = score; best = s; }
+      if (from && (score < ss || (score === ss && s.id < seen.id)) && P.clearLine(from.x, from.y, s.x, s.y)) { ss = score; seen = s; }
     }
   }
-  return best;
+  return seen || best;
+}
+
+// Up to k hostile soldiers within r of (x, y), nearest first.
+function hostilesNear(state, n, x, y, r, k) {
+  const g = state._grid, out = [];
+  const x0 = Math.max(0, Math.floor((x - r) / CELL)), x1 = Math.min(g.gw - 1, Math.floor((x + r) / CELL));
+  const y0 = Math.max(0, Math.floor((y - r) / CELL)), y1 = Math.min(g.gh - 1, Math.floor((y + r) / CELL));
+  const r2 = r * r, foes = foesOf(state, n);
+  for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
+    if (!(g.mask[cy * g.gw + cx] & foes)) continue;
+    for (const s of g.cells[cy * g.gw + cx]) {
+      if (s.hp <= 0 || !hostile(state, n, s.n)) continue;
+      const dx = s.x - x, dy = s.y - y, d2 = dx * dx + dy * dy;
+      if (d2 > r2) continue;
+      // keep the k best in order (k is tiny)
+      let i = out.length;
+      while (i > 0 && (out[i - 1].d2 > d2 || (out[i - 1].d2 === d2 && out[i - 1].s.id > s.id))) i--;
+      if (i < k) { out.splice(i, 0, { d2, s }); if (out.length > k) out.pop(); }
+    }
+  }
+  return out;
+}
+
+// Can this squad get at (x, y)? A straight walk, or a path through the local field around it that is not
+// much longer than the straight line. Squads never stop to fight what they cannot reach.
+function canReach(state, sq, x, y, straight) {
+  const P = state.path;
+  if (P.clearLine(sq.x, sq.y, x, y)) return true;
+  const f = P.local(P.tileAt(x, y), state.tick);
+  if (!f) return false;
+  const d = P.distAt(f, sq.x, sq.y);
+  return d >= 0 && d <= (straight * 1.8 + 3) * 10;
+}
+
+// The enemy soldier this squad should engage: shooters take anything within range; everyone else only
+// what they can reach.
+function engageable(state, sq, r) {
+  const R = ROLES[sq.role], shoot = R.range * 0.95;
+  for (const { d2, s } of hostilesNear(state, sq.n, sq.x, sq.y, r, 4)) {
+    if (sq.bandit && !inCamp(state, sq, s, 0)) continue;
+    if (shoot > 0 && d2 <= shoot * shoot) return s;
+    if (canReach(state, sq, s.x, s.y, Math.sqrt(d2))) return s;
+  }
+  return null;
 }
 
 export function countNear(state, x, y, r, pred) {
@@ -172,23 +297,28 @@ export function countNear(state, x, y, r, pred) {
   const y0 = Math.max(0, Math.floor((y - r) / CELL)), y1 = Math.min(g.gh - 1, Math.floor((y + r) / CELL));
   let c = 0; const r2 = r * r;
   for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) for (const s of g.cells[cy * g.gw + cx]) {
-    if (s.hp > 0 && (s.x - x) ** 2 + (s.y - y) ** 2 <= r2 && pred(s)) c++;
+    const dx = s.x - x, dy = s.y - y;
+    if (s.hp > 0 && dx * dx + dy * dy <= r2 && pred(s)) c++;
   }
   return c;
 }
 
 // ------------------------------------------------------------ movement helpers
+// Step along (ux, uy) by `step`, sliding along walls instead of stopping at them.
+function slide(state, o, ux, uy, step) {
+  const nx = o.x + ux * step, ny = o.y + uy * step, P = state.path;
+  if (P.open(nx, ny)) { o.x = nx; o.y = ny; return step; }
+  if (ux * ux > 1e-6 && P.open(nx, o.y)) { o.x = nx; return step * (ux < 0 ? -ux : ux); }
+  if (uy * uy > 1e-6 && P.open(o.x, ny)) { o.y = ny; return step * (uy < 0 ? -uy : uy); }
+  return 0;
+}
+
 function moveToward(state, o, tx, ty, maxStep) {
   const dx = tx - o.x, dy = ty - o.y, d = Math.sqrt(dx * dx + dy * dy);
   if (d < 1e-6) return 0;
-  const step = d < maxStep ? d : maxStep;
-  const nx = o.x + dx / d * step, ny = o.y + dy / d * step;
-  if (passableAt(state, nx, ny)) { o.x = nx; o.y = ny; }
-  else if (passableAt(state, nx, o.y)) o.x = nx;
-  else if (passableAt(state, o.x, ny)) o.y = ny;
-  else return 0;
+  const moved = slide(state, o, dx / d, dy / d, d < maxStep ? d : maxStep);
   if (dx > 0.02) o.face = 1; else if (dx < -0.02) o.face = -1;
-  return step;
+  return moved;
 }
 
 function squadSpeed(state, sq) {
@@ -201,27 +331,122 @@ function squadSpeed(state, sq) {
   return v;
 }
 
+// Where a soldier should walk next to reach (gx, gy). Straight there when nothing is in the way; otherwise via
+// (vx, vy) — the squad's centre, or the enemy it chases — following the furthest visible point of a local path.
+// `fallback` is the squad's own route, for a soldier left too far behind for a local path. Null: no way known.
+function wayTo(state, s, gx, gy, vx, vy, fallback) {
+  const P = state.path;
+  if (P.clearLine(s.x, s.y, gx, gy)) return { x: gx, y: gy };
+  const vt = P.tileAt(vx, vy);
+  if (vt === P.tileAt(s.x, s.y) || ((vx !== gx || vy !== gy) && P.clearLine(s.x, s.y, vx, vy))) return { x: vx, y: vy };
+  const f = P.local(vt, state.tick);
+  if (f) { const wp = P.waypoint(f, s.x, s.y, 6, 0); if (wp) return wp; }
+  if (fallback) { const wp = P.waypoint(fallback, s.x, s.y, 6, 0); if (wp) return wp; }
+  return null;
+}
+
+// How firmly a soldier holds its ground when bodies overlap: standing troops step aside for marching ones,
+// and both make room around fighters.
+const FIRM = [1, 2, 3];
+// No other soldier further away than this matters to a walking one: overlaps are under 1 tile, and troops in the
+// way count up to 1.4 tiles ahead and 1.22 to the side (so under 1.86 tiles, squared 3.45).
+const REACH2 = 3.5;
+
+// Step towards (tx, ty), bending around troops in the way and keeping clear of overlapping ones. Soldiers that
+// meet head on both keep to their right. A soldier that has not got anywhere for a while sidesteps briefly.
+function walk(state, s, tx, ty, step, g) {
+  const dx = tx - s.x, dy = ty - s.y, d = Math.sqrt(dx * dx + dy * dy);
+  const R = ROLES[s.role], look = 1.4;
+  let ux = 0, uy = 0; if (d > 1e-6) { ux = dx / d; uy = dy / d; }
+  const rx = -uy, ry = ux;
+  let ax = 0, ay = 0, pushX = 0, pushY = 0;
+  const cx = Math.min(g.gw - 1, Math.max(0, Math.floor(s.x / CELL))), cy = Math.min(g.gh - 1, Math.max(0, Math.floor(s.y / CELL)));
+  for (let yy = cy - 1; yy <= cy + 1; yy++) {
+    if (yy < 0 || yy >= g.gh) continue;
+    for (let xx = cx - 1; xx <= cx + 1; xx++) {
+      if (xx < 0 || xx >= g.gw) continue;
+      for (const o of g.cells[yy * g.gw + xx]) {
+        const ox = o.x - s.x, oy = o.y - s.y, d2 = ox * ox + oy * oy;
+        if (d2 >= REACH2 || o === s || o.hp <= 0) continue;
+        const room = R.radius + ROLES[o.role].radius;
+        // separation: overlapping bodies push apart; the firmer one gives less ground
+        const min = room * 0.85;
+        if (d2 < min * min) {
+          if (d2 < 1e-8) pushX += s.id < o.id ? 0.05 : -0.05;
+          else {
+            const od = Math.sqrt(d2), fs = FIRM[s.ms], fo = FIRM[o.ms], ov = (min - od) * fo / (fs + fo);
+            pushX -= ox / od * ov; pushY -= oy / od * ov;
+          }
+        }
+        // avoidance: bend around friendly troops from other squads that stand in the way
+        if (d > 1e-6 && o.sq !== s.sq && !hostile(state, s.n, o.n)) {
+          const ahead = ox * ux + oy * uy;
+          if (ahead > 0 && ahead < look) {
+            const side = ox * rx + oy * ry, wide = room + 0.12, as = side < 0 ? -side : side;
+            if (as < wide) {
+              const k = (1 - ahead / look) * (1 - as / wide);
+              const dir = side > 0.05 ? -1 : 1;   // away from it; dead ahead: keep right
+              ax += rx * dir * k; ay += ry * dir * k;
+            }
+          }
+        }
+      }
+    }
+  }
+  let moved = 0;
+  if (step > 0 && d > 1e-6) {
+    let mx = ux + ax * PATHING.avoid, my = uy + ay * PATHING.avoid;
+    if (s.det > 0) { s.det--; const dir = (s.id & 1) ? 1 : -1; mx += rx * dir * 1.2; my += ry * dir * 1.2; }
+    const ml = Math.sqrt(mx * mx + my * my) || 1;
+    const before = s.x * ux + s.y * uy;
+    moved = slide(state, s, mx / ml, my / ml, d < step ? d : step);
+    if (moved === 0) moved = slide(state, s, ux, uy, d < step ? d : step);   // steering pushed into a wall
+    if (dx > 0.02) s.face = 1; else if (dx < -0.02) s.face = -1;
+    // stuck detection: forward progress over the last second
+    s.prg = Math.round((s.prg + (s.x * ux + s.y * uy - before)) * 1000) / 1000;
+    if (++s.stk >= PATHING.stuckAfter * TICK_RATE) {
+      if (s.prg < step * s.stk * 0.2 && d > 0.8) s.det = Math.round(PATHING.detour * TICK_RATE);
+      s.stk = 0; s.prg = 0;
+    }
+  } else { s.stk = 0; s.prg = 0; s.det = 0; }
+  if (pushX || pushY) {
+    const px = pushX * 0.6, py = pushY * 0.6, pl = Math.sqrt(px * px + py * py);
+    slide(state, s, px / pl, py / pl, pl);
+  }
+  return moved;
+}
+
 // ------------------------------------------------------------ squad update
 export function updateSquads(state, hooks) {
+  const P = state.path, w = state.map.w;
   for (const sq of state.squads) {
-    sq.px = sq.x; sq.py = sq.y;
+    sq.px = sq.x; sq.py = sq.y; sq._f = null;
     const alive = sq._m.length;
     if (!alive) continue;
+    if (!P.open(sq.x, sq.y)) {   // a squad centre on rock or water moves to the nearest open ground
+      const i = P.nearestPassable(sq.x, sq.y);
+      if (i >= 0) { sq.x = sq.px = (i % w) + 0.5; sq.y = sq.py = (i - (i % w)) / w + 0.5; }
+    }
     if (--sq.engT <= 0) {
       sq.engT = 4;
       if (sq.st !== 'rout' && sq.st !== 'reform') {
         const R = ROLES[sq.role];
         const forced = sq.order.kind === 'move' && !sq.order.attack;
-        let foe = forced ? null : nearestHostile(state, sq.n, sq.x, sq.y, R.engage + (sq.bandit ? 2 : 0), null);
-        if (foe && sq.bandit && !inCamp(state, sq, foe, 0)) foe = null;
+        let foe = forced ? null : engageable(state, sq, R.engage + (sq.bandit ? 2 : 0));
         // squads support each other: if a friendly squad nearby is fighting, join in from further away
         if (!foe && !forced && !sq.bandit) {
           for (const o of state.squads) {
-            if (o === sq || o.n !== sq.n || o.st !== 'fight' || (o.x - sq.x) ** 2 + (o.y - sq.y) ** 2 > 100) continue;
-            foe = nearestHostile(state, sq.n, sq.x, sq.y, R.engage + 6, null); break;
+            if (o === sq || o.n !== sq.n || o.st !== 'fight') continue;
+            const ox = o.x - sq.x, oy = o.y - sq.y;
+            if (ox * ox + oy * oy > 100) continue;
+            foe = engageable(state, sq, R.engage + 6); break;
           }
         }
-        const target = foe || (forced || sq.bandit ? null : hooks.structureTarget(state, sq));
+        let target = foe;
+        if (!target && !forced && !sq.bandit) {
+          const b = hooks.structureTarget(state, sq);
+          if (b && canReach(state, sq, b.x, b.y, Math.sqrt((b.x - sq.x) * (b.x - sq.x) + (b.y - sq.y) * (b.y - sq.y)))) target = b;
+        }
         if (target) { sq.seen = state.tick; if (sq.st !== 'fight') sq.st = 'fight'; }
         else if (sq.st === 'fight' && state.tick - sq.seen > 30) sq.st = sq.order.kind === 'move' ? 'move' : 'idle';
         // break and run when beaten
@@ -231,7 +456,7 @@ export function updateSquads(state, hooks) {
           if (theirs > mine * 1.2) {
             const home = hooks.retreatPoint(state, sq);
             if (home) {
-              const goal = state.path.nearestPassable(home.x, home.y);
+              const goal = P.nearestPassable(home.x, home.y);
               sq.st = 'rout'; sq.order = { kind: 'move', gx: home.x, gy: home.y, goal, attack: false, fx: sq.fx, fy: sq.fy };
               hooks.event(state, { type: 'rout', n: sq.n, sq: sq.id, x: sq.x, y: sq.y });
             }
@@ -241,14 +466,18 @@ export function updateSquads(state, hooks) {
     }
     if (sq.st === 'reform') { if (--sq.stT <= 0) sq.st = 'idle'; continue; }
     if (sq.st === 'fight') {
-      // the formation anchor follows the fight so the squad re-forms where it stands
+      // the formation centre follows the fight so the squad re-forms where it stands (never onto rock or water)
       let cx = 0, cy = 0; for (const s of sq._m) { cx += s.x; cy += s.y; } cx /= alive; cy /= alive;
-      sq.x += (cx - sq.x) * 0.08; sq.y += (cy - sq.y) * 0.08;
-      if (sq.bandit && sq.camp >= 0) { const M = state.map.regions[sq.camp], d = Math.sqrt((sq.x - M.cx) ** 2 + (sq.y - M.cy) ** 2); if (d > 5) { sq.x += (M.cx - sq.x) * 0.05; sq.y += (M.cy - sq.y) * 0.05; } }
+      let nx = sq.x + (cx - sq.x) * 0.08, ny = sq.y + (cy - sq.y) * 0.08;
+      if (sq.bandit && sq.camp >= 0) {
+        const M = state.map.regions[sq.camp], mx = nx - M.cx, my = ny - M.cy;
+        if (mx * mx + my * my > 25) { nx += (M.cx - nx) * 0.05; ny += (M.cy - ny) * 0.05; }
+      }
+      if (P.open(nx, ny) && P.clearLine(sq.x, sq.y, nx, ny)) { sq.x = nx; sq.y = ny; }
       continue;
     }
     if (sq.st === 'idle') {
-      sq.idleT++;
+      sq.idleT++; sq.wt = 0;
       // re-face the ordered direction once arrived
       sq.fx += (sq.order.fx - sq.fx) * 0.15; sq.fy += (sq.order.fy - sq.fy) * 0.15;
       const l = Math.sqrt(sq.fx * sq.fx + sq.fy * sq.fy) || 1; sq.fx /= l; sq.fy /= l;
@@ -264,31 +493,64 @@ export function updateSquads(state, hooks) {
       continue;
     }
     let goalTile = o.goal;
-    if (o.route >= 0) { if ((sq.x - o.rx) ** 2 + (sq.y - o.ry) ** 2 > 36) goalTile = o.route; else o.route = -1; }
-    const field = state.path.field(goalTile);
-    let tgt = goalTile === o.goal && (Math.floor(sq.y) * state.map.w + Math.floor(sq.x) === o.goal || dg < 1.2) ? { x: o.gx, y: o.gy } : state.path.steer(field, sq.x, sq.y);
-    if (!tgt) { sq.st = 'idle'; sq.order = { ...o, kind: 'idle' }; continue; }
-    // never let the two-tile lookahead cut through an impassable corner
-    if (!passableAt(state, (sq.x + tgt.x) / 2, (sq.y + tgt.y) / 2)) {
-      const i = Math.floor(sq.y) * state.map.w + Math.floor(sq.x), j = field.next[i];
-      if (j >= 0) tgt = { x: (j % state.map.w) + 0.5, y: Math.floor(j / state.map.w) + 0.5 };
+    // an army shares one route until each squad nears its own spot or the army's (rear squads stop short of the front)
+    if (o.route >= 0) {
+      const ex = sq.x - o.gx, ey = sq.y - o.gy, cx = sq.x - o.rx, cy = sq.y - o.ry;
+      if (ex * ex + ey * ey > 36 && cx * cx + cy * cy > 36) goalTile = o.route; else o.route = -1;
     }
-    let lag = 0; for (const s of sq._m) { const p = slotPos(sq, s.slot); lag += Math.abs(p.x - s.x) + Math.abs(p.y - s.y); } lag /= alive;
+    let tgt = null, place = goalTile === o.route ? blockPlace(state, sq) : null;
+    if (place && !P.clearWide(sq.x, sq.y, place.x, place.y, 0.3)) place = null;
+    if (place) tgt = place;
+    else if (goalTile === o.goal && P.clearWide(sq.x, sq.y, o.gx, o.gy, 0.3)) tgt = { x: o.gx, y: o.gy };
+    else {
+      // near the goal a small local field will do; further out, or if the way leaves its window, the whole map
+      const gxT = goalTile % w, gyT = (goalTile - gxT) / w, ax = Math.floor(sq.x), ay = Math.floor(sq.y), LR = PATHING.localRadius - 1;
+      let field = (gxT - ax < LR && ax - gxT < LR && gyT - ay < LR && ay - gyT < LR) ? P.localFree(goalTile) : null;
+      if (field && P.distAt(field, sq.x, sq.y) < 0) field = null;
+      if (!field) field = P.field(goalTile);
+      sq._f = field;
+      const wp = P.waypoint(field, sq.x, sq.y, PATHING.look, 0.3);
+      if (!wp) { sq.st = 'idle'; sq.order = { ...o, kind: 'idle' }; continue; }   // no way there
+      tgt = wp.end && goalTile === o.goal && P.clearLine(sq.x, sq.y, o.gx, o.gy) ? { x: o.gx, y: o.gy } : wp;
+    }
+    // slow down for stragglers, but only for a while: a squad never waits forever for soldiers held up behind
+    let behind = 0;
+    for (const s of sq._m) { const p = slotPoint(state, sq, s.slot), lx = p.x - s.x, ly = p.y - s.y; if (lx * lx + ly * ly > 4.8) behind++; }
     let base = squadSpeed(state, sq);
-    if (o.pace && sq.st !== 'rout') base = Math.min(base, o.pace * (base / ROLES[sq.role].speed));
+    if (o.pace && sq.st !== 'rout') {
+      const paced = o.pace * (base / ROLES[sq.role].speed);
+      if (place) {   // a squad out of its place in the block may hurry to get back into it
+        const ex = place.x - sq.x, ey = place.y - sq.y, e = Math.sqrt(ex * ex + ey * ey);
+        base = e > 1 ? Math.min(base * PATHING.blockHurry, paced * PATHING.blockHurry) : Math.min(base, paced);
+      } else base = Math.min(base, paced * (o.grp && o.route >= 0 ? PATHING.blockPace : 1));
+    }
     let v = base * TERRAIN_SPEED[tileAt(state, sq.x, sq.y)] * DT * (sq.st === 'rout' ? ROUT_SPEED : 1);
-    if (lag > 2.2 && sq.st !== 'rout') v *= 0.35;
+    if (place) { const ex = place.x - sq.x, ey = place.y - sq.y; if (ex * ex + ey * ey < 0.09) v = Math.min(v, Math.sqrt(ex * ex + ey * ey) + base * DT * 0.5); }
+    // the leader of an army block eases off while most of the block is out of place
+    let ease = 0.35;
+    if (o.grp && o.route >= 0 && !place && behind * 2 <= alive && blockBehind(state, sq)) { behind = alive; ease = PATHING.blockEase; }
+    if (behind * 2 > alive && sq.st !== 'rout') {
+      sq.wt = (sq.wt || 0) + 1;
+      if (sq.wt <= PATHING.waitFor * TICK_RATE) v *= ease;
+      else if (sq.wt > (PATHING.waitFor + 3) * TICK_RATE) sq.wt = 0;
+    } else sq.wt = 0;
     const mx = tgt.x - sq.x, my = tgt.y - sq.y, md = Math.sqrt(mx * mx + my * my) || 1;
-    moveToward(state, sq, tgt.x, tgt.y, v);
-    sq.fx = sq.fx * 0.75 + (mx / md) * 0.25; sq.fy = sq.fy * 0.75 + (my / md) * 0.25;
+    if (moveToward(state, sq, tgt.x, tgt.y, v) === 0) {
+      // never stall on a corner: fall back to the centre of the next tile on the path
+      const f = sq._f, nt = f ? P.nextTile(f, P.tileAt(sq.x, sq.y)) : -1;
+      if (nt >= 0) moveToward(state, sq, (nt % w) + 0.5, (nt - (nt % w)) / w + 0.5, v);
+    }
+    // face the way the march goes (a squad shuffling into its place in the block faces where the army faces)
+    // (a block's leader turns slowly, so the block wheels instead of swinging its rear ranks about)
+    const hx = place ? place.L.fx : mx / md, hy = place ? place.L.fy : my / md, turn = o.grp && o.route >= 0 && !place ? 0.1 : 0.25;
+    sq.fx = sq.fx * (1 - turn) + hx * turn; sq.fy = sq.fy * (1 - turn) + hy * turn;
     const l = Math.sqrt(sq.fx * sq.fx + sq.fy * sq.fy) || 1; sq.fx /= l; sq.fy /= l;
   }
 }
 
 // ------------------------------------------------------------ soldier update
 export function updateSoldiers(state, hooks) {
-  const sqById = state._sq;
-  const g = state._grid;
+  const sqById = state._sq, g = state._grid, P = state.path;
   for (const s of state.soldiers) {
     s.px = s.x; s.py = s.y; s.mv = 0;
     if (s.hp <= 0) continue;
@@ -296,67 +558,54 @@ export function updateSoldiers(state, hooks) {
     if (s.atk > 0) s.atk--;
     if (s.hit > 0) s.hit--;
     const sq = sqById.get(s.sq); if (!sq) continue;
+    if (!P.open(s.x, s.y)) {   // never stand inside rock or water
+      const i = P.nearestPassable(s.x, s.y);
+      if (i >= 0) { s.x = s.px = (i % state.map.w) + 0.5; s.y = s.py = (i - (i % state.map.w)) / state.map.w + 0.5; }
+    }
     const R = ROLES[s.role];
-    const age = nationAge(state, s.n);
     const speed = squadSpeed(state, sq) * TERRAIN_SPEED[tileAt(state, s.x, s.y)] * DT;
-    let moved = 0;
+    // decide where to go: (gx, gy) via (vx, vy) at up to `step` this tick
+    let gx = s.x, gy = s.y, vx = sq.x, vy = sq.y, step = 0, route = null;
     if (sq.st === 'rout') {
-      moved = moveToward(state, s, sq.x + (s.slot % 3 - 1) * 0.5, sq.y + (Math.floor(s.slot / 3) % 3 - 1) * 0.5, speed * ROUT_SPEED * 1.15);
-      s.tgt = -1;
+      s.ms = 1; s.tgt = -1;
+      gx = sq.x + (s.slot % 3 - 1) * 0.5; gy = sq.y + (Math.floor(s.slot / 3) % 3 - 1) * 0.5; step = speed * ROUT_SPEED * 1.15;
     } else if (sq.st === 'fight') {
+      s.ms = 2;
       let t = s.tgt >= 0 ? state._byId.get(s.tgt) : null;
       if (t && (t.hp <= 0 || !hostile(state, s.n, t.n))) t = null;
       if (--s.acq <= 0 || !t) {
         s.acq = 6;
-        const nt = nearestHostile(state, s.n, s.x, s.y, R.acquire, s.role);
+        const nt = nearestHostile(state, s.n, s.x, s.y, R.acquire, s.role, R.range > 0 ? null : s);
         if (nt) t = nt;
       }
       s.tgt = t ? t.id : -1;
-      const fromSquad = Math.sqrt((s.x - sq.x) ** 2 + (s.y - sq.y) ** 2);
-      if (t && (sq.bandit ? !inCamp(state, sq, t, 2) : fromSquad > LEASH)) { t = null; s.tgt = -1; }
+      if (t) { const fx = s.x - sq.x, fy = s.y - sq.y; if (sq.bandit ? !inCamp(state, sq, t, 2) : fx * fx + fy * fy > LEASH * LEASH) { t = null; s.tgt = -1; } }
       const b = !t && !sq.bandit ? hooks.structureFor(state, s, sq) : null;
       if (t || b) {
         const tx = t ? t.x : b.x, ty = t ? t.y : b.y;
-        const d = Math.sqrt((tx - s.x) ** 2 + (ty - s.y) ** 2);
+        const d = Math.sqrt((tx - s.x) * (tx - s.x) + (ty - s.y) * (ty - s.y));
         const onHill = tileAt(state, s.x, s.y) === T.HILLS;
-        let reach = R.range > 0 ? R.range * (onHill ? HILL_RANGE_BONUS : 1) * hooks.rangeMult(state, s) : R.reach + (t ? ROLES[t.role].radius : 0.9);
-        if (d > reach) moved = moveToward(state, s, tx, ty, speed * 1.15);
+        const reach = R.range > 0 ? R.range * (onHill ? HILL_RANGE_BONUS : 1) * hooks.rangeMult(state, s) : R.reach + (t ? ROLES[t.role].radius : 0.9);
+        if (d > reach) { gx = tx; gy = ty; vx = tx; vy = ty; step = speed * 1.15; }
         else {
           if (tx > s.x + 0.02) s.face = 1; else if (tx < s.x - 0.02) s.face = -1;
           if (s.cd <= 0) attack(state, s, t, b, d, hooks);
         }
-      } else {
-        const p = slotPos(sq, s.slot); moved = moveToward(state, s, p.x, p.y, speed * 1.3);
-      }
+      } else { const p = slotPoint(state, sq, s.slot); gx = p.x; gy = p.y; step = speed * 1.3; }
     } else {
-      const p = slotPos(sq, s.slot);
-      const d = Math.sqrt((p.x - s.x) ** 2 + (p.y - s.y) ** 2);
-      if (d > 0.04) moved = moveToward(state, s, p.x, p.y, Math.min(d, speed * 1.35));
+      const p = slotPoint(state, sq, s.slot), dx = p.x - s.x, dy = p.y - s.y, d = Math.sqrt(dx * dx + dy * dy);
+      s.ms = sq.st === 'move' ? 1 : 0; route = sq._f;
+      if (d > 0.04) { gx = p.x; gy = p.y; step = Math.min(d, speed * 1.35); }
       if (sq.st === 'idle' && d < 0.3) s.face = sq.fx < -0.2 ? -1 : sq.fx > 0.2 ? 1 : s.face;
     }
+    let tx = gx, ty = gy;
+    if (step > 0) {
+      const wp = wayTo(state, s, gx, gy, vx, vy, route);
+      if (wp) { tx = wp.x; ty = wp.y; }
+      else if (s.tgt >= 0 && R.range === 0) { s.tgt = -1; s.acq = 0; step = 0; }   // that enemy cannot be reached: pick another
+    }
+    const moved = walk(state, s, tx, ty, step, g);
     if (moved > 0.004) { s.mv = 1; s.chg += moved; }
-    // separation: nudge away from overlapping neighbours (this soldier only; each soldier does the same)
-    const cx = Math.min(g.gw - 1, Math.max(0, Math.floor(s.x / CELL))), cy = Math.min(g.gh - 1, Math.max(0, Math.floor(s.y / CELL)));
-    let pushX = 0, pushY = 0;
-    for (let yy = cy - 1; yy <= cy + 1; yy++) {
-      if (yy < 0 || yy >= g.gh) continue;
-      for (let xx = cx - 1; xx <= cx + 1; xx++) {
-        if (xx < 0 || xx >= g.gw) continue;
-        for (const o of g.cells[yy * g.gw + xx]) {
-          if (o === s || o.hp <= 0) continue;
-          const min = (R.radius + ROLES[o.role].radius) * 0.85;
-          const dx = s.x - o.x, dy = s.y - o.y, d2 = dx * dx + dy * dy;
-          if (d2 >= min * min) continue;
-          if (d2 < 1e-8) { pushX += (s.id < o.id ? 0.05 : -0.05); continue; }
-          const d = Math.sqrt(d2), ov = (min - d) * 0.5;
-          pushX += dx / d * ov; pushY += dy / d * ov;
-        }
-      }
-    }
-    if (pushX || pushY) {
-      const nx = s.x + pushX * 0.6, ny = s.y + pushY * 0.6;
-      if (passableAt(state, nx, ny)) { s.x = nx; s.y = ny; }
-    }
   }
 }
 
