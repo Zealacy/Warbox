@@ -2,6 +2,47 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.3: boats and sea crossings (December 2026)
+
+Water used to be a wall. Now armies can sail across it, and a new map type is built around the sea.
+
+### Harbours and boats
+
+- **New building: the Harbour** (key **P**, 90 wood and 30 gold). It needs a coast with open water, so its button appears only in coastal regions.
+- **Orders work across water.** Send a squad somewhere it cannot walk to, or somewhere much quicker by sea. It marches to your nearest harbour, boards a boat, sails, lands on the beach nearest its goal and marches on. The dashed order line shows the stop at the harbour.
+- **Boarding takes 2.5 seconds and landing 1.8 seconds.** Boats get faster with each age.
+- **Boats cannot fight.** Swords and spears cannot reach them, but archers, guns, siege and fort towers can shoot at them. A boat whose crew is all killed sinks.
+- **Claim across the sea.** Once you own a harbour, land across a narrow strait (up to 8 tiles of water) counts as next to yours for claims. Without one, the claim button says a harbour is needed.
+- **Boats don't take towns.** They don't capture towns or set off town alarms; a squad has to land first.
+- **No beach, no landing.** A boat sent to water with no beach near its goal waits afloat for new orders.
+
+### Archipelago maps
+
+- **A new map type: islands split by narrow seas.** Every nation starts on its own island, and every region is on the coast.
+- It comes in every map size, in single player and in multiplayer lobbies. Multiplayer archipelagos are mirrored, so both sides get the same islands.
+
+### AI
+
+- **AIs take to the sea.** They build harbours on every island they hold on an archipelago, and on other maps when their land runs out or a target lies across water.
+- They claim land, attack and pick wars across the sea, and only choose targets they can actually reach.
+
+### Look and sound
+
+- **A boat for every age**, in the nation's colours, with the squad seated aboard:
+  - Medieval: a longship with a striped sail, shields along the rail and a dragon prow.
+  - Gunpowder: a galleon with two masts, gun ports and a stern castle.
+  - Industrial: a steamer with a smoking funnel in the nation's colour.
+  - Modern: a landing craft with a bow ramp.
+- **Boats bob, rock and leave a wake** while under way. After a landing the empty boat pulls away; a sunk boat settles under the water.
+- **Harbours change with the age:** a thatched boathouse, a stone warehouse with a timber crane, a brick dock office with an iron crane, then a container terminal with a gantry crane. A jetty runs out from the coast with the owner's colours on it.
+- **Splashes** when squads board and land and when soldiers fall at sea, with sounds for boarding and landing.
+- **Landing alerts:** the news feed tells you (with an alarm) when an enemy lands troops on your land.
+
+### Compatibility and speed
+
+- Continent, Highlands and Twin Rivers maps are generated exactly as before, and 2.2 saves load and play on.
+- Eight nations on a Large archipelago run at 60 frames per second in the browser, with a few dozen boats afloat.
+
 ## Warbox 2.2: painted toy soldiers and land (December 2026)
 
 The soldiers and the board now share the style of the 2.1 buildings: small painted toys in three-quarter view, lit from the upper left, with dark ink outlines.

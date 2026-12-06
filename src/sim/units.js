@@ -1,7 +1,7 @@
 // Squads and soldiers: formations, movement, targeting, combat, projectiles, routing.
 // Deterministic: only + - * / sqrt floor min max, iteration in array order, randomness from state.rng.
 import { ROLES, COUNTER, AGES, TICK_RATE, DT, TERRAIN_SPEED, TERRAIN_DEFENCE, HILL_RANGE_BONUS, T,
-  PROJECTILE_SPEED, PROJECTILE_BY_AGE, DAMAGE_JITTER, LEASH, ROUT_AT, ROUT_SPEED, REFORM_TIME, FORT, KEEP, BANDITS, PATHING, NATION_SLOTS } from '../config.js';
+  PROJECTILE_SPEED, PROJECTILE_BY_AGE, DAMAGE_JITTER, LEASH, ROUT_AT, ROUT_SPEED, REFORM_TIME, FORT, KEEP, BANDITS, PATHING, NATION_SLOTS, BOATS } from '../config.js';
 import { next } from '../core/rng.js';
 
 const CELL = 2;
@@ -134,6 +134,7 @@ export function orderSquads(state, squads, x, y, mode) {
     if (k % 2 === 0) { goals.set(sq, [fl + wdt / 2, 0]); fl += wdt; } else { goals.set(sq, [fr - wdt / 2, 0]); fr -= wdt; }
   });
   const center = squads.length > 1 ? state.path.nearestPassable(x, y) : -1;
+  const seaGoal = center >= 0 ? center : state.path.nearestPassable(x, y);
   let pace = Infinity; for (const sq of squads) pace = Math.min(pace, ROLES[sq.role].speed);
   // the army marches as a block: the front-centre squad leads, the others keep their place around it
   const grp = squads.length > 1 ? squads.filter(q => q.st !== 'rout').sort((a, b) => lead(goals.get(a)) - lead(goals.get(b)) || a.id - b.id).map(q => q.id) : null;
@@ -147,12 +148,58 @@ export function orderSquads(state, squads, x, y, mode) {
     if (goal < 0) continue;
     const w = state.map.w;
     const px = passableAt(state, gx, gy) ? gx : (goal % w) + 0.5, py = passableAt(state, gx, gy) ? gy : Math.floor(goal / w) + 0.5;
+    sq.idleT = 0;
+    // by sea: a squad already afloat sails on; one ashore marches to a harbour when it cannot walk there or sailing is much faster
+    if (sq.ab) {
+      const F = state.path.seaField(seaGoal);
+      if (state.path.distAt(F, sq.x, sq.y) < 0) continue;   // no beach on this water leads there: the boat waits
+      sq.order = { kind: 'move', gx: px, gy: py, goal, attack: mode !== 'move', fx, fy, route: -1, rx: x, ry: y, pace: 0, gid: 0, grp: null, ox, oy,
+        sea: { leg: 1, goal: seaGoal, gx: px, gy: py, fgoal: goal } };
+      sq.st = 'sail';
+      continue;
+    }
+    const plan = seaPlan(state, sq, seaGoal);
+    if (plan) {
+      sq.order = { kind: 'move', gx: (plan.pier % w) + 0.5, gy: Math.floor(plan.pier / w) + 0.5, goal: plan.pier, attack: mode !== 'move', fx, fy, route: -1, rx: x, ry: y,
+        pace: 0, gid: 0, grp: null, ox, oy, sea: { leg: 0, h: plan.h, dock: plan.dock, goal: seaGoal, gx: px, gy: py, fgoal: goal } };
+      if (sq.st !== 'reform') sq.st = 'move';
+      continue;
+    }
     // a group shares one route (so an army never splits around a mountain) and marches at its slowest pace
     sq.order = { kind: 'move', gx: px, gy: py, goal, attack: mode !== 'move', fx, fy, route: center, rx: x, ry: y, pace: squads.length > 1 ? pace : 0,
       gid, grp, ox, oy };
     if (sq.st !== 'reform') sq.st = 'move';
-    sq.idleT = 0;
   }
+}
+
+// Whether a squad should go by sea to reach a goal tile, and from which of its nation's harbours. Null: walk (or no way
+// at all). Sailing wins when the goal cannot be walked to, or when marching to a harbour, sailing and landing costs
+// under BOATS.preferSea of the walk.
+export function seaPlan(state, sq, goal) {
+  if (goal < 0) return null;
+  const P = state.path, m = state.map;
+  let harbours = null;
+  for (const R of state.regions) if (R.owner === sq.n && R.building === 'harbour' && !R.build && m.regions[R.id].dock >= 0) (harbours || (harbours = [])).push(R.id);
+  if (!harbours) return null;
+  const F = P.seaField(goal), walk = P.distAt(F, sq.x, sq.y);   // a sea field's land part is the walking distance
+  let best = null, bc = Infinity;
+  for (const id of harbours) {
+    const M = m.regions[id], sail = P.distTile(F, M.dock);
+    if (sail < 0) continue;
+    const toPier = P.distAt(P.field(M.pier), sq.x, sq.y);
+    if (toPier < 0) continue;
+    const c = toPier + (BOATS.boardCost >> 1) + sail;
+    if (c < bc) { bc = c; best = { h: id, pier: M.pier, dock: M.dock, cost: c }; }
+  }
+  if (!best || (walk >= 0 && bc >= walk * BOATS.preferSea)) return null;
+  return best;
+}
+
+// Whether nation n can get a squad standing at (x, y) to the goal tile at all, on foot or by sea.
+export function canGetTo(state, n, x, y, goal) {
+  if (goal < 0) return false;
+  if (state.path.distAt(state.path.field(goal), x, y) >= 0) return true;
+  return !!seaPlan(state, { n, x, y }, goal);
 }
 
 // How central a squad's place in the army block is (lower leads): front row first, then nearest the middle.
@@ -194,7 +241,8 @@ function freeSpot(state, sq, group, x, y, rx, ry, fx, fy) {
   const taken = (px, py) => {
     for (const o of state.squads) {
       if (o.n !== sq.n || o === sq || o.militia || o.st === 'rout' || group.includes(o)) continue;
-      const m = o.order.kind === 'move', ox = (m ? o.order.gx : o.x) - px, oy = (m ? o.order.gy : o.y) - py;
+      const m = o.order.kind === 'move', sea = m && o.order.sea;   // a squad bound for a harbour is really headed past it
+      const ox = (m ? (sea ? sea.gx : o.order.gx) : o.x) - px, oy = (m ? (sea ? sea.gy : o.order.gy) : o.y) - py;
       if (ox * ox + oy * oy < gap * gap) return true;
     }
     return false;
@@ -238,7 +286,7 @@ export function nearestHostile(state, n, x, y, r, role, from) {
   for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
     if (!(g.mask[cy * g.gw + cx] & foes)) continue;
     for (const s of g.cells[cy * g.gw + cx]) {
-      if (s.hp <= 0 || !hostile(state, n, s.n)) continue;
+      if (s.hp <= 0 || !hostile(state, n, s.n) || (from && s.ab)) continue;   // swords cannot reach a boat
       const dx = s.x - x, dy = s.y - y, d2 = dx * dx + dy * dy;
       if (d2 > r2) continue;
       let score = d2;
@@ -251,7 +299,7 @@ export function nearestHostile(state, n, x, y, r, role, from) {
 }
 
 // Up to k hostile soldiers within r of (x, y), nearest first.
-function hostilesNear(state, n, x, y, r, k) {
+function hostilesNear(state, n, x, y, r, k, ashore) {
   const g = state._grid, out = [];
   const x0 = Math.max(0, Math.floor((x - r) / CELL)), x1 = Math.min(g.gw - 1, Math.floor((x + r) / CELL));
   const y0 = Math.max(0, Math.floor((y - r) / CELL)), y1 = Math.min(g.gh - 1, Math.floor((y + r) / CELL));
@@ -259,7 +307,7 @@ function hostilesNear(state, n, x, y, r, k) {
   for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
     if (!(g.mask[cy * g.gw + cx] & foes)) continue;
     for (const s of g.cells[cy * g.gw + cx]) {
-      if (s.hp <= 0 || !hostile(state, n, s.n)) continue;
+      if (s.hp <= 0 || !hostile(state, n, s.n) || (ashore && s.ab)) continue;
       const dx = s.x - x, dy = s.y - y, d2 = dx * dx + dy * dy;
       if (d2 > r2) continue;
       // keep the k best in order (k is tiny)
@@ -286,7 +334,7 @@ function canReach(state, sq, x, y, straight) {
 // what they can reach.
 function engageable(state, sq, r) {
   const R = ROLES[sq.role], shoot = R.range * 0.95;
-  for (const { d2, s } of hostilesNear(state, sq.n, sq.x, sq.y, r, 4)) {
+  for (const { d2, s } of hostilesNear(state, sq.n, sq.x, sq.y, r, 4, shoot <= 0)) {
     if (sq.bandit && !inCamp(state, sq, s, 0)) continue;
     if (shoot > 0 && d2 <= shoot * shoot) return s;
     if (canReach(state, sq, s.x, s.y, Math.sqrt(d2))) return s;
@@ -370,7 +418,7 @@ function walk(state, s, tx, ty, step, g) {
       if (xx < 0 || xx >= g.gw) continue;
       for (const o of g.cells[yy * g.gw + xx]) {
         const ox = o.x - s.x, oy = o.y - s.y, d2 = ox * ox + oy * oy;
-        if (d2 >= REACH2 || o === s || o.hp <= 0) continue;
+        if (d2 >= REACH2 || o === s || o.hp <= 0 || o.ab) continue;
         const room = R.radius + ROLES[o.role].radius;
         // separation: overlapping bodies push apart; the firmer one gives less ground
         const min = room * 0.85;
@@ -426,13 +474,13 @@ export function updateSquads(state, hooks) {
     sq.px = sq.x; sq.py = sq.y; sq._f = null;
     const alive = sq._m.length;
     if (!alive) continue;
-    if (!P.open(sq.x, sq.y)) {   // a squad centre on rock or water moves to the nearest open ground
+    if (!sq.ab && !P.open(sq.x, sq.y)) {   // a squad centre on rock or water moves to the nearest open ground
       const i = P.nearestPassable(sq.x, sq.y);
       if (i >= 0) { sq.x = sq.px = (i % w) + 0.5; sq.y = sq.py = (i - (i % w)) / w + 0.5; }
     }
     if (--sq.engT <= 0) {
       sq.engT = 4;
-      if (sq.st !== 'rout' && sq.st !== 'reform') {
+      if (sq.st !== 'rout' && sq.st !== 'reform' && !sq.ab) {
         const R = ROLES[sq.role];
         const forced = sq.order.kind === 'move' && !sq.order.attack;
         let foe = forced ? null : engageable(state, sq, R.engage + (sq.bandit ? 2 : 0));
@@ -479,6 +527,7 @@ export function updateSquads(state, hooks) {
       if (P.open(nx, ny) && P.clearLine(sq.x, sq.y, nx, ny)) { sq.x = nx; sq.y = ny; }
       continue;
     }
+    if (sq.st === 'board' || sq.st === 'sail' || sq.st === 'land') { seaTick(state, sq, hooks); continue; }
     if (sq.st === 'idle') {
       sq.idleT++; sq.wt = 0;
       // re-face the ordered direction once arrived
@@ -489,6 +538,7 @@ export function updateSquads(state, hooks) {
     // moving or routing
     const o = sq.order;
     const dgx = o.gx - sq.x, dgy = o.gy - sq.y, dg = Math.sqrt(dgx * dgx + dgy * dgy);
+    if (o.sea && o.sea.leg === 0 && dg < 0.6 && sq.st === 'move') { sq.st = 'board'; sq.stT = Math.round(BOATS.board * TICK_RATE); continue; }
     if (dg < 0.35) {
       if (sq.st === 'rout') { sq.st = 'reform'; sq.stT = REFORM_TIME * TICK_RATE; hooks.event(state, { type: 'rally', n: sq.n, sq: sq.id, x: sq.x, y: sq.y }); }
       else sq.st = 'idle';
@@ -551,6 +601,70 @@ export function updateSquads(state, hooks) {
   }
 }
 
+// ------------------------------------------------------------ boats
+// Boarding at a harbour's pier, sailing along a sea field, and landing on a beach.
+function seaTick(state, sq, hooks) {
+  const o = sq.order, P = state.path, w = state.map.w;
+  if (!o.sea) { sq.st = sq.ab ? 'idle' : 'move'; return; }
+  if (sq.st === 'board') {
+    const R = state.regions[o.sea.h];
+    if (!R || R.owner !== sq.n || R.building !== 'harbour') {   // the harbour was lost on the way: think again
+      orderSquads(state, [sq], o.sea.gx, o.sea.gy, o.attack ? 'attack' : 'move');
+      if (sq.st === 'board') sq.st = 'move';
+      return;
+    }
+    if (--sq.stT > 0) return;
+    const d = o.sea.dock;
+    sq.ab = 1; sq.x = sq.px = (d % w) + 0.5; sq.y = sq.py = (d - (d % w)) / w + 0.5;
+    o.sea.leg = 1; sq.st = 'sail';
+    hooks.event(state, { type: 'board', n: sq.n, sq: sq.id, x: sq.x, y: sq.y, region: o.sea.h });
+    return;
+  }
+  if (sq.st === 'land') {
+    if (--sq.stT > 0) return;
+    const L = o.sea.land, lx = (L % w) + 0.5, ly = (L - (L % w)) / w + 0.5;
+    hooks.event(state, { type: 'landed', n: sq.n, sq: sq.id, x: lx, y: ly, bx: sq.x, by: sq.y, fx: sq.fx, fy: sq.fy, age: nationAge(state, sq.n) });
+    sq.ab = 0; sq.x = sq.px = lx; sq.y = sq.py = ly;
+    for (const s of sq._m) {
+      s.ab = 0;
+      const k = s.slot, ox = ((k % 3) - 1) * 0.35, oy = ((Math.floor(k / 3) % 3) - 1) * 0.35;
+      const x = lx + ox, y = ly + oy, ok = passableAt(state, x, y) && P.clearLine(lx, ly, x, y);
+      s.x = s.px = ok ? x : lx; s.y = s.py = ok ? y : ly;
+    }
+    sq.order = { ...o, goal: o.sea.fgoal, gx: o.sea.gx, gy: o.sea.gy, route: -1, sea: null };
+    sq.st = 'move';
+    return;
+  }
+  // sailing
+  const F = P.seaField(o.sea.goal), step = P.seaStep(F, sq.x, sq.y, PATHING.look);
+  if (!step) { sq.st = 'idle'; sq.order = { ...o, kind: 'idle', sea: null, fx: sq.fx, fy: sq.fy }; return; }   // no way on: wait afloat
+  if (step.land >= 0) { sq.st = 'land'; sq.stT = Math.round(BOATS.land * TICK_RATE); o.sea.land = step.land; return; }
+  const v = BOATS.speed[nationAge(state, sq.n)] * DT;
+  const dx = step.x - sq.x, dy = step.y - sq.y, d = Math.sqrt(dx * dx + dy * dy);
+  if (d > 1e-6) {
+    sail(state, sq, dx / d, dy / d, d < v ? d : v);
+    sq.fx = sq.fx * 0.8 + dx / d * 0.2; sq.fy = sq.fy * 0.8 + dy / d * 0.2;
+    const l = Math.sqrt(sq.fx * sq.fx + sq.fy * sq.fy) || 1; sq.fx /= l; sq.fy /= l;
+  }
+  // boats keep a little room between them
+  for (const b of state.squads) {
+    if (b === sq || !b.ab) continue;
+    const bx = sq.x - b.x, by = sq.y - b.y, b2 = bx * bx + by * by;
+    if (b2 >= 0.81 || b2 < 1e-8) continue;
+    const bd = Math.sqrt(b2), push = (0.9 - bd) * 0.12;
+    sail(state, sq, bx / bd, by / bd, push);
+  }
+}
+
+// Move a boat by `step` along (ux, uy), sliding along coasts instead of running aground.
+function sail(state, o, ux, uy, step) {
+  const nx = o.x + ux * step, ny = o.y + uy * step, P = state.path;
+  if (P.wet(nx, ny)) { o.x = nx; o.y = ny; return step; }
+  if (ux * ux > 1e-6 && P.wet(nx, o.y)) { o.x = nx; return step; }
+  if (uy * uy > 1e-6 && P.wet(o.x, ny)) { o.y = ny; return step; }
+  return 0;
+}
+
 // ------------------------------------------------------------ soldier update
 export function updateSoldiers(state, hooks) {
   const sqById = state._sq, g = state._grid, P = state.path;
@@ -561,6 +675,14 @@ export function updateSoldiers(state, hooks) {
     if (s.atk > 0) s.atk--;
     if (s.hit > 0) s.hit--;
     const sq = sqById.get(s.sq); if (!sq) continue;
+    if (sq.ab) {   // aboard: seated in rows along the boat, facing the way it sails
+      const k = s.slot, along = (1.5 - (k % 4)) * 0.17, side = ((Math.floor(k / 4) % 3) - 1) * 0.13;
+      s.ab = 1; s.ms = 1; s.tgt = -1; s.mv = sq.st === 'sail' ? 1 : 0; s.det = 0;
+      s.x = sq.x + sq.fx * along - sq.fy * side; s.y = sq.y + sq.fy * along + sq.fx * side;
+      s.face = sq.fx < 0 ? -1 : 1;
+      continue;
+    }
+    if (s.ab) s.ab = 0;
     if (!P.open(s.x, s.y)) {   // never stand inside rock or water
       const i = P.nearestPassable(s.x, s.y);
       if (i >= 0) { s.x = s.px = (i % state.map.w) + 0.5; s.y = s.py = (i - (i % state.map.w)) / state.map.w + 0.5; }

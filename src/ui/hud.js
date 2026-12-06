@@ -211,12 +211,12 @@ export class Hud {
         html += `<div class="row"><button class="btn sm" data-act="develop" ${why ? 'aria-disabled="true"' : ''} data-title="Develop to level ${R.level + 1} (E)" data-tip="Feed the town to grow it now: +${gain}% yield and a bigger militia. Towns also grow by themselves in peace time." ${why ? `data-why="${esc(why)}"` : ''}>${icon('star', 16)} Develop<span class="costs">${costHtml(developCost(st, me, R))}</span></button></div>`;
       }
       if (!R.capital && !R.building && !R.build) {
-        html += `<div class="sub">Build (one per region)</div><div class="row wrap">` + Object.entries(BUILDINGS).map(([k, B]) => {
+        html += `<div class="sub">Build (one per region)</div><div class="row wrap">` + Object.entries(BUILDINGS).filter(([, B]) => !B.coastal || M.pier >= 0).map(([k, B]) => {
           const why = validate(st, { p: me, type: 'build', region: rid, kind: k });
           return `<button class="btn sm" data-act="build" data-kind="${k}" ${why ? 'aria-disabled="true"' : ''} data-title="${B.name} (${B.key})" data-tip="${B.desc}" ${why ? `data-why="${esc(why)}"` : ''}>${icon(k, 18)} ${B.name}<span class="costs">${costHtml(buildingCost(st, me, k))}</span></button>`;
         }).join('') + `</div>`;
       }
-      const canRecruit = R.capital || (R.building && R.building !== 'fort' && R.building !== 'market' && !R.build);
+      const canRecruit = R.capital || ((R.building === 'barracks' || R.building === 'workshop') && !R.build);
       if (canRecruit) {
         const roles = R.building === 'workshop' ? ['siege'] : ['line', 'ranged', 'shock'];
         html += `<div class="sub">Recruit</div><div class="row wrap">` + roles.map(role => {
@@ -241,7 +241,7 @@ export class Hud {
     else if (st.mode === 'battle') h = ui.selected.size ? 'Right-click to send your squads · Shift-click adds a squad · H holds' : 'Click a banner to select a squad · Q selects your whole army · Drag to move the map · Scroll to zoom';
     else if (this.rallyMode) h = 'Click the map to place your rally flag. Esc cancels.';
     else if (ui.selected.size) h = 'Right-click to attack-move · Ctrl+right-click to march · H holds · Esc deselects';
-    else if (ui.region >= 0) h = 'Keys: C claim · E develop · B F K G build · 1 2 3 4 recruit · T advance age';
+    else if (ui.region >= 0) h = 'Keys: C claim · E develop · B F K G P build · 1 2 3 4 recruit · T advance age';
     else h = 'Click a region to claim or build · Click a banner to select a squad (Q: all) · Drag to move the map';
     this.set('hHint', h);
   }
@@ -322,7 +322,7 @@ export class Hud {
     }
     if (rid >= 0) {
       const map = { c: ['claim'], b: ['build', 'barracks'], f: ['build', 'fort'], g: ['build', 'workshop'], e: ['develop'] };
-      const a = map[k] || (k === 'k' ? ['build', 'market'] : null);
+      const a = map[k] || (k === 'k' ? ['build', 'market'] : k === 'p' ? ['build', 'harbour'] : null);
       if (a) {
         const cmd = a[0] === 'build' ? { type: 'build', region: rid, kind: a[1] } : { type: a[0], region: rid };
         const why = validate(st, { p: this.me, ...cmd });
@@ -354,10 +354,21 @@ export class Hud {
       else if (e.type === 'offer' && e.to === me) this.offer(e);
       else if (e.type === 'recruited' && e.n === me) this.miniDirty = true;
       else if (e.type === 'loot' && e.n === me) this.game.renderer.fx.text(e.x, e.y - 1, e.text, '#ffd24a');
+      else if (e.type === 'landed' && e.n !== me && atWar(st, me, e.n)) this.enemyLanding(e);
       if (e.type === 'captured' || e.type === 'claimed') this.miniDirty = true;
     }
   }
-  pushFeed(text, kind, n) {
+  // an enemy boat beached on our land: say where, at most once a region every 20 seconds
+  enemyLanding(e) {
+    const st = this.st, m = st.map, rid = m.region[Math.floor(e.y) * m.w + Math.floor(e.x)], R = st.regions[rid];
+    if (!R || R.owner !== this.me) return;
+    this._landed = this._landed || new Map();
+    if (this.t - (this._landed.get(rid) || -1e9) < 20000) return;
+    this._landed.set(rid, this.t);
+    this.pushFeed(`${nameOf(st, e.n)} landed troops at ${m.regions[rid].name}.`, 'war', e.n);
+    this.game.audio && this.game.audio.ui('alarm');
+  }
+    pushFeed(text, kind, n) {
     const f = this.$('hFeed');
     const d = document.createElement('div');
     d.className = 'fi ' + (kind || '');
@@ -425,7 +436,7 @@ export class Hud {
       ${single ? `<button class="btn" data-act="save">Save game</button><button class="btn" data-act="load">Load game</button>` : ''}
       ${this.st.mode !== 'battle' && this.st.mode !== 'tutorial' ? `<button class="btn" data-act="surrender">Surrender</button>` : ''}
       <button class="btn" data-act="quit">Quit to title</button></div>
-      <div class="tiny keys">Keys: Q army · H hold · 1–4 recruit · C claim · E develop · B F K G build · T age · R rally · N nations · Space pause · M sound</div>`);
+      <div class="tiny keys">Keys: Q army · H hold · 1–4 recruit · C claim · E develop · B F K G P build · T age · R rally · N nations · Space pause · M sound</div>`);
   }
   showDoctrine() {
     const N = this.N; if (this.doctrineDone === N.age) return;

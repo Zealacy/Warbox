@@ -6,6 +6,7 @@ import { TILE, MARGIN, renderPlate, renderTerritory, paintBoard, paintTerritory,
 import { UnitSprites, PX, roleGlyph } from './sprites.js';
 import { Particles } from './particles.js';
 import { drawTown, TownSprites } from './towns.js';
+import { BoatSprites, drawBoat, drawJetty } from './boats.js';
 
 export class Renderer {
   constructor(canvas) {
@@ -13,6 +14,9 @@ export class Renderer {
     this.g = canvas.getContext('2d');
     this.sprites = new UnitSprites();
     this.towns = new TownSprites();
+    this.boats = new BoatSprites();
+    this.ghosts = [];          // empty boats pulling away after a landing, and boats going down
+    this.afloat = null;
     this.fx = new Particles();
     this.cam = { x: 0, y: 0, zoom: 1 };
     this.time = 0;
@@ -37,6 +41,7 @@ export class Renderer {
     this.colorOf = colorOfNation;
     this.plate = renderPlate(map);
     this.territoryCanvas = null; this.terrVer = -1; this._groundKey = ""; this.owners = null; this.terrDirty = null; this.terrPainted = -1; this.regionBoxes = null;
+    this.ghosts = []; this.afloat = null;
     this.chunks = new Map(); this.oldChunks = null; this.chunkLvl = 0; this.chunkWant = 0; this.chunkSince = 0; this.chunkQueue = []; this.chunkVer = 0;
     this.fitCamera();
   }
@@ -51,6 +56,7 @@ export class Renderer {
   get ppt() { return TILE * this.cam.zoom; }
   toScreen(x, y) { const p = this.ppt; return [(x - this.cam.x) * p + this.w / 2, (y - this.cam.y) * p + this.h / 2]; }
   toWorld(sx, sy) { const p = this.ppt; return [(sx - this.w / 2) / p + this.cam.x, (sy - this.h / 2) / p + this.cam.y]; }
+  wet(x, y) { const m = this.map, tx = Math.floor(x), ty = Math.floor(y); return tx >= 0 && ty >= 0 && tx < m.w && ty < m.h && m.tiles[ty * m.w + tx] <= 1; }
 
   zoomAt(sx, sy, factor) {
     const [wx, wy] = this.toWorld(sx, sy);
@@ -72,7 +78,12 @@ export class Renderer {
     const fx = this.fx, col = n => this.colorOf[n] ?? 0;
     for (const e of events) {
       switch (e.type) {
-        case 'die': fx.fallen(e.x, e.y, col(e.n), e.age, e.role, e.face, this.sprites); break;
+        case 'die': if (this.wet(e.x, e.y)) fx.splash(e.x, e.y, false); else fx.fallen(e.x, e.y, col(e.n), e.age, e.role, e.face, this.sprites); break;
+        case 'board': fx.splash(e.x, e.y, true); break;
+        case 'landed':
+          fx.splash(e.bx, e.by, true); for (let i = 0; i < 3; i++) fx.dust(e.x, e.y);
+          this.ghosts.push({ kind: 'leave', x: e.bx, y: e.by, fx: -e.fx, fy: -e.fy, color: col(e.n), age: e.age, t0: this.time, life: 2.6, seed: e.sq });
+          break;
         case 'melee': if (Math.random() < 0.5) fx.spark(e.x, e.y); break;
         case 'fire':
           if (e.kind !== 'arrow') { fx.flash(e.x + (e.tx > e.x ? 0.3 : -0.3), e.y); if (Math.random() < 0.5 || e.role === 'siege') fx.smoke(e.x, e.y, e.role === 'siege'); }
@@ -122,29 +133,41 @@ export class Renderer {
         if (!ui.selected.has(sq.id)) continue;
         const col = NATION_COLORS[this.colorOf[sq.n] ?? 0];
         g.strokeStyle = rgba('#ffffff', 0.9); g.lineWidth = 2;
-        for (const s of sq._m) {
+        if (sq.ab) {   // one ring around the boat
+          const [sx, sy] = this.toScreen(sq.px + (sq.x - sq.px) * alpha, sq.py + (sq.y - sq.py) * alpha);
+          g.beginPath(); g.ellipse(sx, sy, 0.82 * ppt, 0.3 * ppt, 0, 0, 6.283); g.stroke();
+        } else for (const s of sq._m) {
           const [sx, sy] = this.toScreen(s.px + (s.x - s.px) * alpha, s.py + (s.y - s.py) * alpha);
           const r = ROLES[s.role].radius * ppt * 1.05;
           g.beginPath(); g.ellipse(sx, sy, r * 1.2, r * 0.55, 0, 0, 6.283); g.stroke();
         }
-        if (sq.order.kind === 'move' || sq.st === 'move') {
-          const [ax, ay] = this.toScreen(sq.x, sq.y), [gx, gy] = this.toScreen(sq.order.gx, sq.order.gy);
+        const o = sq.order, sea = o.sea;
+        if (o.kind === 'move' || sq.st === 'move' || sea) {   // the way it is going: by a harbour when it goes by sea
+          const [ax, ay] = this.toScreen(sq.x, sq.y), [gx, gy] = this.toScreen(o.gx, o.gy);
           g.setLineDash([6, 6]); g.strokeStyle = rgba(col.light, 0.8); g.lineWidth = 2;
-          g.beginPath(); g.moveTo(ax, ay); g.lineTo(gx, gy); g.stroke(); g.setLineDash([]);
+          g.beginPath(); g.moveTo(ax, ay); g.lineTo(gx, gy);
+          if (sea && sea.leg === 0) { const [fx, fy] = this.toScreen(sea.gx, sea.gy); g.lineTo(fx, fy); }
+          g.stroke(); g.setLineDash([]);
         }
       }
     }
 
-    // y-sorted world objects: towns and soldiers
+    // y-sorted world objects: towns, boats and soldiers
     const list = this.sorted; list.length = 0;
     const margin = 2;
     const [wx0, wy0] = this.toWorld(-60, -60), [wx1, wy1] = this.toWorld(this.w + 60, this.h + 90);
     if (state.regions) for (const R of state.regions) {
       const M = this.map.regions[R.id];
+      if (R.building === 'harbour' && !R.build && M.dock >= 0) {   // jetties lie on the water, under everything
+        const dx = M.dock % this.map.w, dy = Math.floor(M.dock / this.map.w), N = R.owner > 0 ? state.nations[R.owner] : null;
+        if (dx > wx0 - margin && dx < wx1 + margin && dy > wy0 - margin && dy < wy1 + margin) drawJetty(g, this, M, N ? N.age : 0, this.colorOf[R.owner] ?? 0, this.time);
+      }
       if (M.cx < wx0 - margin || M.cx > wx1 + margin || M.cy < wy0 - margin || M.cy > wy1 + margin) continue;
       list.push({ y: M.cy + 0.2, town: R, M });
     }
+    this.boatsOnBoard(state, list, alpha, wx0, wy0, wx1, wy1);
     for (const s of state.soldiers) {
+      if (s.ab) continue;   // seated in a boat
       const x = s.px + (s.x - s.px) * alpha, y = s.py + (s.y - s.py) * alpha;
       if (x < wx0 || x > wx1 || y < wy0 || y > wy1) continue;
       list.push({ y, x, s });
@@ -157,6 +180,7 @@ export class Renderer {
     let lastKey = -1, P = null, B = null;
     for (const it of list) {
       if (it.town) { drawTown(g, this, state, it.town, it.M, ppt, t); continue; }
+      if (it.boat || it.ghost) { this.drawBoatItem(g, state, it, t); continue; }
       const s = it.s, N = state.nations[s.n];
       const color = this.colorOf[s.n] ?? 0, age = N ? N.age : 0, key = color * 4 + age;
       if (key !== lastKey) { P = SP.page(color, age); B = P ? null : SP.sheet(color, age, true); lastKey = key; }
@@ -199,7 +223,7 @@ export class Renderer {
       const [sx, sy0] = this.toScreen(ax, ay);
       if (sx < -40 || sx > this.w + 40 || sy0 < -60 || sy0 > this.h + 60) continue;
       const rows = Math.ceil(sq.size / Math.min(ROLES[sq.role].cols, sq.size)), depth = rows * ROLES[sq.role].spacing;
-      const sy = sy0 - Math.max(30, (depth / 2 + 1.1) * ppt);
+      const sy = sy0 - Math.max(30, (sq.ab ? 1.3 : depth / 2 + 1.1) * ppt);
       const sel = ui.selected && ui.selected.has(sq.id);
       this.drawBanner(g, sq, sx, sy, sel, state);
       this.banners.push({ id: sq.id, x: sx, y: sy, n: sq.n });
@@ -393,6 +417,51 @@ export class Renderer {
       if (y === h - 1 || region[i + w] !== rid) { g.moveTo(sx, sy + p); g.lineTo(sx + p, sy + p); }
     }
     g.stroke();
+  }
+
+  // Boats afloat, and ghosts: empty boats pulling away from a beach, and boats going down with all hands.
+  boatsOnBoard(state, list, alpha, wx0, wy0, wx1, wy1) {
+    const afloat = new Map();
+    for (const sq of state.squads) {
+      if (!sq.ab || !sq._m.length) continue;
+      afloat.set(sq.id, sq);
+      const x = sq.px + (sq.x - sq.px) * alpha, y = sq.py + (sq.y - sq.py) * alpha;
+      if (x < wx0 - 1 || x > wx1 + 1 || y < wy0 || y > wy1 + 1) continue;
+      list.push({ y, x, boat: sq });
+    }
+    if (this.afloat && this.afloatOf === state) for (const [id, sq] of this.afloat) {
+      if (afloat.has(id) || !sq.ab) continue;   // still afloat, or landed (the landing makes its own ghost)
+      const N = state.nations[sq.n];
+      this.ghosts.push({ kind: 'sink', x: sq.x, y: sq.y, fx: sq.fx, fy: sq.fy, color: this.colorOf[sq.n] ?? 0, age: N ? N.age : 0, t0: this.time, life: 1.8, seed: id });
+    }
+    this.afloat = afloat; this.afloatOf = state;
+    let w = 0;
+    for (const gh of this.ghosts) {
+      const u = (this.time - gh.t0) / gh.life;
+      if (u >= 1 || u < 0) continue;
+      this.ghosts[w++] = gh;
+      const x = gh.kind === 'leave' ? gh.x + gh.fx * u * 1.1 : gh.x, y = gh.kind === 'leave' ? gh.y + gh.fy * u * 1.1 : gh.y;
+      if (x < wx0 - 1 || x > wx1 + 1 || y < wy0 || y > wy1 + 1) continue;
+      list.push({ y, x, ghost: gh, u });
+    }
+    this.ghosts.length = w;
+  }
+  drawBoatItem(g, state, it, t) {
+    const [sx, sy] = this.toScreen(it.x, it.y);
+    if (it.ghost) {
+      const gh = it.ghost, m = this.boats.get(gh.color, gh.age, gh.fx < 0 ? -1 : 1, 0);
+      if (gh.kind === 'leave') drawBoat(g, this, m, sx, sy, gh.fx, gh.fy, t, gh.seed, { moving: true, alpha: Math.min(1, (1 - it.u) * 2.5) });
+      else {
+        drawBoat(g, this, m, sx, sy, gh.fx, gh.fy, t, gh.seed, { sink: it.u, alpha: Math.min(1, (1 - it.u) * 3) });
+        if (Math.random() < 0.3) this.fx.splash(gh.x + (Math.random() - 0.5) * 0.8, gh.y, false);
+      }
+      return;
+    }
+    const sq = it.boat, N = state.nations[sq.n], m = this.boats.get(this.colorOf[sq.n] ?? 0, N ? N.age : 0, sq.fx < 0 ? -1 : 1, sq._m.length);
+    drawBoat(g, this, m, sx, sy, sq.fx, sq.fy, t, sq.id, { moving: sq.st === 'sail' && (sq.x !== sq.px || sq.y !== sq.py) });
+    for (const s of sq._m) if (s.hit > 2) {   // under fire: a flash over the crew
+      g.fillStyle = 'rgba(255,255,255,0.45)'; g.beginPath(); g.ellipse(sx, sy - 0.35 * this.ppt, 0.5 * this.ppt, 0.22 * this.ppt, 0, 0, 6.283); g.fill(); break;
+    }
   }
 
   drawBanner(g, sq, x, y, sel, state) {

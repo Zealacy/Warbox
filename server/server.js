@@ -120,7 +120,7 @@ function connect(ws) {
       case 'create': {
         leave();
         const mode = m.mode === '2v2' ? '2v2' : '1v1', size = mode === '2v2' ? 4 : 2;
-        room = { code: newCode(), mode, size, mapType: ['continent', 'highlands', 'rivers'].includes(m.mapType) ? m.mapType : 'continent', phase: 'lobby',
+        room = { code: newCode(), mode, size, mapType: ['continent', 'highlands', 'rivers', 'islands'].includes(m.mapType) ? m.mapType : 'continent', phase: 'lobby',
           slots: new Array(size).fill(null), host: 1, turn: 0, log: [], pending: [], hashes: new Map(), paused: null, rematch: new Set(), seed: '', created: Date.now() };
         rooms.set(room.code, room);
         me = addPlayer(room, ws, m.name);

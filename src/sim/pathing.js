@@ -5,8 +5,10 @@
 //     whenever terrain blocks their straight line, so they walk around obstacles instead of pressing into them.
 //   Clear lines: whether a straight walk between two points crosses only passable tiles. Squads and soldiers
 //     follow the furthest point of their path that they can walk to in a straight line ("string pulling").
+//   Sea fields (whole map): land and sailable water together. Boats may land on any beach, but nobody may put to sea
+//     inside a field: squads board only at a harbour, which the route planner chooses (see units.js).
 // Paths keep a margin from mountains and water when a short detour allows, so formations do not scrape walls.
-import { PATHING } from '../config.js';
+import { PATHING, BOATS } from '../config.js';
 
 const DIRS = [[1, 0, 10], [-1, 0, 10], [0, 1, 10], [0, -1, 10], [1, 1, 14], [-1, 1, 14], [1, -1, 14], [-1, -1, 14]];
 const FAR = 0x3fffffff;
@@ -16,6 +18,7 @@ export class Pathing {
     this.map = map;
     this.cache = new Map();   // goal tile -> whole-map field
     this.locals = new Map();  // goal tile -> local field
+    this.seas = new Map();    // goal tile -> whole-map sea field
     this.clock = 0;
     this.tick = -1; this.keys = new Set();   // local fields asked for this tick (the per-tick budget)
     this.pen = clearance(map);
@@ -30,6 +33,7 @@ export class Pathing {
     return Math.floor(y) * w + Math.floor(x);
   }
   open(x, y) { const i = this.tileAt(x, y); return i >= 0 && this.map.cost[i] > 0; }
+  wet(x, y) { const i = this.tileAt(x, y); return i >= 0 && this.map.sea[i] > 0; }
 
   // Nearest passable tile to a point (used when an order targets water or a mountain).
   nearestPassable(x, y) {
@@ -52,8 +56,8 @@ export class Pathing {
   // ------------------------------------------------------------ clear lines
   // True when a point walking straight from (x0, y0) to (x1, y1) only crosses passable tiles.
   // A line through the exact corner of four tiles needs both side tiles open (no squeezing between rocks).
-  clearLine(x0, y0, x1, y1) {
-    const { w, h, cost } = this.map;
+  clearLine(x0, y0, x1, y1, grid) {
+    const { w, h } = this.map, cost = grid || this.map.cost;
     if (x0 < 0 || y0 < 0 || x1 < 0 || y1 < 0 || x0 >= w || y0 >= h || x1 >= w || y1 >= h) return false;
     let x = Math.floor(x0), y = Math.floor(y0);
     const ex = Math.floor(x1), ey = Math.floor(y1);
@@ -95,6 +99,95 @@ export class Pathing {
     this.cache.set(goal, f);
     if (this.cache.size > PATHING.fieldCache) evict(this.cache);
     return f;
+  }
+
+  // ------------------------------------------------------------ sea fields
+  seaField(goal) {
+    let f = this.seas.get(goal);
+    if (f) { f.used = ++this.clock; return f; }
+    f = this.buildSea(goal);
+    f.used = ++this.clock;
+    this.seas.set(goal, f);
+    if (this.seas.size > PATHING.seaCache) evict(this.seas);
+    return f;
+  }
+
+  // Dijkstra from a land goal over land and sailable water. Walking costs what it costs in build(); a sea step costs
+  // BOATS.seaCost; stepping from water onto land (landing) costs half of BOATS.boardCost on top. Water is never entered
+  // from land here, so every land tile's distance is its walking distance and a squad at sea finds its best beach.
+  buildSea(goal) {
+    const { w, h, cost, sea } = this.map, pen = this.pen, n = w * h;
+    const dist = new Int32Array(n).fill(FAR), next = new Int32Array(n).fill(-1);
+    const f = { goal, x0: 0, y0: 0, x1: w - 1, y1: h - 1, lw: w, dist, next, used: 0, sea: true };
+    if (goal < 0 || cost[goal] === 0) return f;
+    const hd = this.hd, hi = this.hi; let size = 0;
+    const push = (d, i) => {
+      let k = size++;
+      while (k > 0) {
+        const p = (k - 1) >> 1;
+        if (hd[p] < d || (hd[p] === d && hi[p] <= i)) break;
+        hd[k] = hd[p]; hi[k] = hi[p]; k = p;
+      }
+      hd[k] = d; hi[k] = i;
+    };
+    const land = (BOATS.boardCost / 2) | 0, sc = BOATS.seaCost;
+    dist[goal] = 0; push(0, goal);
+    while (size > 0) {
+      const d = hd[0], i = hi[0];
+      const ld = hd[--size], li = hi[size];
+      if (size > 0) {
+        let k = 0;
+        for (;;) {
+          const l = 2 * k + 1, r = l + 1; let m = -1, md = ld, mi = li;
+          if (l < size && (hd[l] < md || (hd[l] === md && hi[l] < mi))) { m = l; md = hd[l]; mi = hi[l]; }
+          if (r < size && (hd[r] < md || (hd[r] === md && hi[r] < mi))) { m = r; md = hd[r]; mi = hi[r]; }
+          if (m < 0) break;
+          hd[k] = md; hi[k] = mi; k = m;
+        }
+        hd[k] = ld; hi[k] = li;
+      }
+      if (d !== dist[i]) continue;
+      const x = i % w, y = (i - x) / w, onLand = cost[i] > 0, enter = onLand ? cost[i] + pen[i] : 0;
+      for (let k = 0; k < 8; k++) {
+        const D = DIRS[k], nx = x + D[0], ny = y + D[1];
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        const j = ny * w + nx;
+        let step;
+        if (onLand) {
+          if (cost[j] > 0) {          // walk j -> i
+            if (k >= 4 && (cost[y * w + nx] === 0 || cost[ny * w + x] === 0)) continue;
+            step = (D[2] * enter) / 10 | 0;
+          } else if (sea[j] && k < 4) step = enter + land;   // land from j onto i
+          else continue;
+        } else {
+          if (!sea[j]) continue;      // sail j -> i (never put to sea from land)
+          if (k >= 4 && (!sea[y * w + nx] || !sea[ny * w + x])) continue;
+          step = (D[2] * sc) / 10 | 0;
+        }
+        const nd = d + step;
+        if (nd < dist[j]) { dist[j] = nd; next[j] = i; push(nd, j); }
+      }
+    }
+    return f;
+  }
+
+  // Where a boat at (x, y) on a sea field should steer: the furthest water point along the field, within `look` tiles,
+  // reachable in a straight line over water. `land` is the beach tile when the field's next step from here goes ashore.
+  seaStep(f, x, y, look) {
+    const w = this.map.w, sea = this.map.sea, i = this.tileAt(x, y);
+    if (i < 0 || f.dist[i] >= FAR) return null;
+    const n0 = f.next[i];
+    if (n0 >= 0 && !sea[n0]) return { x: (n0 % w) + 0.5, y: (n0 - (n0 % w)) / w + 0.5, land: n0 };
+    let j = i, best = null, first = null;
+    for (let k = 0; k < look; k++) {
+      const nj = f.next[j]; if (nj < 0 || !sea[nj]) break;
+      j = nj;
+      const px = (j % w) + 0.5, py = (j - (j % w)) / w + 0.5;
+      if (!first) first = { x: px, y: py, land: -1 };
+      if (this.clearLine(x, y, px, py, sea)) best = { x: px, y: py, land: -1 };
+      else if (best) break;
+    }
+    return best || first;
   }
 
   // ------------------------------------------------------------ local fields
@@ -180,6 +273,8 @@ export class Pathing {
     return k < 0 || f.dist[k] >= FAR ? -1 : f.dist[k];
   }
   nextTile(f, i) { const k = this.slot(f, i); return k < 0 ? -1 : f.next[k]; }
+  // Cost from map tile i to the field's goal, or -1 when there is no way.
+  distTile(f, i) { const k = this.slot(f, i); return k < 0 || f.dist[k] >= FAR ? -1 : f.dist[k]; }
 
   // The furthest point along the field from (x, y), within `look` tiles, that can be walked to in a straight line
   // (with `half` tiles of clearance on each side). Null when (x, y) has no way to the goal.

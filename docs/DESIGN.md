@@ -14,7 +14,7 @@ The world is a hand-made diorama in a wooden box, and your nation is an army of 
    - **Wood** buys expansion, buildings and siege.
    - **Gold** recruits soldiers and buys the next age.
    - A surplus can be **traded** at half value (100 for 50), so lopsided land is never a dead end, but the right land is always better.
-3. **Build** one structure per region: a **Barracks** (recruit here), a **Fort** (towers, blocks capture), a **Market** (gold) or a **Workshop** (siege). Where you put each one is the strategy.
+3. **Build** one structure per region: a **Barracks** (recruit here), a **Fort** (towers, blocks capture), a **Market** (gold), a **Workshop** (siege) or a **Harbour** (on the coast: squads sail from it to any beach, and land across a strait becomes claimable). Where you put each one is the strategy.
 4. **Fight** with squads of 2 to 12 toys in four roles: Line beats Shock, Shock beats Ranged and Siege, Ranged beats Line, and Siege breaks forts and capitals. Right-click a place to send them; they fight on their own. Beaten squads run home, and barracks refill them.
 5. **Advance** an age (Medieval → Gunpowder → Industrial → Modern). Units grow stronger and change look, and you pick one of two doctrines.
 6. **Win** by taking every rival capital (Conquest) or holding 65% of the map for 45 seconds (Domination). Late in a match the pressure rises, so stalemates break and every match ends.
@@ -28,7 +28,7 @@ The world is a hand-made diorama in a wooden box, and your nation is an army of 
 
 ## Art direction: "Painted Toy Diorama"
 
-- **The board** sits in a wooden box on a dark table. Land is a raised plate with rounded coasts, a visible cliff edge, white surf and an ink outline. Plains are felt green with tufts and flowers; trees are shaded clustered canopies, hills are lit domes and mountains are faceted grey with snow caps. Food regions show crop fields, wood regions log piles and gold regions ore. Water deepens from turquoise shallows to deep blue, with painted wave strokes.
+- **The board** sits in a wooden box on a dark table. Land is a raised plate with rounded coasts, a visible cliff edge, white surf and an ink outline. Plains are felt green with tufts and flowers; trees are shaded clustered canopies, hills are lit domes and mountains are faceted grey with snow caps. Food regions show crop fields, wood regions log piles and gold regions ore. Water deepens from turquoise shallows to deep blue, with painted wave strokes. Squads at sea ride in a boat of their age (longship, galleon, steamer, landing craft) with the soldiers seated aboard; boats bob, leave a wake, and cannot fight.
 - **Nations** are eight bold plastic-toy colours (crimson, cobalt, amber, jade, violet, rose, teal, onyx) with dark ink outlines and a flat highlight. Owned regions are edged with thick coloured borders like fences on a game board.
 - **Units** are shaded painted figurines on round team-coloured bases, in the same three-quarter view and upper-left light as the buildings. Each role keeps a clear silhouette per age (spear, bow, knight, catapult; pike, musket, cuirassier, cannon; rifle, machine gun, armoured car, howitzer; assault rifle, launcher, tank, rocket truck), and each age has its own uniform and headgear. They step as they march, strike when they attack, flash when hit and topple over when killed.
 - **Effects** are cartoon smoke puffs, sparks and arcing shells; captures throw confetti and new ages sweep a shockwave of colour.

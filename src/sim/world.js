@@ -91,10 +91,17 @@ function withinTown(state, R, x, y, r) { const M = state.map.regions[R.id]; retu
 function structureHostile(state, R, n) { return R.hp > 0 && R.owner > 0 && (R.capital || R.building === 'fort') && hostile(state, n, R.owner); }
 export function enemyNearTown(state, R, n, r) {
   const M = state.map.regions[R.id];
-  return countNear(state, M.cx, M.cy, r, s => hostile(state, n, s.n)) > 0;
+  return countNear(state, M.cx, M.cy, r, s => !s.ab && hostile(state, n, s.n)) > 0;   // boats passing offshore do not count
 }
 export function ownedRegions(state, n) { return state.regions.filter(R => R.owner === n); }
-export function isAdjacentToOwned(state, rid, n) { return state.map.regions[rid].adj.some(a => state.regions[a].owner === n); }
+export function hasHarbour(state, n) { return state.regions.some(R => R.owner === n && R.building === 'harbour' && !R.build); }
+// Next to a nation's land: across a border, or across a narrow strait once the nation has a harbour.
+export function isAdjacentToOwned(state, rid, n) {
+  const M = state.map.regions[rid];
+  if (M.adj.some(a => state.regions[a].owner === n)) return true;
+  return M.seaAdj.length > 0 && M.seaAdj.some(a => state.regions[a].owner === n) && hasHarbour(state, n);
+}
+export function acrossTheSea(state, rid, n) { return state.map.regions[rid].seaAdj.some(a => state.regions[a].owner === n); }
 
 export function costMult(state, n, role) {
   const N = state.nations[n]; let m = AGES[N.age].costMult;
@@ -302,7 +309,7 @@ function tickRegion(state, R) {
   // reinforcement at barracks and the capital
   if ((R.building === 'barracks' || R.capital) && !R.build && state.tick % Math.round(REINFORCE.interval * TICK_RATE) === R.id % 10 && !enemyClose) {
     for (const sq of state.squads) {
-      if (sq.n !== R.owner || sq.militia || sq._m.length >= sq.size || sq.st === 'fight' || sq.st === 'rout') continue;
+      if (sq.n !== R.owner || sq.militia || sq._m.length >= sq.size || sq.st === 'fight' || sq.st === 'rout' || sq.ab) continue;
       if ((sq.x - M.cx) ** 2 + (sq.y - M.cy) ** 2 > 16) continue;
       const full = recruitCost(state, R.owner, sq.role), c = {};
       for (const [k, v] of Object.entries(full)) c[k] = Math.ceil(v / sq.size * REINFORCE.costShare);
@@ -324,7 +331,7 @@ function tickCapture(state, R, M) {
   const x0 = Math.max(0, Math.floor((M.cx - r) / cell)), x1 = Math.min(g.gw - 1, Math.floor((M.cx + r) / cell));
   const y0 = Math.max(0, Math.floor((M.cy - r) / cell)), y1 = Math.min(g.gh - 1, Math.floor((M.cy + r) / cell));
   for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) for (const s of g.cells[cy * g.gw + cx]) {
-    if (s.hp <= 0 || (s.x - M.cx) ** 2 + (s.y - M.cy) ** 2 > r * r) continue;
+    if (s.hp <= 0 || s.ab || (s.x - M.cx) ** 2 + (s.y - M.cy) ** 2 > r * r) continue;   // a boat offshore neither takes nor holds a town
     if (s.n === owner || !hostile(state, owner, s.n)) { defenders++; continue; }
     if (s.n === 0) continue;   // bandits raid but never capture
     counts.set(s.n, (counts.get(s.n) || 0) + 1);

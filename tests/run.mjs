@@ -50,16 +50,17 @@ await check('a saved match continues exactly like the original', () => {
 
 await check('multiplayer maps are exact mirrors', () => {
   let maps = 0;
-  for (const type of ['continent', 'highlands', 'rivers']) for (const n of [2, 4]) for (const seed of ['a', 'b', 'c']) {
+  for (const type of ['continent', 'highlands', 'rivers', 'islands']) for (const n of [2, 4]) for (const seed of ['a', 'b', 'c']) {
     const st = createMatch({ seed: 'sym-' + seed, mode: 'mp', type, players: ais(n, true) }), m = st.map;
     for (let i = 0; i < m.tiles.length; i++) for (const j of mirrorsOf(i, m.w, m.h, m.symmetry)) {
       assert(m.tiles[i] === m.tiles[j], `${type}/${n}/${seed}: tile ${i} differs from its mirror ${j}`);
       if (m.region[i] >= 0) assert(m.regions[m.region[j]].mirror.length === m.regions[m.region[i]].mirror.length, 'region mirror mismatch');
     }
     for (const M of m.regions) for (const j of M.mirror) {
-      const K = m.regions[j], key = R => JSON.stringify([R.type, R.camp, R.rich, R.campArchers, R.tiles, R.passable, R.adj.length]);
+      const K = m.regions[j], key = R => JSON.stringify([R.type, R.camp, R.rich, R.campArchers, R.tiles, R.passable, R.adj.length, R.seaAdj.length, R.pier >= 0]);
       assert(key(M) === key(K), `${type}/${n}/${seed}: region ${M.id} and its mirror ${j} differ`);
       assert(mirrorsOf(M.town, m.w, m.h, m.symmetry).includes(K.town), `${type}/${n}/${seed}: town ${M.id} is not mirrored`);
+      if (M.pier >= 0) assert(mirrorsOf(M.pier, m.w, m.h, m.symmetry).includes(K.pier) && mirrorsOf(M.dock, m.w, m.h, m.symmetry).includes(K.dock), `${type}/${n}/${seed}: harbour site of ${M.id} is not mirrored`);
     }
     const caps = st.nations.slice(1).map(N => N.capital);
     assert(m.regions[caps[0]].mirror.every(r => caps.includes(r)), 'capitals are not mirrored');
@@ -93,7 +94,7 @@ await check('four AIs play a single-player match without errors', () => {
 
 await check('eight nations share a Large map', () => {
   // every map type makes room for 8 starts at least two regions apart, and 8 AIs then play without errors
-  for (const type of ['continent', 'highlands', 'rivers']) {
+  for (const type of ['continent', 'highlands', 'rivers', 'islands']) {
     const st = createMatch({ seed: 'eight-' + type, mode: 'sp', size: 'large', type, players: ais(8) }), m = st.map;
     const caps = st.nations.slice(1).map(N => N.capital);
     assert(new Set(caps).size === 8, `${type}: capitals are not distinct`);
@@ -111,6 +112,56 @@ await check('an AI duel on a fair map ends by the time limit', () => {
   const st = run(createMatch({ seed: 'duel', mode: 'mp', type: 'continent', players: ais(2, true) }), 16 * 60 * TICK_RATE);
   assert(st.over, 'the match did not end');
   return `${st.endHow} at ${(st.tick / TICK_RATE / 60).toFixed(1)} min`;
+});
+
+await check('archipelago maps put every nation on its own island', () => {
+  const sizes = [['small', 4], ['medium', 6], ['large', 8]];
+  let maps = 0;
+  for (const [size, n] of sizes) for (const seed of ['a', 'b', 'c']) {
+    const st = createMatch({ seed: 'isl-' + seed, mode: 'sp', size, type: 'islands', players: ais(n) }), m = st.map;
+    const isles = st.nations.slice(1).map(N => m.regions[N.capital].island);
+    assert(new Set(isles).size === n, `${size}/${seed}: two nations share an island (${isles})`);
+    assert(new Set(m.regions.map(R => R.island)).size >= n + 1, `${size}/${seed}: no island left to settle`);
+    for (const N of st.nations.slice(1)) assert(m.regions.some(R => R.island === m.regions[N.capital].island && R.id !== N.capital && R.pier >= 0), `${size}/${seed}: ${N.name} has nowhere to build a harbour`);
+    maps++;
+  }
+  return `${maps} maps`;
+});
+
+await check('boats carry squads to another island and stay deterministic', () => {
+  const setup = () => {
+    const st = createMatch({ seed: 'boat', mode: 'sp', size: 'medium', type: 'islands', players: ais(3) }), m = st.map, cap = m.regions[st.nations[1].capital];
+    st.nations[1].ai = null; st.nations[1].human = true;
+    const H = m.regions.find(R => R.island === cap.island && R.id !== cap.id && R.pier >= 0);
+    st.regions[H.id].owner = 1; st.regions[H.id].building = 'harbour';
+    const T = m.regions.filter(R => R.island !== cap.island && !m.starts.includes(R.id)).sort((a, b) => ((a.cx - cap.cx) ** 2 + (a.cy - cap.cy) ** 2) - ((b.cx - cap.cx) ** 2 + (b.cy - cap.cy) ** 2))[0];
+    const squads = st.squads.filter(q => q.n === 1).map(q => q.id);
+    step(st, [{ p: 1, type: 'order', squads, x: T.cx, y: T.cy, mode: 'move' }]);
+    return { st, T, squads };
+  };
+  const a = setup(), b = setup();
+  let afloat = 0, copy = null;
+  for (let i = 0; i < 90 * TICK_RATE; i++) {
+    step(a.st, null); step(b.st, null); if (copy) step(copy, null);
+    const n = a.st.squads.filter(q => q.ab).length; afloat = Math.max(afloat, n);
+    if (n && !copy) copy = deserialize(serialize(a.st));   // saved at sea
+  }
+  assert(afloat >= 1 && copy, 'no squad ever put to sea');
+  const m = a.st.map, there = a.squads.map(id => a.st._sq.get(id)).filter(q => q && m.regions[m.region[Math.floor(q.y) * m.w + Math.floor(q.x)]].island === a.T.island);
+  assert(there.length >= 1, 'no squad landed on the far island');
+  assert(checksum(a.st) === checksum(b.st), 'two runs of the same crossing differ');
+  assert(checksum(a.st) === checksum(copy), 'a match saved at sea continued differently');
+  return `${there.length} squads landed on island ${a.T.island}`;
+});
+
+await check('AIs take to the sea on an archipelago', () => {
+  const st = run(createMatch({ seed: 'aisea', mode: 'sp', size: 'medium', type: 'islands', players: ais(4) }), 7 * 60 * TICK_RATE);
+  const m = st.map, alive = st.nations.filter(N => N.id > 0 && N.alive);
+  const harbours = st.nations.slice(1).map(N => st.regions.filter(R => R.owner === N.id && R.building === 'harbour').length);
+  const spread = alive.filter(N => new Set(st.regions.filter(R => R.owner === N.id).map(R => m.regions[R.id].island)).size >= 2).length;
+  assert(alive.every(N => st.regions.some(R => R.owner === N.id && R.building === 'harbour')), 'a surviving AI never built a harbour: ' + harbours);
+  assert(spread >= 2, `only ${spread} AIs hold land on a second island`);
+  return `regions ${alive.map(N => st.regions.filter(R => R.owner === N.id).length).join(', ')} · ${spread} of ${alive.length} hold land on 2+ islands`;
 });
 
 await check('multiplayer playout absorbs network jitter', () => {

@@ -5,7 +5,7 @@ import { next } from '../core/rng.js';
 import { setMatchAI, issue } from './ai.js';
 import { validate } from './commands.js';
 import { hostile, atWar } from './units.js';
-import { incomeOf, ownedRegions, claimCost, recruitCost, ageCost, canAfford, feed, nameOf, setWar, enemyNearTown, towardCentre } from './world.js';
+import { incomeOf, ownedRegions, claimCost, recruitCost, ageCost, canAfford, feed, nameOf, setWar, enemyNearTown, towardCentre, isAdjacentToOwned } from './world.js';
 const m0 = state => state.map;
 
 const power = s => s.hp * ROLES[s.role].dmg / ROLES[s.role].cd / 100;
@@ -21,6 +21,8 @@ function analyze(state, N) {
   const m = state.map, own = ownedRegions(state, N.id), ownSet = new Set(own.map(R => R.id));
   const enemies = state.nations.filter(o => o.id > 0 && o.alive && o.id !== N.id && hostile(state, N.id, o.id));
   const frontier = own.filter(R => m.regions[R.id].adj.some(a => { const o = state.regions[a].owner; return o > 0 && o !== N.id; }));
+  // a coastal region facing an enemy across a strait is a front too
+  for (const R of own) if (!frontier.includes(R) && m.regions[R.id].seaAdj.some(a => { const o = state.regions[a].owner; return o > 0 && o !== N.id && hostile(state, N.id, o); })) frontier.push(R);
   const threats = [];
   for (const R of own) {
     const M = m.regions[R.id];
@@ -28,7 +30,12 @@ function analyze(state, N) {
     if (p > 0) threats.push({ R, M, p });
   }
   const squads = state.squads.filter(sq => sq.n === N.id && !sq.militia);
-  return { own, ownSet, enemies, frontier, threats, squads, inc: N.inc && N.inc.regions !== undefined ? N.inc : incomeOf(state, N.id) };
+  // islands: where we hold land, and where we have a harbour to sail from
+  const islands = new Set(own.map(R => m.regions[R.id].island)), ports = new Set();
+  for (const R of own) if (R.building === 'harbour' && !R.build) ports.add(m.regions[R.id].island);
+  // a place is in reach when it shares an island with our land, or when we can sail from somewhere
+  const inReach = M => islands.has(M.island) || ports.size > 0;
+  return { own, ownSet, enemies, frontier, threats, squads, islands, ports, inReach, inc: N.inc && N.inc.regions !== undefined ? N.inc : incomeOf(state, N.id) };
 }
 
 function tryCmd(state, N, cmd) { const c = { p: N.id, ...cmd }; return validate(state, c) ? false : (issue(state, c), true); }
@@ -90,7 +97,7 @@ function economy(state, N, ai, D, P, ctx) {
     for (const R of state.regions) {
       if (R.owner !== 0 || R.camp || R.claim) continue;
       const M = m.regions[R.id];
-      if (!M.adj.some(a => state.regions[a].owner === N.id)) continue;
+      if (!isAdjacentToOwned(state, R.id, N.id)) continue;
       const cap = m.regions[N.capital];
       let score = 10 - Math.sqrt((M.cx - cap.cx) ** 2 + (M.cy - cap.cy) ** 2) * 0.12 + (M.rich ? 4 : 0);
       score += need[M.type] || 0;
@@ -99,6 +106,8 @@ function economy(state, N, ai, D, P, ctx) {
     }
     cands.sort((a, b) => b.score - a.score || a.R.id - b.R.id);
     for (const c of cands.slice(0, 2)) if (tryCmd(state, N, { type: 'claim', region: c.R.id })) break;
+    // boxed in on our island while free land lies across the water: a harbour is the way out
+    if (!cands.length && state.regions.some(R => R.owner === 0 && !R.claim && m.regions[R.id].seaAdj.some(a => state.regions[a].owner === N.id))) ai.needHarbour = state.tick;
   }
   // 2. advance age when rich enough (tech-loving personalities first)
   if (!N.ageUp && !N.pending && N.age < 3 && !threatened && !ai.noAge) {
@@ -117,14 +126,23 @@ function economy(state, N, ai, D, P, ctx) {
     const wantWorkshop = (N.age >= 1 || P.favour === 'siege') && own.length >= 5 ? 1 : 0;
     const wantForts = Math.floor(ctx.frontier.length * 0.35 * P.forts);
     const wantMarkets = Math.floor(own.length * 0.18 * P.markets);
+    // a harbour on every island we hold land on, once boats matter (an archipelago, no free land, or a foe over the water)
+    const seaMatters = state.mapOpts.type === 'islands' || (ai.needHarbour !== undefined && state.tick - ai.needHarbour < TICK_RATE * 60);
+    const portless = seaMatters ? [...ctx.islands].filter(i => !ctx.ports.has(i) && !own.some(R => R.build && R.build.kind === 'harbour' && m.regions[R.id].island === i)) : [];
     const order = [];
+    if (portless.length && has('harbour') < 4 && (own.length >= 2 || ai.needHarbour !== undefined)) order.push('harbour');
     if (has('barracks') < wantBarracks) order.push('barracks');
     if (has('workshop') < wantWorkshop) order.push('workshop');
     if (has('fort') < wantForts && ctx.enemies.length) order.push('fort');
     if (has('market') < wantMarkets) order.push('market');
     for (const kind of order) {
       let R;
-      if (kind === 'barracks' || kind === 'workshop') R = pick(free.slice(), X => (frontSet.has(X.id) ? 5 : 0) - distTo(X, targetRegion) * 0.1 + X.level);
+      if (kind === 'harbour') {
+        // on an island without one, where most of our squads stand, facing the most land we do not hold
+        const here = new Map(); for (const sq of ctx.squads) { const r = m.region[Math.floor(sq.y) * m.w + Math.floor(sq.x)]; if (r >= 0) here.set(m.regions[r].island, (here.get(m.regions[r].island) || 0) + 1); }
+        R = pick(free.filter(X => m.regions[X.id].pier >= 0 && portless.includes(m.regions[X.id].island)),
+          X => (here.get(m.regions[X.id].island) || 0) * 2 + m.regions[X.id].seaAdj.filter(a => state.regions[a].owner !== N.id).length * 3 + X.level);
+      } else if (kind === 'barracks' || kind === 'workshop') R = pick(free.slice(), X => (frontSet.has(X.id) ? 5 : 0) - distTo(X, targetRegion) * 0.1 + X.level);
       else if (kind === 'fort') R = pick(free.filter(X => frontSet.has(X.id)), X => X.level + (state.map.regions[X.id].rich ? 2 : 0));
       else R = pick(free.filter(X => !frontSet.has(X.id)), X => X.level);
       if (R && tryCmd(state, N, { type: 'build', region: R.id, kind })) break;
@@ -193,7 +211,7 @@ function military(state, N, ai, D, P, ctx) {
   // bandit camps next to our land are worth clearing for loot when we are not at war
   const warTargets = ctx.enemies.filter(o => o.id > 0);
   if (!warTargets.length) {
-    const camp = state.regions.find(R => R.camp && m.regions[R.id].adj.some(a => state.regions[a].owner === N.id));
+    const camp = state.regions.find(R => R.camp && (m.regions[R.id].adj.some(a => state.regions[a].owner === N.id) || (ctx.ports.size && m.regions[R.id].seaAdj.some(a => state.regions[a].owner === N.id))));
     if (camp && ready.length) {
       const M = m.regions[camp.id];
       const def = powerNear(state, M.cx, M.cy, 6, n => n === 0);
@@ -207,16 +225,19 @@ function military(state, N, ai, D, P, ctx) {
   }
   // choose a target town: weakest valuable enemy region touching our land, or their capital when strong
   const cands = [];
+  let overSea = false;
   for (const R of state.regions) {
     if (R.owner <= 0 || !warTargets.some(o => o.id === R.owner)) continue;
     const M = m.regions[R.id];
-    const touching = M.adj.some(a => state.regions[a].owner === N.id);
+    if (!ctx.inReach(M)) { overSea = true; continue; }   // across the water and no harbour yet
+    const touching = M.adj.some(a => state.regions[a].owner === N.id) || M.seaAdj.some(a => state.regions[a].owner === N.id);
     const def = powerNear(state, M.cx, M.cy, 7, n => n === R.owner || (n > 0 && !hostile(state, R.owner, n) && n !== N.id)) + (R.hp > 0 ? R.hp / 60 : 0);
     let score = (touching ? 6 : 0) + R.level * 1.5 + (M.rich ? 2 : 0) + (R.capital ? 8 : 0) - def * 0.15;
     const cap = m.regions[N.capital];
     score -= Math.sqrt((M.cx - cap.cx) ** 2 + (M.cy - cap.cy) ** 2) * 0.08;
     cands.push({ R, M, def, score });
   }
+  if (overSea) ai.needHarbour = state.tick;
   if (!cands.length) return;
   cands.sort((a, b) => b.score - a.score || a.R.id - b.R.id);
   const T = cands[0];
@@ -258,7 +279,8 @@ function diplomacy(state, N, ai, D, P, ctx) {
   const minWarTick = Math.round(({ easy: 260, normal: 170, hard: 120 }[ai.difficulty] || 170) / P.aggression) * TICK_RATE;
   const regionsOf = n => state.regions.filter(R => R.owner === n).length;
   const neighbours = new Set();
-  for (const R of ctx.own) for (const a of m.regions[R.id].adj) { const o = state.regions[a].owner; if (o > 0 && o !== N.id) neighbours.add(o); }
+  const overSea = state.mapOpts.type === 'islands' || ctx.ports.size > 0;   // shores facing each other count once boats matter
+  for (const R of ctx.own) for (const a of (overSea ? [...m.regions[R.id].adj, ...m.regions[R.id].seaAdj] : m.regions[R.id].adj)) { const o = state.regions[a].owner; if (o > 0 && o !== N.id) neighbours.add(o); }
   const avgRegions = state.nations.filter(o => o.id > 0 && o.alive).reduce((a, o) => a + regionsOf(o.id), 0) / Math.max(1, state.nations.filter(o => o.id > 0 && o.alive).length);
   // answer offers made to us
   for (const O of state.nations) {

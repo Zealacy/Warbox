@@ -30,6 +30,10 @@ export class Particles {
     for (let i = 0; i < 40; i++) this.push(this.air, { k: 'conf', x: x + (Math.random() - 0.5) * 2, y: y - 1, vx: (Math.random() - 0.5) * 5, vy: -4 - Math.random() * 4, col: colors[i % colors.length], t: 0, life: 1.6 + Math.random() * 0.6, rot: Math.random() * 6 });
   }
   wave(x, y, col) { this.push(this.ground, { k: 'wave', x, y, t: 0, life: 1.4, col }); }
+  splash(x, y, big) {   // a ripple and a spray of drops, where water is struck
+    this.push(this.ground, { k: 'ripple', x, y, t: 0, life: big ? 1 : 0.7, r: big ? 0.7 : 0.35 });
+    for (let i = 0; i < (big ? 7 : 4); i++) this.push(this.air, { k: 'drop', x: x + (Math.random() - 0.5) * 0.3, y: y - 0.05, vx: (Math.random() - 0.5) * (big ? 2.4 : 1.4), vy: -1.6 - Math.random() * 1.6, t: 0, life: 0.45 + Math.random() * 0.2 });
+  }
 
   update(dt) {
     for (const list of [this.ground, this.air]) {
@@ -37,7 +41,7 @@ export class Particles {
       for (const p of list) {
         p.t += dt;
         if (p.t >= p.life) continue;
-        if (p.vx !== undefined) { p.x += p.vx * dt; p.y += p.vy * dt; if (p.k === 'bit' || p.k === 'conf') p.vy += 9 * dt; }
+        if (p.vx !== undefined) { p.x += p.vx * dt; p.y += p.vy * dt; if (p.k === 'bit' || p.k === 'conf' || p.k === 'drop') p.vy += 9 * dt; }
         list[w++] = p;
       }
       list.length = w;
@@ -82,6 +86,8 @@ export class Particles {
           break;
         }
         case 'bit': g.fillStyle = p.col; g.fillRect(sx - 2, sy - 2, 4, 4); break;
+        case 'ripple': g.strokeStyle = rgba('#ffffff', 0.75 * (1 - u)); g.lineWidth = 2; g.beginPath(); g.ellipse(sx, sy, (0.12 + u * p.r) * ppt, (0.05 + u * p.r * 0.4) * ppt, 0, 0, 6.283); g.stroke(); break;
+        case 'drop': g.fillStyle = rgba('#e8f6ff', 0.9 * (1 - u * 0.6)); g.beginPath(); g.arc(sx, sy, Math.max(1.4, 0.035 * ppt), 0, 6.283); g.fill(); break;
         case 'conf': g.save(); g.translate(sx, sy); g.rotate(p.rot + u * 9); g.fillStyle = p.col; g.fillRect(-3, -2, 6, 4); g.restore(); break;
         case 'text': {
           g.globalAlpha = u > 0.7 ? 1 - (u - 0.7) / 0.3 : 1;

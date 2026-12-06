@@ -27,7 +27,7 @@ New players should start with **Tutorial** on the title screen. It is a short gu
 | Hold position | **H** |
 | Claim a region | Click it, then **C** |
 | Develop a town (grow it now) | Click it, then **E** |
-| Build | Click your region, then **B** Barracks, **F** Fort, **K** Market or **G** Workshop |
+| Build | Click your region, then **B** Barracks, **F** Fort, **K** Market, **G** Workshop or **P** Harbour (coast only) |
 | Recruit | **1** Line, **2** Ranged, **3** Shock, **4** Siege (at the selected town, or your capital) |
 | Advance an age | **T** |
 | Trade a surplus | Click a resource at the top: 100 of it buys 50 of another |
@@ -41,6 +41,10 @@ Every button that cannot be used says why when you hover over it (or tap it).
 **On a phone or tablet:** tap a flag to select a squad, tap the map to send it, tap the army count at the top to select every squad, drag to move and pinch to zoom. The close button on a panel deselects.
 
 **Counters:** Line beats Shock, Shock beats Ranged and Siege, Ranged beats Line, and Siege wrecks walls.
+
+**Crossing water:** build a Harbour on your coast. After that, send squads across the water the usual way: they march to the harbour, board a boat, sail, land on the beach nearest their goal and march on. Boats can't fight, but archers, guns and towers can sink them. A harbour also lets you claim land across a narrow strait.
+
+**Maps:** Continent, Highlands, Twin Rivers, and Archipelago, where every nation starts on its own island.
 
 **Winning:** take every rival capital (Conquest), or hold most of the map for a while (Domination). Late in a match, pressure rises in two steps. **Total War** raises incomes by half and weakens every wall. The **Last Stand** follows: walls crumble and can't be repaired, and Domination needs less land. A multiplayer match also has a 15-minute limit, after which the highest score wins.
 

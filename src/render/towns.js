@@ -1,6 +1,6 @@
 // Towns and buildings: painted toy models in a three-quarter view whose architecture follows the owner's age
 // (timber and thatch, then stone and tile, brick and smokestacks, glass and concrete), plus capitals, barracks,
-// forts, markets, workshops, bandit camps and building sites. Every model is drawn once into a cached canvas.
+// forts, markets, workshops, harbours, bandit camps and building sites. Every model is drawn once into a cached canvas.
 import { NATION_COLORS } from '../config.js';
 import { INK, rgba, shade } from './palette.js';
 import { PX, MAT, Toy, hull } from './toy.js';
@@ -426,6 +426,81 @@ function workshop(t, age, col) {
   }
 }
 
+// ------------------------------------------------------------------ harbours
+function harbour(t, age, col) {
+  if (age === 0) {        // timber boathouse under thatch with a prow in the door, nets drying on poles
+    t.shadow(-14, -8, 28, 16);
+    t.ground(-15, -11, 30, 5, MAT.sand, 0);
+    t.box(-13, -5, 16, 11, 0, 7, MAT.log);
+    for (let y = 1.4; y < 7; y += 1.4) t.line([[-13, y, -5], [3, y, -5]], shade(MAT.log, -0.3), 0.6);
+    t.win(-9.5, 0, 8, 5.8, -5, '#3a2a24');
+    t.face([[-8.9, 4.4, -5.2], [-5.5, 0.4, -5.2], [-2.1, 4.4, -5.2], [-5.5, 3.2, -5.2]], MAT.wood, 0.9);
+    t.stick([-5.5, 3.6, -5.3], [-5.5, 6.6, -5.6], MAT.wood, 1);
+    const s = t.roofX(-13, -5, 16, 11, 7, 7, MAT.straw, MAT.log); t.texture(s, 4, shade(MAT.straw, -0.3), 'thatch');
+    t.barrel(8.5, 3); t.crate(10.6, 1.2, 2.6);
+    for (const x of [6, 13.5]) t.stick([x, 0, -6], [x, 8.4, -6], MAT.wood, 1.1);
+    t.stick([5.4, 8, -6], [14.1, 8, -6], MAT.wood, 0.9);
+    t.face([[6.4, 7.8, -6], [13.1, 7.8, -6], [12.6, 2.6, -6], [9.7, 1.8, -6], [6.9, 2.6, -6]], rgba('#d9c9a0', 0.55), 0.7);
+    for (let x = 7.4; x < 13; x += 1.3) t.line([[x, 7.8, -6], [x - 0.2, 2.2, -6]], rgba(INK, 0.4), 0.45);
+    for (const y of [3.6, 5.2, 6.6]) t.line([[6.6, y, -6], [12.9, y, -6]], rgba(INK, 0.4), 0.45);
+    t.stick([-14.4, 0, -7.6], [-12.6, 9, -5.4], MAT.woodDark, 0.8); t.stick([-13.2, 0, -7.6], [-11.6, 9, -5.4], MAT.woodDark, 0.8);
+    t.flag(3.6, 7, -5, 8, col.base);
+  } else if (age === 1) { // stone warehouse with a hoist, and a timber crane swinging a crate
+    t.shadow(-15, -8, 30, 16);
+    t.ground(-15, -11, 30, 5, '#c2b9a5', 0);
+    t.box(-14, -5, 17, 11, 0, 11, MAT.stone);
+    t.arch(-9, 0, 5, 6.4, -5, MAT.door);
+    t.win(-7.9, 7.6, 2.8, 2.8, -5, MAT.woodDark);
+    t.stick([-6.5, 10.8, -5], [-6.5, 10.8, -7.8], MAT.woodDark, 0.9); t.line([[-6.5, 10.6, -7.6], [-6.5, 7, -7.6]], INK, 0.5);
+    for (const x of [-12.8, -1.2]) t.win(x, 4, 2, 2.8, -5, MAT.glass, { cross: true, frame: MAT.whitewash });
+    const s = t.roofX(-14, -5, 17, 11, 11, 6, col.base, MAT.stone); t.texture(s, 3, shade(col.base, -0.3));
+    t.barrel(5.2, 4); t.barrel(8.4, 5);
+    t.box(6, -2.5, 3, 3, 0, 1.6, MAT.stoneDark);
+    t.stick([7.5, 1.6, -1], [7.5, 15.5, -1], MAT.wood, 1.6);
+    t.stick([7.5, 9, -1], [12.4, 15.6, -3], MAT.wood, 1);
+    t.stick([7.5, 14.6, -1], [16, 17.4, -4.2], MAT.wood, 1.3);
+    t.line([[15.7, 17.2, -4.2], [15.7, 7.8, -4.2]], INK, 0.6);
+    t.box(14.3, -5.6, 2.8, 2.8, 5, 2.8, MAT.wood, { lw: 1 });
+    t.crate(1, -9.6, 2.8); t.barrel(5.4, -8.6);
+    t.flag(3.2, 11, -5, 7, col.base);
+  } else if (age === 2) { // brick dock office, crates on the quay and an iron lattice crane
+    t.shadow(-15, -8, 30, 16);
+    t.ground(-15, -11, 30, 5, '#a8a090', 0);
+    t.box(-14, -5, 14, 10, 0, 12, MAT.brick);
+    for (let y = 2; y < 12; y += 2) t.line([[-14, y, -5], [0, y, -5]], rgba(INK, 0.2), 0.5);
+    for (const x of [-12.4, -8.2, -4]) { t.arch(x, 1.6, 2.6, 4.4, -5, MAT.lit); t.win(x, 7.8, 2.6, 2.4, -5, MAT.glass); }
+    const s = t.roofX(-14, -5, 14, 10, 12, 4, MAT.slate, MAT.brick); t.texture(s, 2, shade(MAT.slate, -0.3));
+    t.line([[-14.4, 12.2, -5.4], [0.4, 12.2, -5.4]], col.base, 2);
+    t.chimney(-11, 0, 14, 4);
+    t.box(5, -1.5, 4, 4, 0, 1.4, MAT.stoneDark);
+    t.stick([5.6, 1.4, 1.8], [6.6, 16, 0.6], MAT.metalDark, 0.9); t.stick([8.4, 1.4, 1.8], [7.4, 16, 0.6], MAT.metalDark, 0.9);
+    t.stick([5.6, 1.4, -1.2], [6.6, 16, 0.2], MAT.metalDark, 0.9); t.stick([8.4, 1.4, -1.2], [7.4, 16, 0.2], MAT.metalDark, 0.9);
+    for (let y = 2.6; y < 15; y += 2.6) t.line([[5.8 + y * 0.06, y, -1], [8.2 - y * 0.06, y + 2.6, -1]], MAT.metalDark, 0.6);
+    t.box(5.4, -1.8, 3.8, 3.8, 15.6, 3, col.base, { lw: 1 }); t.win(6, 16.4, 2.4, 1.4, -1.8, MAT.glass);
+    t.stick([9.2, 17.6, 0], [17.6, 16, -4.4], MAT.metalDark, 1); t.stick([9.2, 18.6, 0], [17.6, 16, -4.4], MAT.metalDark, 0.6);
+    t.line([[17.2, 16, -4.4], [17.2, 8.4, -4.4]], INK, 0.6); t.box(15.8, -5.8, 2.8, 2.8, 5.6, 2.8, MAT.wood, { lw: 1 });
+    t.crate(9.6, -9.4, 3); t.crate(12.8, -9.4, 3); t.crate(11.2, -9.6, 2.6, MAT.woodDark);
+    t.flag(-0.4, 12, -5, 7, col.base);
+  } else {                // container terminal: a concrete office, stacked containers and a gantry crane
+    t.shadow(-16, -9, 32, 18);
+    t.ground(-16, -11, 32, 20, '#c9ced6', 0);
+    t.box(-15, -4, 10, 9, 0, 9, MAT.concrete);
+    t.win(-14.2, 4.6, 8.4, 3, -4, MAT.glass); for (let x = -11.4; x < -6; x += 2.8) t.line([[x, 4.6, -4], [x, 7.6, -4]], rgba(INK, 0.5), 0.6);
+    t.win(-12, 0, 3, 3.8, -4, MAT.metalDark);
+    t.box(-15.4, -4.4, 10.8, 9.8, 9, 0.9, col.base, { lw: 0.9 });
+    const box = (x, z, y, c) => { t.box(x, z, 7, 3, y, 3, c, { lw: 1 }); for (let k = 1; k < 7; k++) t.line([[x + k, y + 0.3, z], [x + k, y + 2.7, z]], rgba(INK, 0.28), 0.5); };
+    t.stick([4, 0, 5], [4, 18, 5], MAT.metalDark, 1.3); t.stick([15, 0, 5], [15, 18, 5], MAT.metalDark, 1.3);
+    box(-3, 3, 0, '#9aa3ae'); box(-3, 3, 3, col.dark);
+    box(6, 1, 0, '#c9b28a'); box(6, 1, 3, col.base);
+    box(-3, -1, 0, col.base); box(6, -3, 0, '#9aa3ae');
+    t.stick([4, 0, -6], [4, 18, -6], MAT.metalDark, 1.3); t.stick([15, 0, -6], [15, 18, -6], MAT.metalDark, 1.3);
+    t.box(3.4, -6.6, 12.2, 12.4, 18, 1.4, col.base, { lw: 1 });
+    t.box(8.4, -6.2, 3, 3, 15.6, 2.4, MAT.concrete, { lw: 0.9 }); t.win(8.8, 16.4, 2.2, 1.2, -6.2, MAT.glass);
+    t.line([[9.9, 15.6, -4.7], [9.9, 9, -4.7]], INK, 0.6);
+    t.flag(-15, 9.9, 4, 6, col.base);
+  }
+}
+
 // ------------------------------------------------------------------ bandits and building sites
 function tents(t) {
   t.shadow(-14, -9, 28, 17, 0.8);
@@ -475,8 +550,8 @@ function scaffold(t) {
 // ------------------------------------------------------------------ sprite cache
 // canvas size in model units and where the model's anchor (its footprint centre on the ground) sits
 const FRAME = { house: [60, 26, 50], keep: [76, 36, 56], barracks: [64, 30, 46], market: [64, 30, 44], workshop: [64, 30, 46],
-  fort: [56, 26, 44], camp: [60, 29, 42], scaffold: [56, 26, 42] };
-const DRAW = { house, keep, barracks, market, workshop, fort: tower, camp: tents, scaffold };
+  fort: [56, 26, 44], camp: [60, 29, 42], scaffold: [56, 26, 42], harbour: [64, 30, 46] };
+const DRAW = { house, keep, barracks, market, workshop, fort: tower, camp: tents, scaffold, harbour };
 const BANDIT = { base: '#9c917f', light: '#c2b8a6', dark: '#6b6152' };
 
 export class TownSprites {

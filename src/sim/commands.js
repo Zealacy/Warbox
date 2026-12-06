@@ -2,7 +2,7 @@
 // validate() returns null when allowed, or a sentence saying why not (shown on disabled buttons).
 import { ROLES, BUILDINGS, RECRUIT, AGES, DOCTRINES, CLAIM, TICK_RATE, UNIT_NAMES, DIPLOMACY, TRADE } from '../config.js';
 import { orderSquads, hostile, atWar } from './units.js';
-import { claimCost, buildingCost, recruitCost, ageCost, developCost, canAfford, pay, shortfall, isAdjacentToOwned, enemyNearTown,
+import { claimCost, buildingCost, recruitCost, ageCost, developCost, canAfford, pay, shortfall, isAdjacentToOwned, acrossTheSea, enemyNearTown,
   feed, nameOf, setWar, eliminate } from './world.js';
 
 const MAX_QUEUE = 5, MAX_CLAIMS = 2;
@@ -22,7 +22,7 @@ export function validate(state, c) {
       if (R.owner > 0) return 'Another nation owns this region. Capture its town with an army.';
       if (R.camp) return 'Bandits camp here. Defeat them first.';
       if (R.claim) return R.claim.by === c.p ? 'Already being claimed.' : `${nameOf(state, R.claim.by)} is already claiming it.`;
-      if (!isAdjacentToOwned(state, c.region, c.p)) return 'You can only claim regions next to your land.';
+      if (!isAdjacentToOwned(state, c.region, c.p)) return acrossTheSea(state, c.region, c.p) ? 'Build a Harbour to claim land across the water.' : 'You can only claim regions next to your land.';
       if (state.regions.filter(x => x.claim && x.claim.by === c.p).length >= MAX_CLAIMS) return `You can claim ${MAX_CLAIMS} regions at a time.`;
       if (enemyNearTown(state, R, c.p, 4)) return 'Enemy troops stand at this village.';
       return shortfall(N, claimCost(state, c.p));
@@ -33,6 +33,7 @@ export function validate(state, c) {
       if (R.capital) return 'Your capital already has a keep and a barracks.';
       if (R.build) return 'Something is already being built here.';
       if (R.building) return `This region already has a ${BUILDINGS[R.building].name}. Each region holds one building.`;
+      if (B.coastal && state.map.regions[c.region].pier < 0) return 'A Harbour needs a coast with open water.';
       return shortfall(N, buildingCost(state, c.p, c.kind));
     }
     case 'develop': {

@@ -14,6 +14,7 @@ export const HILL_RANGE_BONUS = 1.15;                          // ranged/siege s
 // ---------------------------------------------------------------- path finding
 export const PATHING = {
   fieldCache: 96,          // whole-map flow fields kept in memory
+  seaCache: 48,            // whole-map sea fields kept in memory
   localRadius: 12,         // local fields cover this many tiles around their goal
   localCache: 384,         // local fields kept in memory
   localBudget: 40,         // different local fields soldiers may ask for in one tick
@@ -42,6 +43,22 @@ export const MAP_TYPES = {
   continent: { label: 'Continent', land: 0.6, hills: 0.62, mountains: 0.78, forest: 0.56, desc: 'One broad landmass with open fronts.' },
   highlands: { label: 'Highlands', land: 0.66, hills: 0.5, mountains: 0.66, forest: 0.6, desc: 'Mountain walls and narrow passes. Forts matter.' },
   rivers:    { label: 'Twin Rivers', land: 0.62, hills: 0.66, mountains: 0.82, forest: 0.5, rivers: 2, desc: 'Rivers split the land; fords become battlefields.' },
+  islands:   { label: 'Archipelago', land: 0.5, hills: 0.64, mountains: 0.84, forest: 0.52, islands: true, desc: 'Islands split by narrow seas. Harbours and boats decide the war.' },
+};
+// Archipelago layout: island centres on a jittered grid (columns x rows per map size), straits of about `strait` tiles
+export const ISLANDS = { grid: { small: [3, 2], medium: [4, 2], large: [5, 3], duel: [4, 2], teams: [4, 2] }, strait: 1.6, minIsland: 30 };
+
+// ---------------------------------------------------------------- boats
+// A Harbour lets a nation's squads cross water. Squads board at a harbour's pier and land on any beach.
+export const BOATS = {
+  speed: [1.9, 2.3, 2.7, 3.2],   // tiles per second, by age
+  board: 2.5,                     // seconds to board at the pier
+  land: 1.8,                      // seconds to land on a beach
+  seaCost: 7,                     // sea step cost in path fields (a plains step on foot costs 10)
+  boardCost: 60,                  // extra path cost of boarding and landing (about 6 tiles of walking)
+  preferSea: 0.7,                 // when land is possible too, sail only if it costs under 70% of the walk
+  strait: 8,                      // regions this many water tiles apart or closer are neighbours across the sea
+  minSea: 24,                     // water bodies smaller than this are ponds: no boats
 };
 
 // ---------------------------------------------------------------- units
@@ -133,6 +150,7 @@ export const BUILDINGS = {
   fort:     { name: 'Fort',     key: 'F', cost: { wood: 80, gold: 40 }, time: 14, desc: 'Towers shoot invaders, defenders take less damage, and the town cannot be captured until it falls.' },
   market:   { name: 'Market',   key: 'K', cost: { wood: 60, gold: 20 }, time: 10, desc: '+1.6 Gold per second. Best deep inside your land.' },
   workshop: { name: 'Workshop', key: 'G', cost: { wood: 90, gold: 50 }, time: 14, desc: 'Builds Siege units, the only real answer to forts and capitals.' },
+  harbour:  { name: 'Harbour',  key: 'P', cost: { wood: 90, gold: 30 }, time: 12, coastal: true, desc: 'Your squads can cross water: they board here and land on any beach. Land across the sea becomes claimable. Coast only.' },
 };
 export const FORT = { hp: 1100, towers: 2, dmg: 12, range: 6.5, cd: 1.4, defence: 0.85 };
 export const KEEP = { hp: 3600, towers: 3, dmg: 14, range: 7.5, cd: 1.2, defence: 0.85 };

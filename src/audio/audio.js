@@ -105,6 +105,12 @@ export class Audio {
         case 'captured': if (e.n === me || e.from === me) this.ui(e.n === me ? 'fanfare' : 'alarm'); break;
         case 'fortFall': if (v > 0.05) { this.tone('sine', 55, t, 0.01, 0.9, 0.6, null, 30); this.hiss(t, 0.01, 0.8, 0.5, 'lowpass', 500, 0.7); } break;
         case 'militia': if (e.n === me && this.allow('mil', 2000)) this.roll(t, 0.6); break;
+        case 'board': case 'landed':   // a splash, and oars knocking as the boat comes in
+          if (v > 0.08 && this.allow('boat', 250)) {
+            this.hiss(t, 0.01, 0.4, 0.3 * v, 'lowpass', 700, 0.8); this.hiss(t + 0.05, 0.003, 0.15, 0.12 * v, 'highpass', 3000, 1);
+            if (e.type === 'landed') [0, 0.12].forEach(d => this.tone('triangle', 180, t + d, 0.002, 0.07, 0.1 * v, null, 120));
+          }
+          break;
         case 'totalWar': case 'lastStand': this.ui('alarm'); this.roll(t + 0.8, 1.4); break;
       }
     }
