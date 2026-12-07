@@ -2,6 +2,18 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.3.1: the whole army moves (December 2026)
+
+Ordering your whole army (**Q**, then right-click) could leave squads standing still or stuck. Now every squad goes.
+
+- **Squads re-forming after a rout now move.** Before, a squad still gathering itself took your order, then stood still once it had re-formed.
+- **Routing squads remember your order.** They still run until they rally, then follow it. Before, they ignored it.
+- **No more squads stuck on the shore.** When you click on water, the army heads for the nearest land. Squads that got there before their own spot could stand still for good. Now they carry on to their spot.
+- **Big armies on small islands all arrive.** A squad at the edge of a wide army could be given a spot on the wrong island. It would sail, land and stop. Now every spot is on the same land as the point you clicked.
+- **Troops on an island without a harbour can now cross.** If you own a harbour anywhere, boats come to fetch them from the nearest beach. Boarding from a beach takes 7 seconds, and an empty boat rows in while they wait. Before, they ignored orders across water.
+- **If there's no way across at all, squads go as near as they can,** and a message says so. If you have no harbour, it suggests building one.
+- **Safety net:** a marching squad that hasn't moved at all for 3 seconds stops following the army's route. If it's within a couple of tiles of its spot, it stops there.
+
 ## Warbox 2.3: boats and sea crossings (December 2026)
 
 Water used to be a wall. Now armies can sail across it, and a new map type is built around the sea.

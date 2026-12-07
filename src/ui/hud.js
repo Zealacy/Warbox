@@ -355,6 +355,7 @@ export class Hud {
       else if (e.type === 'recruited' && e.n === me) this.miniDirty = true;
       else if (e.type === 'loot' && e.n === me) this.game.renderer.fx.text(e.x, e.y - 1, e.text, '#ffd24a');
       else if (e.type === 'landed' && e.n !== me && atWar(st, me, e.n)) this.enemyLanding(e);
+      else if (e.type === 'cut' && e.n === me) this.toast(`${e.count === 1 ? 'A squad' : e.count + ' squads'} can't get there, so ${e.count === 1 ? 'it goes' : 'they go'} as near as ${e.count === 1 ? 'it' : 'they'} can.${e.harbour ? '' : ' Build a harbour (P) to ship troops across water.'}`, 'bad');
       if (e.type === 'captured' || e.type === 'claimed') this.miniDirty = true;
     }
   }
@@ -368,7 +369,7 @@ export class Hud {
     this.pushFeed(`${nameOf(st, e.n)} landed troops at ${m.regions[rid].name}.`, 'war', e.n);
     this.game.audio && this.game.audio.ui('alarm');
   }
-    pushFeed(text, kind, n) {
+  pushFeed(text, kind, n) {
     const f = this.$('hFeed');
     const d = document.createElement('div');
     d.className = 'fi ' + (kind || '');

@@ -42,7 +42,7 @@ Every button that cannot be used says why when you hover over it (or tap it).
 
 **Counters:** Line beats Shock, Shock beats Ranged and Siege, Ranged beats Line, and Siege wrecks walls.
 
-**Crossing water:** build a Harbour on your coast. After that, send squads across the water the usual way: they march to the harbour, board a boat, sail, land on the beach nearest their goal and march on. Boats can't fight, but archers, guns and towers can sink them. A harbour also lets you claim land across a narrow strait.
+**Crossing water:** build a Harbour on your coast. After that, send squads across the water the usual way: they march to the harbour, board a boat, sail, land on the beach nearest their goal and march on. Squads on an island where you have no harbour are fetched off the nearest beach instead (slower to board). Boats can't fight, but archers, guns and towers can sink them. A harbour also lets you claim land across a narrow strait.
 
 **Maps:** Continent, Highlands, Twin Rivers, and Archipelago, where every nation starts on its own island.
 

@@ -25,6 +25,7 @@ export const PATHING = {
   stuckAfter: 1.0,         // seconds without real progress before a soldier sidesteps...
   detour: 0.8,             // ...for this long
   waitFor: 4,              // seconds a squad slows for stragglers before marching on regardless
+  stillFor: 3,             // seconds a marching squad may stand stock-still before it leaves the army's route (or stops, if nearly there)
   goalSpacing: 1.8,        // squads sent to the same spot spread out at least this far
   blockPace: 1.0,          // an army's lead squad marches at this share of the army's pace, so the rest can keep up
   blockHurry: 1.3,         // a squad out of its place in the army block may go this much faster to get back in
@@ -53,6 +54,7 @@ export const ISLANDS = { grid: { small: [3, 2], medium: [4, 2], large: [5, 3], d
 export const BOATS = {
   speed: [1.9, 2.3, 2.7, 3.2],   // tiles per second, by age
   board: 2.5,                     // seconds to board at the pier
+  beach: 7,                       // seconds to board off a beach, for troops on ground with none of their harbours (boats come to fetch them)
   land: 1.8,                      // seconds to land on a beach
   seaCost: 7,                     // sea step cost in path fields (a plains step on foot costs 10)
   boardCost: 60,                  // extra path cost of boarding and landing (about 6 tiles of walking)

@@ -7,13 +7,14 @@ import { createMatch, step } from '../src/sim/sim.js';
 import { serialize, deserialize, checksum } from '../src/sim/state.js';
 import { mirrorsOf } from '../src/sim/mapgen.js';
 import { validate } from '../src/sim/commands.js';
-import { atWar } from '../src/sim/units.js';
+import { atWar, spawnSquad } from '../src/sim/units.js';
 import { TICK_RATE } from '../src/config.js';
 import { NetSession } from '../src/net/client.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let failed = 0;
 async function check(name, fn) {
+  if (process.env.ONLY && !name.includes(process.env.ONLY)) return;   // ONLY=boats npm test: just the checks named so
   const t0 = Date.now();
   try { const note = await fn(); console.log(`  ok   ${name}${note ? ' · ' + note : ''} (${((Date.now() - t0) / 1000).toFixed(1)} s)`); }
   catch (e) { failed++; console.log(`  FAIL ${name}\n       ${e && e.stack ? e.stack.split('\n').slice(0, 3).join('\n       ') : e}`); }
@@ -152,6 +153,44 @@ await check('boats carry squads to another island and stay deterministic', () =>
   assert(checksum(a.st) === checksum(b.st), 'two runs of the same crossing differ');
   assert(checksum(a.st) === checksum(copy), 'a match saved at sea continued differently');
   return `${there.length} squads landed on island ${a.T.island}`;
+});
+
+await check('a whole army ordered across the sea gets there, stragglers too', () => {
+  // The player's whole army (Q, then right-click): squads at home, one still re-forming, one running from a lost fight,
+  // and two on an island the nation holds no harbour on. All are sent to a far island and every one must get there.
+  const setup = () => {
+    const st = createMatch({ seed: 'army', mode: 'sp', size: 'medium', type: 'islands', players: ais(3) }), m = st.map, cap = m.regions[st.nations[1].capital];
+    for (const N of st.nations) if (N.id > 0) N.ai = null;
+    st.nations[1].human = true;
+    for (const q of st.squads) if (q.bandit) for (const s of q._m) s.hp = 0;
+    for (const R of st.regions) R.camp = null;
+    st.nations[1].res.food = 1e7;   // nobody runs this nation's farms: keep the army fed
+    const H = m.regions.find(R => R.island === cap.island && R.id !== cap.id && R.pier >= 0);
+    st.regions[H.id].owner = 1; st.regions[H.id].building = 'harbour';
+    const d2 = R => (R.cx - cap.cx) * (R.cx - cap.cx) + (R.cy - cap.cy) * (R.cy - cap.cy);
+    const away = m.regions.filter(R => R.island !== cap.island && !m.starts.includes(R.id)).sort((a, b) => d2(a) - d2(b));
+    const T = away[0], S = away.find(R => R.island !== T.island);   // target island, and an island the army has no harbour on
+    for (const role of ['line', 'ranged', 'shock', 'line']) spawnSquad(st, 1, role, cap.cx + 1, cap.cy + 2);
+    const tired = spawnSquad(st, 1, 'line', cap.cx - 2, cap.cy + 1); tired.st = 'reform'; tired.stT = 3 * TICK_RATE;
+    const ran = spawnSquad(st, 1, 'ranged', cap.cx + 3, cap.cy + 3);
+    ran.st = 'rout'; ran.order = { kind: 'move', gx: cap.cx, gy: cap.cy + 1, goal: st.path.nearestPassable(cap.cx, cap.cy + 1), attack: false, fx: 1, fy: 0 };
+    for (const role of ['line', 'shock']) spawnSquad(st, 1, role, S.cx, S.cy + 1);
+    const army = st.squads.filter(q => q.n === 1 && !q.militia).map(q => q.id);
+    step(st, [{ p: 1, type: 'order', squads: army, x: T.cx, y: T.cy, mode: 'move' }]);
+    return { st, T, army, cut: st.events.filter(e => e.type === 'cut').length };
+  };
+  const a = setup(), b = setup(), copy = deserialize(serialize(a.st));   // saved while one squad still runs
+  assert(a.st.squads.some(q => q.pend), 'the routing squad did not keep the order');
+  assert(!a.cut, 'squads were told they cannot get there');
+  for (let i = 0; i < 150 * TICK_RATE; i++) { step(a.st, null); step(b.st, null); step(copy, null); }
+  const m = a.st.map, isle = q => m.regions[m.region[Math.floor(q.y) * m.w + Math.floor(q.x)]]?.island;
+  const army = a.army.map(id => a.st._sq.get(id));
+  assert(army.every(q => q), 'squads were lost on the way');
+  const left = army.filter(q => q.ab || isle(q) !== a.T.island || q.st !== 'idle');
+  assert(!left.length, `${left.length} of ${a.army.length} squads did not get there: ` + left.map(q => `${q.role} ${q.st} at ${q.x.toFixed(1)},${q.y.toFixed(1)}`).join('; '));
+  assert(checksum(a.st) === checksum(b.st), 'two runs of the same order differ');
+  assert(checksum(a.st) === checksum(copy), 'a match saved mid-order continued differently');
+  return `${a.army.length} squads on island ${a.T.island}`;
 });
 
 await check('AIs take to the sea on an archipelago', () => {

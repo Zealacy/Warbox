@@ -14,7 +14,7 @@ The world is a hand-made diorama in a wooden box, and your nation is an army of 
    - **Wood** buys expansion, buildings and siege.
    - **Gold** recruits soldiers and buys the next age.
    - A surplus can be **traded** at half value (100 for 50), so lopsided land is never a dead end, but the right land is always better.
-3. **Build** one structure per region: a **Barracks** (recruit here), a **Fort** (towers, blocks capture), a **Market** (gold), a **Workshop** (siege) or a **Harbour** (on the coast: squads sail from it to any beach, and land across a strait becomes claimable). Where you put each one is the strategy.
+3. **Build** one structure per region: a **Barracks** (recruit here), a **Fort** (towers, blocks capture), a **Market** (gold), a **Workshop** (siege) or a **Harbour** (on the coast: squads sail from it to any beach, boats fetch squads off the beaches of islands without one, and land across a strait becomes claimable). Where you put each one is the strategy.
 4. **Fight** with squads of 2 to 12 toys in four roles: Line beats Shock, Shock beats Ranged and Siege, Ranged beats Line, and Siege breaks forts and capitals. Right-click a place to send them; they fight on their own. Beaten squads run home, and barracks refill them.
 5. **Advance** an age (Medieval → Gunpowder → Industrial → Modern). Units grow stronger and change look, and you pick one of two doctrines.
 6. **Win** by taking every rival capital (Conquest) or holding 65% of the map for 45 seconds (Domination). Late in a match the pressure rises, so stalemates break and every match ends.

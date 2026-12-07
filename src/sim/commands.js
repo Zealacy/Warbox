@@ -93,7 +93,8 @@ export function applyCommand(state, c, hooks) {
     case 'order': {
       const set = new Set(c.squads);
       const squads = state.squads.filter(sq => set.has(sq.id) && sq.n === c.p && !sq.militia);
-      orderSquads(state, squads, +c.x, +c.y, c.mode === 'move' ? 'move' : c.mode === 'hold' ? 'hold' : 'attack');
+      const cut = orderSquads(state, squads, +c.x, +c.y, c.mode === 'move' ? 'move' : c.mode === 'hold' ? 'hold' : 'attack');
+      if (cut) hooks.event(state, { type: 'cut', n: c.p, count: cut, harbour: state.regions.some(R => R.owner === c.p && R.building === 'harbour' && !R.build) });
       break;
     }
     case 'claim': {

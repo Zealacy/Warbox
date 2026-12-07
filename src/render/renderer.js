@@ -1,6 +1,6 @@
 // Draws the board, the territory, towns, every soldier, projectiles, effects and squad banners.
 // Positions are interpolated between simulation ticks so movement is smooth at any frame rate.
-import { NATION_COLORS, ROLES, TICK_RATE } from '../config.js';
+import { NATION_COLORS, ROLES, TICK_RATE, BOATS } from '../config.js';
 import { INK, CREAM, TABLE, rgba, shade } from './palette.js';
 import { TILE, MARGIN, renderPlate, renderTerritory, paintBoard, paintTerritory, setColorTable } from './terrain.js';
 import { UnitSprites, PX, roleGlyph } from './sprites.js';
@@ -180,7 +180,7 @@ export class Renderer {
     let lastKey = -1, P = null, B = null;
     for (const it of list) {
       if (it.town) { drawTown(g, this, state, it.town, it.M, ppt, t); continue; }
-      if (it.boat || it.ghost) { this.drawBoatItem(g, state, it, t); continue; }
+      if (it.boat || it.ghost || it.fetch) { this.drawBoatItem(g, state, it, t); continue; }
       const s = it.s, N = state.nations[s.n];
       const color = this.colorOf[s.n] ?? 0, age = N ? N.age : 0, key = color * 4 + age;
       if (key !== lastKey) { P = SP.page(color, age); B = P ? null : SP.sheet(color, age, true); lastKey = key; }
@@ -423,6 +423,13 @@ export class Renderer {
   boatsOnBoard(state, list, alpha, wx0, wy0, wx1, wy1) {
     const afloat = new Map();
     for (const sq of state.squads) {
+      const S = sq.order.sea;
+      if (sq.st === 'board' && S && S.h < 0 && sq._m.length) {   // an empty boat rowing in to fetch troops off a beach
+        const w = this.map.w, bx = (S.dock % w) + 0.5, by = Math.floor(S.dock / w) + 0.5, ax = bx - sq.order.gx, ay = by - sq.order.gy;
+        const u = Math.max(0, Math.min(1, 1 - (sq.stT - alpha) / (BOATS.beach * TICK_RATE))), e = (1 - u) * (1 - u) * 4;
+        const x = bx + ax * e, y = by + ay * e;
+        if (x > wx0 - 1 && x < wx1 + 1 && y > wy0 && y < wy1 + 1) list.push({ y, x, fetch: sq, u, ax, ay });
+      }
       if (!sq.ab || !sq._m.length) continue;
       afloat.set(sq.id, sq);
       const x = sq.px + (sq.x - sq.px) * alpha, y = sq.py + (sq.y - sq.py) * alpha;
@@ -448,6 +455,11 @@ export class Renderer {
   }
   drawBoatItem(g, state, it, t) {
     const [sx, sy] = this.toScreen(it.x, it.y);
+    if (it.fetch) {
+      const sq = it.fetch, N = state.nations[sq.n], m = this.boats.get(this.colorOf[sq.n] ?? 0, N ? N.age : 0, it.ax > 0 ? -1 : 1, 0);
+      drawBoat(g, this, m, sx, sy, -it.ax, -it.ay, t, sq.id, { moving: it.u < 0.9, alpha: Math.min(1, it.u * 4) });
+      return;
+    }
     if (it.ghost) {
       const gh = it.ghost, m = this.boats.get(gh.color, gh.age, gh.fx < 0 ? -1 : 1, 0);
       if (gh.kind === 'leave') drawBoat(g, this, m, sx, sy, gh.fx, gh.fy, t, gh.seed, { moving: true, alpha: Math.min(1, (1 - it.u) * 2.5) });

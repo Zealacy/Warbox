@@ -87,6 +87,17 @@ separate islands.
 - [x] Tests: determinism with boats, archipelago maps for every size and symmetry, a crossing, AIs expand over water
 - [x] Checked in the browser: matches on Archipelago and Continent, speed with 8 nations, phone, one-file build
 
+## Warbox 2.3.1 (whole-army orders: every squad goes)
+Report: ordering the whole army (Q, then right-click) too often left squads standing or stuck. A benchmark of whole-army
+orders after six minutes of AI play (4 seeds on each map type, 5 targets each) found four causes, now fixed:
+- [x] A squad re-forming after a rout took the order, then stood still when it had re-formed: it now marches on
+- [x] A routing squad ignored the order: it keeps it and follows it once it has rallied
+- [x] An order into water ends the army's route on the shore; a squad that reached that point with its own place still more than 6 tiles off stood on it for good: it now leaves the route there
+- [x] On islands, a squad at the edge of a wide army could get a place on another island or across water from the point clicked: it sailed, landed and stopped. Every place is now on the same ground as the point clicked (`Pathing.same`, from land components worked out once per map)
+- [x] Squads on an island where their nation has no harbour ignored orders over water: boats now fetch them off the nearest beach (if the nation has a harbour anywhere; 7 s to board, an empty boat rows in). With no way at all they go as near as they can, and the player is told why
+- [x] Safety net: a marching squad that has not budged for 3 s leaves the army's route, or stops if it is within 2.5 tiles of its place
+- [x] Test: a whole army spread over two islands, with a re-forming and a routing squad, gets to a far island; replays identically, including from a save taken while a squad runs
+
 ## Verification log
 - `npm test`: determinism, save/load continuation, mirror symmetry (18 maps), command validation (including trade), a four-AI match, an AI duel, the playout buffer under network jitter, and the server's turn and sanitizing logic.
 - Fairness, mirrored AI duels: 80 1v1 games before the economy changes (slot 1 won 41, slot 2 won 39; east side 43, west 37). After the trade and economy changes: 1v1 11 to 9 (median 12.3 min), 2v2 9 to 7 (median 9.7 min).

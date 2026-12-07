@@ -22,6 +22,7 @@ export class Pathing {
     this.clock = 0;
     this.tick = -1; this.keys = new Set();   // local fields asked for this tick (the per-tick budget)
     this.pen = clearance(map);
+    this.part = landParts(map);
     const n = map.w * map.h;
     this.hd = new Int32Array(n * 8 + 16); this.hi = new Int32Array(n * 8 + 16);   // heap buffers, reused
   }
@@ -34,6 +35,8 @@ export class Pathing {
   }
   open(x, y) { const i = this.tileAt(x, y); return i >= 0 && this.map.cost[i] > 0; }
   wet(x, y) { const i = this.tileAt(x, y); return i >= 0 && this.map.sea[i] > 0; }
+  // Whether open tiles i and j are on the same ground: one can be walked to from the other.
+  same(i, j) { return i >= 0 && j >= 0 && this.part[i] >= 0 && this.part[i] === this.part[j]; }
 
   // Nearest passable tile to a point (used when an order targets water or a mountain).
   nearestPassable(x, y) {
@@ -311,6 +314,26 @@ function clearance(map) {
   }
   for (let i = 0; i < n; i++) if (cost[i] > 0) pen[i] = d[i] === 1 ? PATHING.edgeCost : d[i] === 2 ? PATHING.nearEdgeCost : 0;
   return pen;
+}
+
+// Which stretch of ground each tile is on: open tiles joined by open tiles side to side (a diagonal step needs both
+// side tiles open, so this is exactly what can be walked). -1 for rock and water.
+function landParts(map) {
+  const { w, cost } = map, n = w * map.h, part = new Int32Array(n).fill(-1), st = [];
+  let id = 0;
+  for (let i = 0; i < n; i++) {
+    if (cost[i] === 0 || part[i] >= 0) continue;
+    part[i] = id; st.push(i);
+    while (st.length) {
+      const k = st.pop(), x = k % w;
+      if (x > 0 && cost[k - 1] > 0 && part[k - 1] < 0) { part[k - 1] = id; st.push(k - 1); }
+      if (x < w - 1 && cost[k + 1] > 0 && part[k + 1] < 0) { part[k + 1] = id; st.push(k + 1); }
+      if (k >= w && cost[k - w] > 0 && part[k - w] < 0) { part[k - w] = id; st.push(k - w); }
+      if (k < n - w && cost[k + w] > 0 && part[k + w] < 0) { part[k + w] = id; st.push(k + w); }
+    }
+    id++;
+  }
+  return part;
 }
 
 function evict(cache) {
