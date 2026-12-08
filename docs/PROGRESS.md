@@ -108,6 +108,16 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - [x] Art: farm and lumber mill models for all four ages; up to three buildings drawn per town, houses kept clear
 - [x] Test: slot counts per map, strongholds, building rules, develop raises a mill's output, 2.3 save migration
 
+## Warbox 2.5 (graphics)
+- [x] Squad banners scale with the zoom (full size at the normal zoom, never below 42%); hit test scales with them
+- [x] Camera: the board is centred when it fits the view, otherwise its edges stop at the screen edges
+- [x] Banner redrawn: rippling swallow-tail cloth, folds, hem, gilt finial, gradient strength bar, selection glow; gradients cached per colour (no fps cost)
+- [x] Resource tokens (wheat sheaf, logs, coins) as SVG with gradients; the same art drawn on the map's region plaques as images
+- [x] Region plaques: shadow, gradient face, inner highlight, token well
+- [x] New game screen: map cards with painted previews, size, a rivals stepper, difficulty; the rest under More options; sticky Start on phones
+- [x] Interface layer: gradient faces, inner highlights, ambient shadows, gold gradient, gradient logo, title lighting, blurred modal backdrops, smooth minimap, soft view lighting
+- [x] Stale setup tooltip hidden when the screen changes
+
 ## Verification log
 - `npm test`: determinism, save/load continuation, mirror symmetry (18 maps), command validation (including trade), a four-AI match, an AI duel, the playout buffer under network jitter, and the server's turn and sanitizing logic.
 - Fairness, mirrored AI duels: 80 1v1 games before the economy changes (slot 1 won 41, slot 2 won 39; east side 43, west 37). After the trade and economy changes: 1v1 11 to 9 (median 12.3 min), 2v2 9 to 7 (median 9.7 min).
@@ -133,3 +143,4 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - Warbox 2.4: `npm test` passes (14 checks). Strongholds / two-slot regions per map: Small and Medium single player 1 / 3; Large and multiplayer 2 / 4. The four-AI test now counts each AI at its peak region count: with richer economies, an Easy AI sometimes expands and is then beaten in two wars by 6 minutes.
 - Economy, four Normal AIs on Medium for 10 minutes (4 seeds): average income 24.1 → 29.6 per second, average army 119 → 122 soldiers; they held 10 farms, 4 mills, 16 markets and 7 regions with two or more buildings.
 - Browser: towns with three buildings in all four ages, a two-building town with a farm under construction, region panels on desktop and phone (390 × 844), the one-file build; no errors.
+- Warbox 2.5: `npm test` passes. Eight AIs on Large after 6 minutes (about 650 soldiers), zoomed out and at normal zoom: 60 fps (before caching the banner gradients, zoomed out fell to 48). Browser: title, New game with and without More options, map cards, rivals stepper, a match at four zooms, close-ups of the top bar, standards, plaques and region panel, pause menu, iPhone 13 emulation (title, setup with Start on screen, match), and the one-file build from `file://`; no errors.

@@ -10,10 +10,27 @@ export const rivalColors = mine => NATION_COLORS.map((_, c) => c).filter(c => c 
 
 const seg = (name, opts, cur) => `<div class="seg" data-seg="${name}">${opts.map(([v, label, extra = '', locked = '']) => `<button class="${v === cur ? 'on' : ''}" data-v="${v}" ${locked ? `aria-disabled="true" data-title="Locked" data-tip="${esc(locked)}"` : extra ? `data-title="${esc(label)}" data-tip="${esc(extra)}"` : ''}>${esc(label)}${locked ? ' ' + icon('close', 12) : ''}</button>`).join('')}</div>`;
 
+// Little painted previews of each map type for the setup screen.
+function mapArt(k) {
+  const sea = '<rect width="120" height="68" fill="url(#maSea)"/>', land = '#8fd16a', dark = '#5aa64a', edge = '#231d2e';
+  const defs = `<defs><linearGradient id="maSea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fc3ff"/><stop offset="1" stop-color="#2f7fd0"/></linearGradient>
+    <linearGradient id="maLand" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a6e07a"/><stop offset="1" stop-color="#6cbf55"/></linearGradient></defs>`;
+  const hill = (x, y) => `<path d="M${x - 6} ${y}q6 -7 12 0z" fill="#b7de8a" stroke="${edge}" stroke-width="1"/>`;
+  const tree = (x, y) => `<circle cx="${x}" cy="${y}" r="2.6" fill="${dark}" stroke="${edge}" stroke-width=".8"/>`;
+  const mtn = (x, y, s = 1) => `<path d="M${x - 7 * s} ${y}l${7 * s} ${-11 * s}l${7 * s} ${11 * s}z" fill="#c9cfe0" stroke="${edge}" stroke-width="1"/><path d="M${x - 2.6 * s} ${y - 7 * s}l${2.6 * s} ${-4 * s}l${2.6 * s} ${4 * s}z" fill="#fff"/>`;
+  const shapes = {
+    continent: `<path d="M14 22c10-14 34-12 48-14s34 2 44 12 4 22-6 32-36 12-52 10-30-2-36-14 -4-18 2-26z" fill="url(#maLand)" stroke="${edge}" stroke-width="1.6"/>${hill(36, 38)}${hill(78, 30)}${tree(52, 46)}${tree(57, 44)}${tree(90, 44)}${mtn(64, 34, .8)}`,
+    highlands: `<path d="M8 16c14-10 40-8 56-10s40 0 48 10 2 34-8 42-40 6-58 6-34-2-38-14 -6-24 0-34z" fill="url(#maLand)" stroke="${edge}" stroke-width="1.6"/>${mtn(30, 34)}${mtn(44, 30, 1.2)}${mtn(60, 40)}${mtn(78, 30, 1.1)}${mtn(92, 44, .9)}${tree(22, 50)}${tree(72, 52)}`,
+    rivers: `<path d="M8 14c16-8 44-8 60-8s38 2 44 12 2 32-6 40-38 8-56 8-36-2-40-14-8-28-2-38z" fill="url(#maLand)" stroke="${edge}" stroke-width="1.6"/><path d="M40 6c-6 14 8 22 0 34s4 18-2 28M82 6c6 12-8 20 0 32s-4 20 2 30" stroke="#3f8fe0" stroke-width="5" fill="none"/><path d="M40 6c-6 14 8 22 0 34s4 18-2 28M82 6c6 12-8 20 0 32s-4 20 2 30" stroke="#8fd0ff" stroke-width="1.6" fill="none"/>${hill(20, 36)}${hill(100, 30)}${tree(62, 24)}${tree(60, 46)}`,
+    islands: `<path d="M10 20c6-10 22-10 28-2s2 20-6 22-24 0-22-20z" fill="url(#maLand)" stroke="${edge}" stroke-width="1.4"/><path d="M50 10c10-6 22-2 24 8s-6 16-16 14-14-14-8-22z" fill="url(#maLand)" stroke="${edge}" stroke-width="1.4"/><path d="M84 30c8-8 24-4 26 6s-8 18-18 16-14-14-8-22z" fill="url(#maLand)" stroke="${edge}" stroke-width="1.4"/><path d="M40 46c8-6 18-2 18 6s-10 12-16 8-6-10-2-14z" fill="url(#maLand)" stroke="${edge}" stroke-width="1.4"/>${tree(24, 30)}${tree(62, 20)}${hill(96, 40)}<path d="M70 44l6 -4 4 4z" fill="#fff" stroke="${edge}" stroke-width=".8"/>`,
+  };
+  return `<svg class="mapart" viewBox="0 0 120 68" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${defs}${sea}<g fill="none" stroke="#ffffff" stroke-opacity=".35" stroke-width="1"><path d="M6 60q4-3 8 0M100 10q4-3 8 0M96 62q4-3 8 0"/></g>${shapes[k] || ''}</svg>`;
+}
+
 export class Screens {
   constructor(root, app) { this.root = root; this.app = app; this.setup = { size: 'medium', type: 'continent', rivals: 3, difficulty: 'normal', victory: 'conquest', color: 1, personalities: Array(7).fill('random'), seed: '' }; }
-  clear() { this.root.innerHTML = ''; this.root.className = ''; }
-  show(html, cls = '') { this.root.className = 'screen ' + cls; this.root.innerHTML = html; this.bind(); }
+  clear() { const t = document.getElementById('sTip'); if (t) t.classList.remove('on'); this.root.innerHTML = ''; this.root.className = ''; }
+  show(html, cls = '') { const t = document.getElementById('sTip'); if (t) t.classList.remove('on'); this.root.className = 'screen ' + cls; this.root.innerHTML = html; this.bind(); }
 
   bind() {
     const tip = document.getElementById('sTip') || Object.assign(document.body.appendChild(document.createElement('div')), { id: 'sTip', className: 'tip' });
@@ -25,7 +42,7 @@ export class Screens {
     };
     this.root.onpointerout = e => { if (e.target.closest('[data-tip]')) tip.classList.remove('on'); };
     this.root.onclick = e => {
-      const s = e.target.closest('[data-seg] button');
+      const s = e.target.closest('[data-seg] button, [data-seg] .mapcard');
       if (s) { if (s.getAttribute('aria-disabled') === 'true') { this.app.audio.ui('deny'); return; } const name = s.parentElement.dataset.seg; this.setup[name] = isNaN(+s.dataset.v) ? s.dataset.v : +s.dataset.v; this.app.audio.ui('tap'); this.renderSetup(); return; }
       const b = e.target.closest('[data-go]'); if (!b) return;
       tip.classList.remove('on');
@@ -51,36 +68,48 @@ export class Screens {
         </div>
         <div class="rank" data-title="Commander rank" data-tip="You earn rank by playing matches; winning earns more. Ranks unlock new map types and larger maps. Nothing you unlock makes an army stronger.">${icon('crown', 18)} Rank ${rank.level} <span class="xpbar"><i style="width:${rank.frac * 100}%"></i></span> <small>${p.wins} wins · ${p.matches} matches</small></div>
       </div>
-      <div class="credit">Warbox 2 · made with care · every battle is simulated toy by toy</div>`, 'title');
+      <div class="credit">Warbox · every battle is fought soldier by soldier</div>`, 'title');
   }
 
   renderSetup() {
     const s = this.setup, p = profile();
-    const typeOpts = Object.entries(MAP_TYPES).map(([k, t]) => [k, t.label, t.desc, unlocked(p, 'map:' + k) ? '' : `Reach rank ${unlockRank('map:' + k)} to unlock.`]);
     const persOpts = [['random', 'Random'], ...Object.entries(PERSONALITIES).map(([k, v]) => [k, v.label, v.blurb])];
     const maxRivals = MAP_SIZES[s.size].rivals, cols = rivalColors(s.color), rivals = [];
     s.rivals = Math.min(s.rivals, maxRivals);
     for (let i = 0; i < s.rivals; i++) rivals.push(`<div class="rival"><span class="sw" style="--c:${NATION_COLORS[cols[i]].base}"></span>${seg('p' + i, persOpts, s.personalities[i] || 'random')}</div>`);
     const sizeTip = k => `${MAP_SIZES[k].regions} regions, up to ${MAP_SIZES[k].rivals + 1} nations.`;
+    // the battlefield: one painted card per map type
+    const maps = Object.entries(MAP_TYPES).map(([k, t]) => {
+      const lock = unlocked(p, 'map:' + k) ? '' : `Reach rank ${unlockRank('map:' + k)} to unlock.`;
+      return `<button class="mapcard ${k === s.type ? 'on' : ''}" data-v="${k}" ${lock ? `aria-disabled="true" data-title="Locked" data-tip="${esc(lock)}"` : `data-title="${esc(t.label)}" data-tip="${esc(t.desc)}"`}>
+        ${mapArt(k)}<b>${esc(t.label)}</b>${lock ? `<span class="lock">${icon('crown', 12)} Rank ${unlockRank('map:' + k)}</span>` : ''}</button>`;
+    }).join('');
+    const dots = Array.from({ length: s.rivals }, (_, i) => `<span class="sw" style="--c:${NATION_COLORS[cols[i]].base}"></span>`).join('');
     this.show(`
       <div class="card setup">
-        <h2>${icon('flag', 26)} New game</h2>
-        <div class="grid2">
-          <label>Map size</label>${seg('size', [['small', 'Small', sizeTip('small') + ' Quick and close.'], ['medium', 'Medium', sizeTip('medium')], ['large', 'Large', sizeTip('large') + ' Room for a world war.', unlocked(p, 'size:large') ? '' : `Reach rank ${unlockRank('size:large')} to unlock.`]], s.size)}
-          <label>Map type</label>${seg('type', typeOpts, s.type)}
-          <label>Rivals</label>${seg('rivals', Array.from({ length: maxRivals }, (_, i) => [i + 1, String(i + 1)]), s.rivals)}
-          <label>Difficulty</label>${seg('difficulty', Object.entries(DIFFICULTY).map(([k, d]) => [k, d.label, k === 'easy' ? 'Slower, gentler rivals. Good for learning.' : k === 'hard' ? 'Faster, richer rivals that counter your army.' : 'A fair fight.']), s.difficulty)}
-          <label>Goal</label>${seg('victory', [['conquest', 'Conquest', 'Take every rival capital (or hold 65% of the map for 45 s).'], ['domination', 'Domination', 'Hold 65% of the map for 45 seconds.'], ['endless', 'Endless', 'No victory screen: keep building and fighting as long as you like.']], s.victory)}
-          <label>Your colour</label><div class="seg colors" data-seg="color">${NATION_COLORS.slice(1).map((_, k) => k + 1).map(c => `<button class="${c === s.color ? 'on' : ''}" data-v="${c}"><span class="sw" style="--c:${NATION_COLORS[c].base}"></span>${NATION_COLORS[c].name}</button>`).join('')}</div>
+        <div class="setup-h"><h2>${icon('flag', 26)} New game</h2><span class="you"><span class="sw" style="--c:${NATION_COLORS[s.color].base}"></span>You play ${NATION_COLORS[s.color].name}</span></div>
+        <div class="sub">Battlefield</div>
+        <div class="maps" data-seg="type">${maps}</div>
+        <div class="trio">
+          <div><div class="sub">Map size</div>${seg('size', [['small', 'Small', sizeTip('small') + ' Quick and close.'], ['medium', 'Medium', sizeTip('medium')], ['large', 'Large', sizeTip('large') + ' Room for a world war.', unlocked(p, 'size:large') ? '' : `Reach rank ${unlockRank('size:large')} to unlock.`]], s.size)}</div>
+          <div><div class="sub">Rivals</div><div class="stepper" data-seg="rivals"><button data-v="${Math.max(1, s.rivals - 1)}" ${s.rivals <= 1 ? 'aria-disabled="true"' : ''} aria-label="Fewer rivals">−</button><b>${s.rivals}</b><span class="dots">${dots}</span><button data-v="${Math.min(maxRivals, s.rivals + 1)}" ${s.rivals >= maxRivals ? 'aria-disabled="true"' : ''} aria-label="More rivals">+</button></div></div>
+          <div><div class="sub">Difficulty</div>${seg('difficulty', Object.entries(DIFFICULTY).map(([k, d]) => [k, d.label, k === 'easy' ? 'Slower, gentler rivals. Good for learning.' : k === 'hard' ? 'Faster, richer rivals that counter your army.' : 'A fair fight.']), s.difficulty)}</div>
         </div>
-        <div class="sub">Rival personalities</div>${rivals.join('')}
+        <details class="more" ${this.moreOpen ? 'open' : ''}><summary>${icon('arrow', 14)} More options <small>goal, colour, rival personalities, world seed</small></summary>
+          <div class="grid2">
+            <label>Goal</label>${seg('victory', [['conquest', 'Conquest', 'Take every rival capital (or hold 65% of the map for 45 s).'], ['domination', 'Domination', 'Hold 65% of the map for 45 seconds.'], ['endless', 'Endless', 'No victory screen: keep building and fighting as long as you like.']], s.victory)}
+            <label>Your colour</label><div class="seg colors" data-seg="color">${NATION_COLORS.slice(1).map((_, k) => k + 1).map(c => `<button class="${c === s.color ? 'on' : ''}" data-v="${c}" data-title="${NATION_COLORS[c].name}" data-tip="Play as ${NATION_COLORS[c].name}." aria-label="${NATION_COLORS[c].name}"><span class="sw" style="--c:${NATION_COLORS[c].base}"></span></button>`).join('')}</div>
+            <label>World seed</label><input id="seed" placeholder="Random" value="${esc(s.seed)}" maxlength="24" aria-label="World seed">
+          </div>
+          <div class="sub">Rival personalities</div>${rivals.join('')}
+        </details>
         <div class="row end">
-          <input id="seed" placeholder="World seed (optional)" value="${esc(s.seed)}" maxlength="24" aria-label="World seed">
           <button class="btn" data-go="title">Back</button>
-          <button class="btn gold big" data-go="start">${icon('play', 20)} Start</button>
+          <button class="btn gold big" data-go="start">${icon('play', 20)} Start battle</button>
         </div>
       </div>`, 'dim');
     const seed = this.root.querySelector('#seed'); seed.oninput = () => { this.setup.seed = seed.value.replace(/[^\w -]/g, ''); };
+    const more = this.root.querySelector('.more'); more.ontoggle = () => { this.moreOpen = more.open; };
   }
 
   load(inMatch = false) {

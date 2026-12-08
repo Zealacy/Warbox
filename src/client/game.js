@@ -77,7 +77,7 @@ export class Game {
   // ------------------------------------------------ picking
   squadAt(x, y) {
     const r = this.renderer;
-    for (const b of (r.banners || []).slice().reverse()) if (x >= b.x - 4 && x <= b.x + 28 && y >= b.y - 22 && y <= b.y + 6) return b.id;
+    for (const b of (r.banners || []).slice().reverse()) { const s = Math.max(0.6, b.s || 1); if (x >= b.x - 5 * s && x <= b.x + 29 * s && y >= b.y - 30 * s && y <= b.y + 10 * s) return b.id; }
     const [wx, wy] = r.toWorld(x, y);
     let best = null, bd = 0.75 * 0.75;
     for (const s of this.state.soldiers) {

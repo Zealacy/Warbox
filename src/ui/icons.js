@@ -1,8 +1,5 @@
 // Hand-drawn vector icons (inline SVG). No emoji anywhere in the interface.
 const I = {
-  food: '<path d="M12 21V9" stroke-width="2"/><path d="M12 9c-3-1-4-4-3-6 3 0 4 3 3 6zM12 13c-3-1-5-3-4-6 3 0 4 3 4 6zM12 13c3-1 5-3 4-6-3 0-4 3-4 6zM12 17c-3-1-5-3-4-6 3 0 4 3 4 6zM12 17c3-1 5-3 4-6-3 0-4 3-4 6z" fill="currentColor"/>',
-  wood: '<rect x="3" y="8" width="16" height="9" rx="4.5" fill="currentColor"/><ellipse cx="19" cy="12.5" rx="2.8" ry="4.5" fill="#f6e7c8" stroke-width="1.6"/><ellipse cx="19" cy="12.5" rx="1" ry="1.8" fill="none" stroke-width="1.2"/>',
-  gold: '<circle cx="12" cy="12" r="8.5" fill="currentColor"/><circle cx="12" cy="12" r="5.5" fill="none" stroke-width="1.6"/><path d="M12 8.5v7" stroke-width="1.6"/>',
   people: '<circle cx="9" cy="8" r="3.2" fill="currentColor"/><path d="M3.5 19c0-4 2.5-6 5.5-6s5.5 2 5.5 6z" fill="currentColor"/><circle cx="16.5" cy="9" r="2.6" fill="currentColor"/><path d="M15 13.5c3 0 5.5 1.6 5.5 5.5h-4" fill="currentColor"/>',
   line: '<path d="M14 3v18" stroke-width="2.4"/><path d="M14 2l-2.5 4h5z" fill="currentColor"/><circle cx="9" cy="13" r="5" fill="currentColor"/>',
   ranged: '<path d="M7 3c7 3 7 15 0 18" fill="none" stroke-width="2.4"/><path d="M7 3v18" stroke-width="1"/><path d="M5 12h14" stroke-width="2"/><path d="M20 12l-4-2.5v5z" fill="currentColor"/>',
@@ -37,6 +34,36 @@ const I = {
   arrow: '<path d="M4 12h14" stroke-width="2.6"/><path d="M13 6l6 6-6 6" stroke-width="2.6"/>',
 };
 
+// Resource tokens: small painted objects with their own colours, gradients and highlights, used in the top bar,
+// on costs, in panels and (as images) on the map's region labels.
+const ear = (x, y, a) => {
+  let g = `<g transform="translate(${x} ${y}) rotate(${a})">`;
+  for (let k = 0; k < 3; k++) for (const sd of [-1, 1]) g += `<ellipse cx="${sd * 1.25}" cy="${-1.4 - k * 2.1}" rx="1.25" ry="1.85" transform="rotate(${sd * 24} ${sd * 1.25} ${-1.4 - k * 2.1})" fill="url(#tkWheat)" stroke="#5a3a12" stroke-width="0.7"/>`;
+  return g + `<ellipse cx="0" cy="-8.2" rx="1.1" ry="1.9" fill="url(#tkWheat)" stroke="#5a3a12" stroke-width="0.7"/><path d="M0 -9.8v-2.6M-.9 -9.4l-1.3 -2.3M.9 -9.4l1.3 -2.3" stroke="#c79a3a" stroke-width="0.5"/></g>`;
+};
+const log = (x, y, len) => `<rect x="${x}" y="${y - 3.1}" width="${len}" height="6.2" rx="3.1" fill="url(#tkBark)" stroke="#3b2414" stroke-width="0.9"/>`
+  + `<path d="M${x + 2.5} ${y - 1.2}h${len - 6}M${x + 4} ${y + 1.3}h${len - 8}" stroke="#5b3a22" stroke-width="0.6" opacity="0.7"/>`
+  + `<ellipse cx="${x + len - 1}" cy="${y}" rx="2.3" ry="3.1" fill="url(#tkRing)" stroke="#3b2414" stroke-width="0.9"/><ellipse cx="${x + len - 1}" cy="${y}" rx="1.1" ry="1.6" fill="none" stroke="#b07a43" stroke-width="0.55"/>`;
+const TOKENS = {
+  food: `<defs><linearGradient id="tkWheat" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1b0"/><stop offset=".5" stop-color="#f5c443"/><stop offset="1" stop-color="#d48a16"/></linearGradient></defs>
+    <path d="M12 22.5L12 12.5M12 22.5L8.6 13.5M12 22.5L15.4 13.5M12 22.5L10.2 13M12 22.5L13.8 13" stroke="#a87418" stroke-width="1.25" fill="none"/>
+    ${ear(7.6, 13.2, -24)}${ear(16.4, 13.2, 24)}${ear(12, 12, 0)}
+    <rect x="9.3" y="16.6" width="5.4" height="2.4" rx="1" fill="#e0443e" stroke="#5a1f1a" stroke-width="0.7"/><path d="M9.8 17.2h4.4" stroke="#ff9a8a" stroke-width="0.5"/>`,
+  wood: `<defs><linearGradient id="tkBark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d0975a"/><stop offset=".55" stop-color="#9a6234"/><stop offset="1" stop-color="#6e4220"/></linearGradient>
+    <radialGradient id="tkRing" cx=".45" cy=".4" r=".7"><stop offset="0" stop-color="#fff0cc"/><stop offset="1" stop-color="#e2b46e"/></radialGradient></defs>
+    ${log(2.2, 17.2, 17)}${log(5, 10.6, 16.6)}<path d="M7 5.5l2.2 2.6M9.6 4.6l.8 2.9" stroke="#5f8f3a" stroke-width="1.2"/><ellipse cx="8.7" cy="4.4" rx="1.6" ry="1" fill="#7cc04a" stroke="#2f4f1a" stroke-width="0.6" transform="rotate(-25 8.7 4.4)"/>`,
+  gold: `<defs><radialGradient id="tkCoin" cx=".38" cy=".32" r=".8"><stop offset="0" stop-color="#fffbe0"/><stop offset=".35" stop-color="#ffd84a"/><stop offset=".8" stop-color="#e0a414"/><stop offset="1" stop-color="#a86d08"/></radialGradient>
+    <linearGradient id="tkEdge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e7a817"/><stop offset="1" stop-color="#8a5806"/></linearGradient></defs>
+    <ellipse cx="15.5" cy="19.6" rx="6.6" ry="2.4" fill="url(#tkEdge)" stroke="#4a2e05" stroke-width="0.9"/><ellipse cx="15.5" cy="18.4" rx="6.6" ry="2.4" fill="#f5c537" stroke="#4a2e05" stroke-width="0.9"/>
+    <ellipse cx="15.5" cy="16.6" rx="6.6" ry="2.4" fill="url(#tkEdge)" stroke="#4a2e05" stroke-width="0.9"/><ellipse cx="15.5" cy="15.4" rx="6.6" ry="2.4" fill="#ffd84a" stroke="#4a2e05" stroke-width="0.9"/>
+    <circle cx="9.6" cy="11.8" r="7.8" fill="url(#tkEdge)" stroke="#4a2e05" stroke-width="1"/><circle cx="9.2" cy="11.2" r="7.3" fill="url(#tkCoin)" stroke="#4a2e05" stroke-width="1"/>
+    <circle cx="9.2" cy="11.2" r="5.2" fill="none" stroke="#b97d0c" stroke-width="0.8" stroke-dasharray="1.1 0.9"/>
+    <path d="M9.2 7.4l1.15 2.4 2.6.3-1.95 1.75.55 2.6-2.35-1.35-2.35 1.35.55-2.6-1.95-1.75 2.6-.3z" fill="#fff3b0" stroke="#a86d08" stroke-width="0.7"/>
+    <path d="M4.6 8.6a5.6 5.6 0 0 1 3-2.6" stroke="#ffffff" stroke-width="1.1" opacity=".85" fill="none"/>`,
+};
+export const TOKEN_SVG = name => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="48" height="48" fill="none" stroke-linecap="round" stroke-linejoin="round">${TOKENS[name]}</svg>`;
+
 export function icon(name, size = 20, extra = '') {
+  if (TOKENS[name]) return `<svg class="ico tok ${extra}" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TOKENS[name]}</svg>`;
   return `<svg class="ico ${extra}" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[name] || ''}</svg>`;
 }

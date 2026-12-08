@@ -2,6 +2,19 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.5: a new coat of paint (December 2026)
+
+A visual update across the whole game, from the title screen to the battlefield.
+
+- **Armies keep their size when you zoom out.** The soldiers were always to scale, but their squad flags stayed the same size on screen. Zoomed out, the flags towered over the map and made the armies look like they grew. Now the flags shrink with the map, down to a small, still-clickable size.
+- **The map stays in view.** Zooming out or panning no longer slides the board off screen. When the whole board fits, it sits in the middle.
+- **A simpler New game screen.** Pick a battlefield from four painted map cards, then size, number of rivals (a − / + stepper) and difficulty. Goal, colour, rival personalities and world seed are under **More options**. On phones the Start button always stays on screen.
+- **New resource tokens:** a wheat sheaf for food, stacked logs for wood and a pile of gold coins for gold. They appear in the top bar, on costs and on the map's region labels.
+- **Squad standards:** swallow-tailed flags that ripple in the wind, with a gilt finial, folds, a shaded strength bar, and a white glow when selected.
+- **Region labels** are now plaques with a soft shadow, a shaded face and a round token.
+- **Interface:** shaded cards and buttons with soft shadows, a glossy gold for main actions, a new Warbox logo, a softly lit title screen, and blurred backgrounds behind menus and dialogs. The battlefield has gentle shading at the edges of the screen, and the minimap is smooth instead of pixelated.
+- Fixed a tooltip from the New game screen that could stay on screen into the match.
+
 ## Warbox 2.4: farms, lumber mills and land worth fighting for (December 2026)
 
 Two new buildings for your economy, and a few regions that hold more than one building.

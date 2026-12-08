@@ -7,6 +7,7 @@ import { UnitSprites, PX, roleGlyph } from './sprites.js';
 import { Particles } from './particles.js';
 import { drawTown, TownSprites } from './towns.js';
 import { BoatSprites, drawBoat, drawJetty } from './boats.js';
+import { TOKEN_SVG } from '../ui/icons.js';
 
 export class Renderer {
   constructor(canvas) {
@@ -67,10 +68,15 @@ export class Renderer {
   }
   pan(dxScreen, dyScreen) { const p = this.ppt; this.cam.x -= dxScreen / p; this.cam.y -= dyScreen / p; this.clampCam(); }
   centerOn(x, y) { this.cam.x = x; this.cam.y = y; this.clampCam(); }
+  // The box never slides off screen: when it is narrower than the view it sits in the middle, otherwise its
+  // edges stop at the screen's edges (with a little slack so the frame can be seen).
   clampCam() {
     const m = this.map; if (!m) return;
-    this.cam.x = Math.max(-MARGIN, Math.min(m.w + MARGIN, this.cam.x));
-    this.cam.y = Math.max(-MARGIN, Math.min(m.h + MARGIN, this.cam.y));
+    const p = this.ppt, fit = (c, size, view) => {
+      const half = view / 2 / p, lo = -MARGIN * 0.6 + half, hi = size + MARGIN * 0.6 - half;
+      return lo >= hi ? size / 2 : Math.max(lo, Math.min(hi, c));
+    };
+    this.cam.x = fit(this.cam.x, m.w, this.w); this.cam.y = fit(this.cam.y, m.h, this.h);
   }
 
   // Turn simulation events into effects.
@@ -214,19 +220,28 @@ export class Renderer {
       }
     }
     this.fx.draw(g, view, this.fx.air, this.sprites);
+    // soft light: the middle of the view a touch warmer, the edges falling gently into shade, like a lit table
+    if (!this.vig || this.vig.w !== this.w || this.vig.h !== this.h) {
+      const R = Math.hypot(this.w, this.h) / 2, vg = g.createRadialGradient(this.w / 2, this.h * 0.45, R * 0.35, this.w / 2, this.h / 2, R * 1.05);
+      vg.addColorStop(0, 'rgba(255,236,190,0.06)'); vg.addColorStop(0.6, 'rgba(30,20,40,0)'); vg.addColorStop(1, 'rgba(24,16,34,0.34)');
+      this.vig = { w: this.w, h: this.h, g: vg };
+    }
+    g.fillStyle = this.vig.g; g.fillRect(0, 0, this.w, this.h);
 
-    // squad banners (screen space)
+    // squad banners: full size at the normal zoom, shrinking with the map as you zoom out so armies keep their
+    // size against the land (a floor keeps them readable and clickable)
     this.banners = [];
+    const bs = Math.max(0.42, Math.min(1, ppt / 30));
     for (const sq of state.squads) {
       if (!sq._m.length) continue;
       const ax = sq.px + (sq.x - sq.px) * alpha, ay = sq.py + (sq.y - sq.py) * alpha;
       const [sx, sy0] = this.toScreen(ax, ay);
       if (sx < -40 || sx > this.w + 40 || sy0 < -60 || sy0 > this.h + 60) continue;
       const rows = Math.ceil(sq.size / Math.min(ROLES[sq.role].cols, sq.size)), depth = rows * ROLES[sq.role].spacing;
-      const sy = sy0 - Math.max(30, (sq.ab ? 1.3 : depth / 2 + 1.1) * ppt);
+      const sy = sy0 - Math.max(30 * bs, (sq.ab ? 1.3 : depth / 2 + 1.1) * ppt);
       const sel = ui.selected && ui.selected.has(sq.id);
-      this.drawBanner(g, sq, sx, sy, sel, state);
-      this.banners.push({ id: sq.id, x: sx, y: sy, n: sq.n });
+      this.drawBanner(g, sq, sx, sy, sel, state, bs);
+      this.banners.push({ id: sq.id, x: sx, y: sy, n: sq.n, s: bs });
     }
 
     this.drawLabels(g, state, ui);
@@ -396,13 +411,22 @@ export class Renderer {
       const M = this.map.regions[R.id];
       const [sx, sy0] = this.toScreen(M.cx, M.cy + 1.25);
       if (sx < -80 || sx > this.w + 80 || sy0 < -40 || sy0 > this.h + 40) continue;
-      const sy = Math.round(sy0), name = M.name, tw = g.measureText(name).width, w = tw + 26 + (M.rich ? 14 : 0), h = 19;
-      const own = R.owner > 0 ? NATION_COLORS[this.colorOf[R.owner] ?? 0] : null;
-      g.fillStyle = own ? own.base : 'rgba(255,245,225,0.92)'; g.strokeStyle = INK; g.lineWidth = 2;
-      g.beginPath(); g.roundRect(sx - w / 2, sy - h / 2, w, h, 9); g.fill(); g.stroke();
-      yieldIcon(g, M.type, sx - w / 2 + 11, sy);
-      g.fillStyle = own ? '#ffffff' : INK; g.fillText(name, sx - w / 2 + 20, sy + 1);
-      if (M.rich) { g.fillStyle = '#ffd24a'; star(g, sx + w / 2 - 10, sy, 5.5); }
+      const sy = Math.round(sy0), name = M.name, tw = g.measureText(name).width, w = tw + 30 + (M.rich ? 14 : 0), h = 21;
+      const own = R.owner > 0 ? NATION_COLORS[this.colorOf[R.owner] ?? 0] : null, x0 = Math.round(sx - w / 2), y0 = sy - h / 2;
+      // a plaque: soft drop shadow, a gradient face, a fine inner highlight and a round token well on the left
+      g.fillStyle = 'rgba(20,14,30,0.28)'; g.beginPath(); g.roundRect(x0 + 1, y0 + 3, w, h, h / 2); g.fill();
+      const pg = g.createLinearGradient(0, y0, 0, y0 + h);
+      if (own) { pg.addColorStop(0, shade(own.base, 0.18)); pg.addColorStop(1, shade(own.base, -0.16)); }
+      else { pg.addColorStop(0, '#fffaf0'); pg.addColorStop(1, '#efe0c0'); }
+      g.fillStyle = pg; g.strokeStyle = INK; g.lineWidth = 2;
+      g.beginPath(); g.roundRect(x0, y0, w, h, h / 2); g.fill(); g.stroke();
+      g.strokeStyle = 'rgba(255,255,255,0.45)'; g.lineWidth = 1; g.beginPath(); g.roundRect(x0 + 2, y0 + 2, w - 4, h - 4, h / 2 - 2); g.stroke();
+      g.fillStyle = own ? 'rgba(255,255,255,0.9)' : '#ffffff'; g.beginPath(); g.arc(x0 + 11, sy, 8, 0, 6.283); g.fill();
+      g.strokeStyle = own ? shade(own.base, -0.35) : '#c9b48a'; g.lineWidth = 1.2; g.stroke();
+      yieldIcon(g, M.type, x0 + 11, sy, 14);
+      if (own) { g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillText(name, x0 + 22, sy + 2); }
+      g.fillStyle = own ? '#ffffff' : INK; g.fillText(name, x0 + 22, sy + 1);
+      if (M.rich) { g.fillStyle = '#ffd24a'; star(g, x0 + w - 10, sy, 5.5); }
     }
   }
   outlineRegion(g, rid, col, lw) {
@@ -476,25 +500,54 @@ export class Renderer {
     }
   }
 
-  drawBanner(g, sq, x, y, sel, state) {
+  // A standard on a pole: a cloth that ripples in the wind, shaded and edged, with the role's emblem, a gilt
+  // finial and a strength bar. Selected standards lift and get a white edge and a soft glow.
+  drawBanner(g, sq, x, y, sel, state, s = 1) {
     const col = NATION_COLORS[this.colorOf[sq.n] ?? 0];
-    const w = 24, h = 17, alive = sq._m.length, frac = alive / sq.size;
-    const routing = sq.st === 'rout';
+    const w = 25, h = 18, frac = sq._m.length / sq.size, routing = sq.st === 'rout';
+    const t = this.time * 3.2 + sq.id * 0.7, wave = k => Math.sin(t + k * 2.4) * 1.3 * k;
     g.save();
-    g.translate(Math.round(x), Math.round(y));
-    if (sel) g.translate(0, -3);
-    // pole
-    g.fillStyle = INK; g.fillRect(-1.5, -h, 3, h + 12);
-    // flag
-    g.fillStyle = routing ? '#f4f1ea' : col.base; g.strokeStyle = sel ? '#ffffff' : INK; g.lineWidth = sel ? 3 : 2;
-    g.beginPath(); g.roundRect(1, -h - 2, w, h, 3); g.fill(); g.stroke();
-    if (sel) { g.strokeStyle = INK; g.lineWidth = 1; g.stroke(); }
-    roleGlyph(g, sq.role, 1 + w / 2, -h - 2 + h / 2, 13, routing ? col.dark : '#ffffff');
+    g.translate(Math.round(x), Math.round(y)); g.scale(s, s);
+    if (sel) g.translate(0, -4);
+    const top = -h - 4;
+    // shadow on the ground under the pole
+    g.fillStyle = 'rgba(20,14,30,0.22)'; g.beginPath(); g.ellipse(0, 13, 6, 2.2, 0, 0, 6.283); g.fill();
+    // pole and finial
+    g.fillStyle = INK; g.beginPath(); g.roundRect(-2, top - 2, 4, h + 18, 2); g.fill();
+    g.fillStyle = '#8a6440'; g.fillRect(-0.9, top - 1, 1.8, h + 15);
+    // gradients are made in the banner's own coordinates, so one per colour serves every banner of it
+    const G = this.bannerGrads || (this.bannerGrads = new Map()), grad = (key, make) => { let v = G.get(key); if (!v) { v = make(); G.set(key, v); } return v; };
+    const detail = s * this.dpr > 0.75;
+    g.fillStyle = grad('fin', () => { const f = g.createLinearGradient(-3, top - 9, 3, top - 3); f.addColorStop(0, '#fff3b0'); f.addColorStop(1, '#d39a1c'); return f; }); g.strokeStyle = INK; g.lineWidth = 1.6;
+    g.beginPath(); g.moveTo(0, top - 10); g.lineTo(3.2, top - 4.5); g.lineTo(0, top - 1.5); g.lineTo(-3.2, top - 4.5); g.closePath(); g.fill(); g.stroke();
+    // cloth: a swallow-tailed flag whose free edge ripples
+    const cloth = () => {
+      g.beginPath(); g.moveTo(1.5, top);
+      g.bezierCurveTo(9, top + wave(0.4), 17, top - wave(0.7), w + 1, top + wave(1));
+      g.lineTo(w - 4 + wave(1) * 0.3, top + h / 2 + wave(1) * 0.5);
+      g.lineTo(w + 1, top + h + wave(1));
+      g.bezierCurveTo(17, top + h - wave(0.7), 9, top + h + wave(0.4), 1.5, top + h);
+      g.closePath();
+    };
+    if (sel) { g.save(); g.shadowColor = 'rgba(255,255,255,0.9)'; g.shadowBlur = 10; cloth(); g.fillStyle = '#ffffff'; g.fill(); g.restore(); }
+    const base = routing ? '#f1ece2' : col.base;
+    cloth(); g.fillStyle = grad(base, () => { const c = g.createLinearGradient(0, top, 0, top + h); c.addColorStop(0, shade(base, 0.22)); c.addColorStop(0.55, base); c.addColorStop(1, shade(base, -0.22)); return c; }); g.fill();
+    if (detail) {   // folds: soft light and dark bands following the ripple, and a darker hem (too small to see far away)
+      g.save(); cloth(); g.clip();
+      for (let k = 0; k < 3; k++) { const fx = 6 + k * 7 + wave(0.3 + k * 0.3) * 0.5; g.fillStyle = k % 2 ? 'rgba(0,0,0,0.10)' : 'rgba(255,255,255,0.14)'; g.fillRect(fx, top - 4, 3.2, h + 8); }
+      g.fillStyle = grad('hem' + base, () => shade(base, -0.3)); g.fillRect(1.5, top + h - 2.2, w + 2, 2.4);
+      g.restore();
+    }
+    cloth(); g.strokeStyle = sel ? '#ffffff' : INK; g.lineWidth = sel ? 2.6 : 1.8; g.lineJoin = 'round'; g.stroke();
+    if (sel) { g.strokeStyle = INK; g.lineWidth = 0.9; g.stroke(); }
+    roleGlyph(g, sq.role, 1 + w / 2 - 1.5, top + h / 2 + wave(0.55) * 0.6, 12.5, routing ? col.dark : '#ffffff');
     // strength bar
-    g.fillStyle = INK; g.fillRect(1, -3, w, 5);
-    g.fillStyle = frac > 0.5 ? '#7fe07a' : frac > 0.25 ? '#ffd24a' : '#ff6a5a';
-    g.fillRect(2, -2, (w - 2) * frac, 3);
-    if (sq.militia) { g.fillStyle = CREAM; g.font = '700 9px Fredoka, system-ui, sans-serif'; g.fillText('M', w - 6, -h + 4); }
+    const by = 3;
+    g.fillStyle = INK; g.beginPath(); g.roundRect(-1, by, w + 3, 6, 3); g.fill();
+    g.fillStyle = '#3a3346'; g.beginPath(); g.roundRect(0.5, by + 1.5, w, 3, 1.5); g.fill();
+    const hp = frac > 0.5 ? ['#a6f59a', '#4fc25a'] : frac > 0.25 ? ['#ffe48a', '#e8b021'] : ['#ffa595', '#e0443e'];
+    g.fillStyle = grad(hp[1], () => { const c = g.createLinearGradient(0, by + 1.5, 0, by + 4.5); c.addColorStop(0, hp[0]); c.addColorStop(1, hp[1]); return c; }); g.beginPath(); g.roundRect(0.5, by + 1.5, Math.max(1.5, w * frac), 3, 1.5); g.fill();
+    if (sq.militia) { g.fillStyle = CREAM; g.strokeStyle = INK; g.lineWidth = 2.5; g.font = '700 9px Fredoka, system-ui, sans-serif'; g.strokeText('M', w - 7, top + 6); g.fillText('M', w - 7, top + 6); }
     g.restore();
   }
 }
@@ -504,18 +557,15 @@ function star(g, x, y, r) {
   for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * 0.45 : r; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
   g.closePath(); g.fill(); g.strokeStyle = INK; g.lineWidth = 1.4; g.stroke();
 }
-function yieldIcon(g, type, x, y) {
+// the resource tokens from the interface, as images (vector shapes as a fallback until they have loaded)
+const TOKEN_IMG = {};
+function yieldIcon(g, type, x, y, size = 15) {
+  let im = TOKEN_IMG[type];
+  if (!im && typeof Image !== 'undefined') { im = TOKEN_IMG[type] = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(TOKEN_SVG(type)); }
+  if (im && im.complete && im.naturalWidth) { g.drawImage(im, x - size / 2, y - size / 2, size, size); return; }
   g.strokeStyle = INK; g.lineWidth = 1.5;
-  if (type === 'food') {
-    g.fillStyle = '#f0b429';
-    for (const [dx, dy] of [[0, -4], [-2.5, -1], [2.5, -1], [-2.5, 2.5], [2.5, 2.5]]) { g.beginPath(); g.ellipse(x + dx, y + dy, 2, 2.8, 0, 0, 6.283); g.fill(); g.stroke(); }
-  } else if (type === 'wood') {
-    g.fillStyle = '#b07a4b'; g.beginPath(); g.roundRect(x - 6, y - 3.5, 11, 7, 3.5); g.fill(); g.stroke();
-    g.fillStyle = '#f2d792'; g.beginPath(); g.ellipse(x + 5, y, 2.3, 3.5, 0, 0, 6.283); g.fill(); g.stroke();
-  } else {
-    g.fillStyle = '#ffd24a'; g.beginPath(); g.arc(x, y, 5.5, 0, 6.283); g.fill(); g.stroke();
-    g.beginPath(); g.moveTo(x, y - 3); g.lineTo(x, y + 3); g.stroke();
-  }
+  g.fillStyle = type === 'food' ? '#f0b429' : type === 'wood' ? '#b07a4b' : '#ffd24a';
+  g.beginPath(); g.arc(x, y, 5, 0, 6.283); g.fill(); g.stroke();
 }
 
 // tile bounds of every region: [x0, y0, x1, y1]
