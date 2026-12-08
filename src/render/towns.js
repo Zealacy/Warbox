@@ -1,6 +1,6 @@
 // Towns and buildings: painted toy models in a three-quarter view whose architecture follows the owner's age
 // (timber and thatch, then stone and tile, brick and smokestacks, glass and concrete), plus capitals, barracks,
-// forts, markets, workshops, harbours, bandit camps and building sites. Every model is drawn once into a cached canvas.
+// forts, markets, workshops, harbours, farms, lumber mills, bandit camps and building sites. Every model is drawn once into a cached canvas.
 import { NATION_COLORS } from '../config.js';
 import { INK, rgba, shade } from './palette.js';
 import { PX, MAT, Toy, hull } from './toy.js';
@@ -501,6 +501,93 @@ function harbour(t, age, col) {
   }
 }
 
+// ------------------------------------------------------------------ farms and lumber mills
+function farm(t, age, col) {
+  const field = (x, z, w, d, crop, soil) => {   // a ploughed field in rows of crop
+    t.ground(x, z, w, d, soil, 1);
+    for (let k = 0.8; k < d; k += 1.6) t.line([[x + 0.4, 0, z + k], [x + w - 0.4, 0, z + k]], crop, 1.1);
+  };
+  t.shadow(-16, -10, 32, 19, 0.7);
+  if (age <= 1) {
+    field(-16, -10, 13, 8, '#d9b53f', MAT.dirt); field(-16, -1, 13, 9, '#7cae46', '#a58a5c');
+    if (age === 0) {      // thatched barn, a haystack and a fence
+      t.box(-1, -5, 13, 10, 0, 7, MAT.log);
+      for (let y = 1.4; y < 7; y += 1.4) t.line([[-1, y, -5], [12, y, -5]], shade(MAT.log, -0.3), 0.5);
+      t.win(3.5, 0, 4, 5.4, -5, MAT.door);
+      const r = t.roofX(-1, -5, 13, 10, 7, 7, MAT.straw, MAT.log); t.texture(r, 3, shade(MAT.straw, -0.25));
+      t.cone(13.5, -7.5, 2.4, 0, 5, MAT.straw);
+    } else {              // stone barn with a coloured roof and a small windmill
+      t.box(-1, -5, 13, 10, 0, 9, MAT.stone);
+      t.arch(3.4, 0, 4.4, 6.4, -5, MAT.door);
+      const r = t.roofX(-1, -5, 13, 10, 9, 6, col.base, MAT.stone); t.texture(r, 3, shade(col.base, -0.3));
+      t.cyl(14, 4, 2.2, 0, 11, MAT.whitewash); t.cone(14, 4, 2.6, 11, 3.6, col.dark);
+      const [hx, hy] = t.P(14, 11.5, 1.6);
+      for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.4; t.shape2d([[hx, hy], [hx + Math.cos(a) * 7, hy + Math.sin(a) * 7], [hx + Math.cos(a + 0.35) * 7, hy + Math.sin(a + 0.35) * 7]], MAT.canvas, 0.8); }
+    }
+    for (let x = -1; x <= 13; x += 3.5) t.stick([x, 0, -8.5], [x, 2.6, -8.5], MAT.woodDark, 0.7);
+    t.line([[-1, 2, -8.5], [13, 2, -8.5]], MAT.woodDark, 0.8);
+  } else {
+    field(-16, -10, 13, 8, '#e1c24a', age === 2 ? '#9e8458' : '#8d7a5a'); field(-16, -1, 13, 9, '#5f9e3c', '#8d7a5a');
+    if (age === 2) {      // red timber barn and a grain silo
+      t.box(-1, -5, 12, 10, 0, 9, '#b0453a');
+      for (let x = 0.5; x < 11; x += 1.5) t.line([[x, 0, -5], [x, 9, -5]], rgba(INK, 0.25), 0.5);
+      t.win(3, 0, 5, 6, -5, '#ffffff', { cross: true });
+      t.roofZ(-1, -5, 12, 10, 9, 6, MAT.slate, '#b0453a');
+      t.cyl(14, 1, 3, 0, 15, MAT.metal); t.dome(14, 1, 3, 15, MAT.metalDark);
+      t.line([[11.1, 15, -1], [11.1, 15, 1]], INK, 0.6);
+    } else {              // steel shed, twin silos and a tractor
+      t.box(-1, -5, 12, 10, 0, 8, MAT.concreteDark);
+      for (let x = 0; x < 11; x += 1.2) t.line([[x, 0, -5], [x, 8, -5]], rgba(INK, 0.22), 0.5);
+      t.win(2, 0, 7, 6, -5, MAT.metalDark);
+      t.roofX(-1, -5, 12, 10, 8, 3, col.base, MAT.concreteDark);
+      for (const [x, z] of [[13.5, 3], [13.5, -2.6]]) { t.cyl(x, z, 2.6, 0, 16, MAT.metal); t.cone(x, z, 2.6, 16, 2.4, MAT.metalDark); }
+      t.box(-12, -12.5, 4, 3, 0, 2.6, col.base, { lw: 0.9 }); t.box(-11.4, -12.2, 2.4, 2.4, 2.6, 2.4, MAT.glass, { lw: 0.8 });
+    }
+  }
+  t.flag(10.5, age >= 2 ? 9 : 7, -5, 6, col.base);
+}
+
+function lumber(t, age, col) {
+  const logs = (x, z, n, w = 10) => {   // a pile of logs, ends toward the viewer
+    for (let k = 0; k < n; k++) for (let j = 0; j < n - k; j++) t.logEnd(x + j * 2.3 + k * 1.15, 1.1 + k * 2, z, 1.15);
+    t.stick([x - 1, 1.1, z + w * 0.05], [x - 1, 1.1, z + w], MAT.log, 0.1);
+  };
+  t.shadow(-15, -9, 30, 17, 0.75);
+  t.ground(-15, -9, 30, 17, age >= 2 ? '#b8a990' : '#b59a6a', 0);
+  for (let k = 0; k < 7; k++) { const x = -13 + (k * 37 % 26), z = -8 + (k * 19 % 15); t.line([[x, 0, z], [x + 1.2, 0, z + 0.3]], '#e6cf98', 0.9); }   // sawdust
+  if (age === 0) {        // open saw shed on posts, a sawpit and stumps
+    for (const [x, z] of [[-10, -4], [2, -4], [-10, 5], [2, 5]]) t.stick([x, 0, z], [x, 8, z], MAT.woodDark, 1.2);
+    const r = t.roofX(-11, -5, 14, 11, 8, 4.5, MAT.straw, MAT.wood); t.texture(r, 2, shade(MAT.straw, -0.25));
+    t.box(-8, -1, 9, 2, 1.6, 1.4, MAT.log, { lw: 0.9 }); t.line([[-3.5, 1, -1.5], [-3.5, 7, -1.5]], MAT.metal, 0.8);
+    for (const [x, z] of [[-13, -7], [-12, 7]]) t.cyl(x, z, 1.4, 0, 1.2, MAT.log);
+    t.box(-14.6, -7.4, 0.5, 0.5, 1.2, 2.2, MAT.metalDark, { lw: 0.6 });
+  } else if (age === 1) { // water-wheel sawmill in timber and stone
+    t.box(-11, -5, 14, 10, 0, 4, MAT.stone); t.box(-11, -5, 14, 10, 4, 6, MAT.wood);
+    for (let x = -10; x < 3; x += 1.6) t.line([[x, 4, -5], [x, 10, -5]], shade(MAT.wood, -0.3), 0.5);
+    t.win(-6.5, 0, 4, 6, -5, MAT.door);
+    const r = t.roofX(-11, -5, 14, 10, 10, 5, col.base, MAT.wood); t.texture(r, 3, shade(col.base, -0.3));
+    const [wx, wy] = t.P(-11.4, 4.5, 0);
+    t.g.beginPath(); t.g.ellipse(wx, wy, 2.6, 5.4, 0, 0, Math.PI * 2); t.g.fillStyle = MAT.woodDark; t.g.fill(); t.g.lineWidth = 1.2; t.g.strokeStyle = INK; t.g.stroke();
+    t.g.beginPath(); t.g.ellipse(wx, wy, 1.4, 3.6, 0, 0, Math.PI * 2); t.g.fillStyle = MAT.wood; t.g.fill(); t.g.stroke();
+  } else if (age === 2) { // brick steam sawmill with a stack
+    t.box(-12, -5, 15, 10, 0, 10, MAT.brick);
+    for (let y = 2; y < 10; y += 2) t.line([[-12, y, -5], [3, y, -5]], rgba(INK, 0.2), 0.5);
+    t.arch(-8.5, 0, 5, 7, -5, MAT.woodDark);
+    for (const x of [-11, -2]) t.win(x, 5, 2.4, 3, -5, MAT.lit, { cross: true, frame: MAT.stone });
+    t.roofX(-12, -5, 15, 10, 10, 4, MAT.slate, MAT.brick);
+    t.chimney(-1, 2, 14, 6, MAT.brickDark);
+  } else {                // timber yard: a steel shed, a conveyor and stacked planks
+    t.box(-12, -5, 15, 10, 0, 9, MAT.concreteDark);
+    for (let x = -11; x < 3; x += 1.2) t.line([[x, 0, -5], [x, 9, -5]], rgba(INK, 0.2), 0.5);
+    t.win(-9, 0, 8, 6, -5, MAT.metalDark);
+    t.roofX(-12, -5, 15, 10, 9, 2.5, col.base, MAT.concreteDark);
+    t.stick([3, 3, -2], [9, 8, -2], MAT.metalDark, 1.4);
+  }
+  logs(4.5, -6.5, age >= 2 ? 4 : 3);
+  if (age >= 1) for (let k = 0; k < (age >= 3 ? 3 : 2); k++) t.box(5.5, 2 + k * 0.1, 8, 4, k * 1.1, 1.1, k % 2 ? '#e3c590' : '#d4b27a', { lw: 0.8 });
+  t.flag(age === 0 ? -10 : 3, age === 0 ? 8 : 10, -5, 6, col.base);
+}
+
 // ------------------------------------------------------------------ bandits and building sites
 function tents(t) {
   t.shadow(-14, -9, 28, 17, 0.8);
@@ -550,8 +637,8 @@ function scaffold(t) {
 // ------------------------------------------------------------------ sprite cache
 // canvas size in model units and where the model's anchor (its footprint centre on the ground) sits
 const FRAME = { house: [60, 26, 50], keep: [76, 36, 56], barracks: [64, 30, 46], market: [64, 30, 44], workshop: [64, 30, 46],
-  fort: [56, 26, 44], camp: [60, 29, 42], scaffold: [56, 26, 42], harbour: [64, 30, 46] };
-const DRAW = { house, keep, barracks, market, workshop, fort: tower, camp: tents, scaffold, harbour };
+  fort: [56, 26, 44], camp: [60, 29, 42], scaffold: [56, 26, 42], harbour: [64, 30, 46], farm: [66, 32, 44], lumber: [64, 30, 44] };
+const DRAW = { house, keep, barracks, market, workshop, fort: tower, camp: tents, scaffold, harbour, farm, lumber };
 const BANDIT = { base: '#9c917f', light: '#c2b8a6', dark: '#6b6152' };
 
 export class TownSprites {
@@ -583,6 +670,7 @@ export class TownSprites {
 }
 
 const PLAZA = ['rgba(168,128,80,0.2)', 'rgba(170,150,112,0.22)', 'rgba(128,112,100,0.22)', 'rgba(104,110,122,0.24)'];
+const BUILD_SPOTS = [[0, -0.05], [-1.35, 0.35], [1.35, 0.4]];
 const HOUSE_SPOTS = [[-1.0, -0.55], [0.95, -0.6], [-1.25, 0.45], [1.25, 0.5], [-0.15, -1.15], [0.2, 1.0], [-2.0, -0.1], [2.05, 0.0]];
 
 export function drawTown(g, r, state, R, M, ppt, time) {
@@ -603,14 +691,24 @@ export function drawTown(g, r, state, R, M, ppt, time) {
   }
   // houses fill the yards back to front, so nearer ones overlap those behind
   const houses = owner > 0 ? [0, 2, 4, 6][R.level] || 2 : (M.camp && R.camp ? 0 : 2);
+  // with two or three buildings, houses keep clear of the yards the buildings stand in
+  const nb = R.capital ? 1 : R.buildings.length + (R.build ? 1 : 0), clear = nb > 1 ? BUILD_SPOTS.slice(0, nb) : [];
+  const yards = HOUSE_SPOTS.filter(([x, y]) => clear.every(([bx, by]) => (x - bx) * (x - bx) + (y - by) * (y - by) > 0.7));
   const spots = [];
-  for (let i = 0; i < houses; i++) spots.push({ i, s: HOUSE_SPOTS[(i + M.id) % HOUSE_SPOTS.length] });
+  for (let i = 0; i < Math.min(houses, yards.length); i++) spots.push({ i, s: yards[(i + M.id) % yards.length] });
   spots.sort((a, b) => a.s[1] - b.s[1]);
   const main = () => {
     if (R.camp) put(sprites.get('camp', 0, 0), 0, 0.2, 1.05);
     if (R.capital) put(sprites.get('keep', color, age), 0, 0.15, 1.12);
-    else if (R.building && !R.build) put(sprites.get(R.building === 'fort' ? 'fort' : R.building, color, age), 0, 0.15, 1);
-    if (R.build) put(sprites.get('scaffold', 0, 0), 0, 0.15, 0.95);
+    else {
+      // the first building stands in the middle; a second and third sit to either side, a little smaller
+      const n = R.buildings.length + (R.build ? 1 : 0);
+      for (let j = 0; j < n; j++) {
+        const kind = j < R.buildings.length ? R.buildings[j] : 'scaffold', [dx, dy] = n === 1 ? [0, 0.15] : BUILD_SPOTS[j];
+        put(sprites.get(kind, kind === 'scaffold' ? 0 : color, kind === 'scaffold' ? 0 : age), dx, dy, kind === 'scaffold' ? 0.9 : n === 1 ? 1 : 0.86);
+      }
+    }
+    if (R.capital && R.build) put(sprites.get('scaffold', 0, 0), 0, 0.15, 0.95);
   };
   let drawn = false;
   for (const { i, s: [hx, hy] } of spots) {
@@ -624,7 +722,7 @@ export function drawTown(g, r, state, R, M, ppt, time) {
     bar(g, r, M.cx, M.cy - 1.4, 1 - R.claim.left / R.claim.total, NATION_COLORS[r.colorOf[R.claim.by] ?? 0].light);
   }
   if (R.capture && R.capture.prog > 0) bar(g, r, M.cx, M.cy - 1.9, R.capture.prog, NATION_COLORS[r.colorOf[R.capture.by] ?? 0].base, true);
-  if ((R.building === 'fort' || R.capital) && R.hp < R.mhp) bar(g, r, M.cx, M.cy + 0.9, R.hp / R.mhp, '#ff6a5a');
+  if ((R.capital || R.buildings.includes('fort')) && R.hp < R.mhp) bar(g, r, M.cx, M.cy + 0.9, R.hp / R.mhp, '#ff6a5a');
 }
 
 // drifting smoke from chimneys, stacks and camp fires (drawn only up close)

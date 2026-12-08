@@ -1,11 +1,11 @@
 // Full-match AI: economy, buildings, ages, army composition, attacks, defence and diplomacy.
 // Deterministic (uses state.rng only) and acts only through commands, like a human player.
-import { ROLES, ROLE_ORDER, RECRUIT, TICK_RATE, AGES, DOCTRINES, BUILDINGS, PERSONALITIES, DIFFICULTY, FORT, KEEP, DIPLOMACY, TRADE } from '../config.js';
+import { ROLES, ROLE_ORDER, RECRUIT, TICK_RATE, AGES, DOCTRINES, BUILDINGS, ECON, PERSONALITIES, DIFFICULTY, FORT, KEEP, DIPLOMACY, TRADE } from '../config.js';
 import { next } from '../core/rng.js';
 import { setMatchAI, issue } from './ai.js';
 import { validate } from './commands.js';
 import { hostile, atWar } from './units.js';
-import { incomeOf, ownedRegions, claimCost, recruitCost, ageCost, canAfford, feed, nameOf, setWar, enemyNearTown, towardCentre, isAdjacentToOwned } from './world.js';
+import { incomeOf, ownedRegions, claimCost, recruitCost, ageCost, canAfford, feed, nameOf, setWar, enemyNearTown, towardCentre, isAdjacentToOwned, has as hasB, freeSlots, econYield } from './world.js';
 const m0 = state => state.map;
 
 const power = s => s.hp * ROLES[s.role].dmg / ROLES[s.role].cd / 100;
@@ -32,7 +32,7 @@ function analyze(state, N) {
   const squads = state.squads.filter(sq => sq.n === N.id && !sq.militia);
   // islands: where we hold land, and where we have a harbour to sail from
   const islands = new Set(own.map(R => m.regions[R.id].island)), ports = new Set();
-  for (const R of own) if (R.building === 'harbour' && !R.build) ports.add(m.regions[R.id].island);
+  for (const R of own) if (hasB(R, 'harbour')) ports.add(m.regions[R.id].island);
   // a place is in reach when it shares an island with our land, or when we can sail from somewhere
   const inReach = M => islands.has(M.island) || ports.size > 0;
   return { own, ownSet, enemies, frontier, threats, squads, islands, ports, inReach, inc: N.inc && N.inc.regions !== undefined ? N.inc : incomeOf(state, N.id) };
@@ -115,8 +115,8 @@ function economy(state, N, ai, D, P, ctx) {
     if (cost && canAfford(N, cost) && (soldiers >= (20 + N.age * 15) / P.tech || P.tech > 1.2)) tryCmd(state, N, { type: 'age' });
   }
   // 3. buildings: barracks on the front, forts at the border, markets inside, a workshop once rich
-  const free = own.filter(R => !R.capital && !R.building && !R.build);
-  const has = k => own.filter(R => R.building === k || (R.build && R.build.kind === k)).length;
+  const free = own.filter(R => freeSlots(state, R) > 0);
+  const has = k => own.filter(R => hasB(R, k) || (R.build && R.build.kind === k)).length;
   const frontSet = new Set(ctx.frontier.map(R => R.id));
   const pick = (list, pref) => list.sort((a, b) => pref(b) - pref(a) || a.id - b.id)[0];
   const targetRegion = ai.target >= 0 ? m.regions[ai.target] : null;
@@ -126,6 +126,10 @@ function economy(state, N, ai, D, P, ctx) {
     const wantWorkshop = (N.age >= 1 || P.favour === 'siege') && own.length >= 5 ? 1 : 0;
     const wantForts = Math.floor(ctx.frontier.length * 0.35 * P.forts);
     const wantMarkets = Math.floor(own.length * 0.18 * P.markets);
+    // farms when the army eats most of the food, lumber mills when wood runs short (with a wood surplus they wait)
+    const foodTight = inc.food < 1.5 + soldiers * 0.01, woodTight = N.res.wood < 250 && inc.wood < 2.5;
+    const wantFarms = Math.floor(own.length * 0.14) + (foodTight ? 1 : 0);
+    const wantMills = Math.floor(own.length * 0.1) + (woodTight ? 1 : 0);
     // a harbour on every island we hold land on, once boats matter (an archipelago, no free land, or a foe over the water)
     const seaMatters = state.mapOpts.type === 'islands' || (ai.needHarbour !== undefined && state.tick - ai.needHarbour < TICK_RATE * 60);
     const portless = seaMatters ? [...ctx.islands].filter(i => !ctx.ports.has(i) && !own.some(R => R.build && R.build.kind === 'harbour' && m.regions[R.id].island === i)) : [];
@@ -134,7 +138,12 @@ function economy(state, N, ai, D, P, ctx) {
     if (has('barracks') < wantBarracks) order.push('barracks');
     if (has('workshop') < wantWorkshop) order.push('workshop');
     if (has('fort') < wantForts && ctx.enemies.length) order.push('fort');
-    if (has('market') < wantMarkets) order.push('market');
+    if (has('barracks') >= 1) {   // farms and mills come after the first barracks
+      if (has('farm') < wantFarms && foodTight) order.push('farm');
+      if (has('market') < wantMarkets) order.push('market');
+      if (has('farm') < wantFarms) order.push('farm');
+      if (has('lumber') < wantMills) order.push('lumber');
+    } else if (has('market') < wantMarkets) order.push('market');
     for (const kind of order) {
       let R;
       if (kind === 'harbour') {
@@ -142,10 +151,12 @@ function economy(state, N, ai, D, P, ctx) {
         const here = new Map(); for (const sq of ctx.squads) { const r = m.region[Math.floor(sq.y) * m.w + Math.floor(sq.x)]; if (r >= 0) here.set(m.regions[r].island, (here.get(m.regions[r].island) || 0) + 1); }
         R = pick(free.filter(X => m.regions[X.id].pier >= 0 && portless.includes(m.regions[X.id].island)),
           X => (here.get(m.regions[X.id].island) || 0) * 2 + m.regions[X.id].seaAdj.filter(a => state.regions[a].owner !== N.id).length * 3 + X.level);
-      } else if (kind === 'barracks' || kind === 'workshop') R = pick(free.slice(), X => (frontSet.has(X.id) ? 5 : 0) - distTo(X, targetRegion) * 0.1 + X.level);
-      else if (kind === 'fort') R = pick(free.filter(X => frontSet.has(X.id)), X => X.level + (state.map.regions[X.id].rich ? 2 : 0));
-      else R = pick(free.filter(X => !frontSet.has(X.id)), X => X.level);
+      } else if (kind === 'barracks' || kind === 'workshop') R = pick(free.filter(X => !hasB(X, kind)), X => (frontSet.has(X.id) ? 5 : 0) - distTo(X, targetRegion) * 0.1 + X.level);
+      else if (kind === 'fort') R = pick(free.filter(X => frontSet.has(X.id) && !hasB(X, kind)), X => X.level + (state.map.regions[X.id].rich ? 2 : 0));
+      else R = pick(free.filter(X => !frontSet.has(X.id) && !hasB(X, kind)), X => econYield(state, X, kind) * 2 + (state.map.regions[X.id].slots > 1 ? 1 : 0));
+      if (R && hasB(R, kind)) continue;
       if (R && tryCmd(state, N, { type: 'build', region: R.id, kind })) break;
+      if (R && !ECON[kind]) break;   // a military building has a place but not the money yet: save for it, not a cheaper mill
     }
   }
   // 4. a rich nation develops its towns (prefer food when the army is hungry)
@@ -165,12 +176,10 @@ function economy(state, N, ai, D, P, ctx) {
   const cap = Math.min(sustainable, (20 + state.tick / (TICK_RATE * 4)) * P.aggression * (threatened ? 1.5 : 1) * hoard, ai.maxArmy || Infinity);
   if (soldiers < cap && N.res.food > 5) {
     const role = chooseRole(state, N, ai, D, P, ctx);
-    const spots = own.filter(R => (R.capital || (R.building === 'barracks' && !R.build) || (role === 'siege' && R.building === 'workshop' && !R.build)) && R.queue.length < 2);
+    const spots = own.filter(R => (role === 'siege' ? hasB(R, 'workshop') : R.capital || hasB(R, 'barracks')) && R.queue.length < 2);
     const near = targetRegion || (ctx.threats[0] && ctx.threats[0].M);
     spots.sort((a, b) => distTo(a, near) - distTo(b, near) || a.id - b.id);
     for (const R of spots) {
-      if (role === 'siege' && R.building !== 'workshop') continue;
-      if (role !== 'siege' && R.building === 'workshop') continue;
       const cost = recruitCost(state, N.id, role);
       if (reserveForAge && N.res.gold - (cost.gold || 0) < reserveForAge && !threatened) break;
       if (tryCmd(state, N, { type: 'recruit', region: R.id, role })) break;
@@ -192,7 +201,7 @@ function chooseRole(state, N, ai, D, P, ctx) {
     want.line += theirs.shock / tot * 0.6;
     want.ranged += theirs.line / tot * 0.5;
   }
-  const hasWorkshop = state.regions.some(R => R.owner === N.id && R.building === 'workshop' && !R.build);
+  const hasWorkshop = state.regions.some(R => R.owner === N.id && hasB(R, 'workshop'));
   const forts = state.regions.some(R => R.owner > 0 && R.owner !== N.id && hostile(state, N.id, R.owner) && R.hp > 0);
   if (forts) want.siege += 0.12;
   if (!hasWorkshop) want.siege = 0;

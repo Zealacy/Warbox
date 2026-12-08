@@ -3,7 +3,7 @@
 import { ROLES, BUILDINGS, RECRUIT, AGES, DOCTRINES, CLAIM, TICK_RATE, UNIT_NAMES, DIPLOMACY, TRADE } from '../config.js';
 import { orderSquads, hostile, atWar } from './units.js';
 import { claimCost, buildingCost, recruitCost, ageCost, developCost, canAfford, pay, shortfall, isAdjacentToOwned, acrossTheSea, enemyNearTown,
-  feed, nameOf, setWar, eliminate } from './world.js';
+  feed, nameOf, setWar, eliminate, has, freeSlots, slotsOf } from './world.js';
 
 const MAX_QUEUE = 5, MAX_CLAIMS = 2;
 
@@ -32,7 +32,8 @@ export function validate(state, c) {
       if (R.owner !== c.p) return 'You can only build in your own regions.';
       if (R.capital) return 'Your capital already has a keep and a barracks.';
       if (R.build) return 'Something is already being built here.';
-      if (R.building) return `This region already has a ${BUILDINGS[R.building].name}. Each region holds one building.`;
+      if (has(R, c.kind)) return `This region already has a ${B.name}.`;
+      if (freeSlots(state, R) <= 0) { const k = slotsOf(state, R); return k === 1 ? `This region already has a ${BUILDINGS[R.buildings[0]].name}. Most regions hold one building.` : `All ${k} building slots here are taken.`; }
       if (B.coastal && state.map.regions[c.region].pier < 0) return 'A Harbour needs a coast with open water.';
       return shortfall(N, buildingCost(state, c.p, c.kind));
     }
@@ -46,8 +47,8 @@ export function validate(state, c) {
     case 'recruit': {
       const R = state.regions[c.region]; if (!R || !ROLES[c.role]) return 'Unknown unit.';
       if (R.owner !== c.p) return 'Recruit in your own towns.';
-      if (c.role === 'siege') { if (R.building !== 'workshop' || R.build) return 'Siege units are built at a Workshop.'; }
-      else if (!R.capital && (R.building !== 'barracks' || R.build)) return 'Squads are recruited at your capital or a Barracks.';
+      if (c.role === 'siege') { if (!has(R, 'workshop')) return 'Siege units are built at a Workshop.'; }
+      else if (!R.capital && !has(R, 'barracks')) return 'Squads are recruited at your capital or a Barracks.';
       if (R.queue.length >= MAX_QUEUE) return 'This queue is full (5).';
       return shortfall(N, recruitCost(state, c.p, c.role));
     }
@@ -94,7 +95,7 @@ export function applyCommand(state, c, hooks) {
       const set = new Set(c.squads);
       const squads = state.squads.filter(sq => set.has(sq.id) && sq.n === c.p && !sq.militia);
       const cut = orderSquads(state, squads, +c.x, +c.y, c.mode === 'move' ? 'move' : c.mode === 'hold' ? 'hold' : 'attack');
-      if (cut) hooks.event(state, { type: 'cut', n: c.p, count: cut, harbour: state.regions.some(R => R.owner === c.p && R.building === 'harbour' && !R.build) });
+      if (cut) hooks.event(state, { type: 'cut', n: c.p, count: cut, harbour: state.regions.some(R => R.owner === c.p && has(R, 'harbour')) });
       break;
     }
     case 'claim': {
@@ -131,7 +132,7 @@ export function applyCommand(state, c, hooks) {
     case 'doctrine': {
       N.doctrines.push(c.id); N.pending = null;
       for (const s of state.soldiers) if (s.n === c.p && s.role === 'shock' && c.id === 'blitz') { s.mhp *= 1.25; s.hp *= 1.25; }
-      for (const R of state.regions) if (R.owner === c.p && R.building === 'fort' && c.id === 'fortified') { R.mhp *= 1.6; R.hp *= 1.6; }
+      for (const R of state.regions) if (R.owner === c.p && has(R, 'fort') && c.id === 'fortified') { R.mhp *= 1.6; R.hp *= 1.6; }
       break;
     }
     case 'trade': N.res[c.give] -= TRADE.lot; N.res[c.get] += TRADE.get; hooks.event(state, { type: 'trade', n: c.p, give: c.give, get: c.get }); break;

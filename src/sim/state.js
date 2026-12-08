@@ -7,7 +7,7 @@ import { Pathing } from './pathing.js';
 import { rebuildIndex } from './units.js';
 import { NATION_SLOTS } from '../config.js';
 
-export const STATE_VERSION = 3;
+export const STATE_VERSION = 4;
 
 export function blankState({ seed, map: mapOpts, mode, settings }) {
   const map = generateMap(mapOpts);
@@ -17,7 +17,7 @@ export function blankState({ seed, map: mapOpts, mode, settings }) {
     war: new Array(NATION_SLOTS * NATION_SLOTS).fill(0),
     nations: [{ id: 0, name: 'Bandits', color: 0, team: 0, alive: true, age: 0, doctrines: [], res: { food: 0, wood: 0, gold: 0 }, ai: null, stats: {} }],
     regions: map.regions.map(M => ({
-      id: M.id, owner: 0, level: 1, grow: 0, building: null, build: null, claim: null,
+      id: M.id, owner: 0, level: 1, grow: 0, buildings: [], build: null, claim: null,
       capture: null, hp: 0, mhp: 0, capital: false, camp: M.camp, towerCd: 0, militiaCd: 0, fight: -9999, queue: [],
     })),
     squads: [], soldiers: [], projectiles: [],
@@ -54,6 +54,10 @@ function migrate(s) {
     for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) war[a * NATION_SLOTS + b] = s.war[a * 8 + b] || 0;
     s.war = war;
     s.version = 3;
+  }
+  if (s.version === 3) {   // v4: a region may hold several buildings
+    for (const R of s.regions) { R.buildings = R.building ? [R.building] : []; delete R.building; }
+    s.version = 4;
   }
   return s;
 }

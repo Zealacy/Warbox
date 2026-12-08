@@ -2,6 +2,20 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.4: farms, lumber mills and land worth fighting for (December 2026)
+
+Two new buildings for your economy, and a few regions that hold more than one building.
+
+- **Farm (O):** adds Food. **Lumber Mill (L):** adds Wood. Like the Market for Gold, each gives 0.9 per second in a level 1 town. That rises to 1.4 at level 2 and 2.1 at level 3. On land that already yields that resource (farmland for a Farm, forest for a Mill, gold land for a Market) they give half as much again.
+- **Developing a town now pays twice:** the land's own yield grows, and so do its Farm, Lumber Mill or Market.
+- **Bandit strongholds hold three buildings.** One per map (two on Large maps and in multiplayer), each guarded by three bandit bands instead of one.
+- **Contested land holds two buildings.** About 3 or 4 regions in the middle of the map, or between nations, hold two buildings. Every other region still holds one.
+- A region can't hold two of the same building. A region with both a Barracks and a Workshop can recruit all four kinds of troops.
+- The region panel shows a region's building slots, each building's output, and what a new Farm, Mill or Market would add there. Towns with several buildings show them all side by side.
+- Markets now follow the same formula (before, they gave a flat 1.6 gold).
+- The AI builds Farms when food runs short and Lumber Mills when wood runs short, after its first Barracks.
+- Saves from 2.3 still load.
+
 ## Warbox 2.3.1: the whole army moves (December 2026)
 
 Ordering your whole army (**Q**, then right-click) could leave squads standing still or stuck. Now every squad goes.

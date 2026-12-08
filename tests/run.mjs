@@ -8,7 +8,8 @@ import { serialize, deserialize, checksum } from '../src/sim/state.js';
 import { mirrorsOf } from '../src/sim/mapgen.js';
 import { validate } from '../src/sim/commands.js';
 import { atWar, spawnSquad } from '../src/sim/units.js';
-import { TICK_RATE } from '../src/config.js';
+import { TICK_RATE, ECON_YIELD, LEVEL_MULT } from '../src/config.js';
+import { incomeOf } from '../src/sim/world.js';
 import { NetSession } from '../src/net/client.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -58,7 +59,9 @@ await check('multiplayer maps are exact mirrors', () => {
       if (m.region[i] >= 0) assert(m.regions[m.region[j]].mirror.length === m.regions[m.region[i]].mirror.length, 'region mirror mismatch');
     }
     for (const M of m.regions) for (const j of M.mirror) {
-      const K = m.regions[j], key = R => JSON.stringify([R.type, R.camp, R.rich, R.campArchers, R.tiles, R.passable, R.adj.length, R.seaAdj.length, R.pier >= 0]);
+      // a 2v2 stronghold is one pair mirrored across the line between the teams, so slots and camps match across that line
+      const K = m.regions[j], team = n === 2 || j === M.mirror[0];
+      const key = R => JSON.stringify([R.type, R.rich, R.campArchers, R.tiles, R.passable, R.adj.length, R.seaAdj.length, R.pier >= 0, ...(team ? [R.camp, R.slots] : [])]);
       assert(key(M) === key(K), `${type}/${n}/${seed}: region ${M.id} and its mirror ${j} differ`);
       assert(mirrorsOf(M.town, m.w, m.h, m.symmetry).includes(K.town), `${type}/${n}/${seed}: town ${M.id} is not mirrored`);
       if (M.pier >= 0) assert(mirrorsOf(M.pier, m.w, m.h, m.symmetry).includes(K.pier) && mirrorsOf(M.dock, m.w, m.h, m.symmetry).includes(K.dock), `${type}/${n}/${seed}: harbour site of ${M.id} is not mirrored`);
@@ -68,6 +71,43 @@ await check('multiplayer maps are exact mirrors', () => {
     maps++;
   }
   return `${maps} maps`;
+});
+
+await check('a few regions hold two or three buildings; farms, mills and markets grow with the town', () => {
+  // slots: one bandit stronghold with three (two on Large and in multiplayer), three or four contested regions with two
+  const seen = [];
+  for (const [mode, size, n, holds, twos] of [['sp', 'small', 4, 1, 3], ['sp', 'medium', 5, 1, 3], ['sp', 'large', 8, 2, 4], ['mp', 'medium', 2, 2, 4], ['mp', 'medium', 4, 2, 4]])
+    for (const type of ['continent', 'islands']) {
+      const st = createMatch({ seed: 'slots-' + size + n, mode, size, type, players: ais(n, mode === 'mp') }), m = st.map;
+      const three = m.regions.filter(R => R.slots === 3), two = m.regions.filter(R => R.slots === 2);
+      assert(three.length === holds && three.every(R => R.camp), `${mode} ${size} ${type}: ${three.length} strongholds (want ${holds}, all bandit camps)`);
+      assert(two.length === twos, `${mode} ${size} ${type}: ${two.length} two-building regions (want ${twos})`);
+      assert(![...three, ...two].some(R => m.starts.includes(R.id)), 'a capital got extra slots');
+      assert(st.squads.filter(q => q.bandit && three.some(R => R.id === q.camp)).length === 3 * holds, 'a stronghold is not held by three bands');
+      seen.push(`${three.length}/${two.length}`);
+    }
+  // building rules
+  const st = createMatch({ seed: 'slots-b', mode: 'sp', size: 'medium', players: ais(2) }), m = st.map, N = st.nations[1];
+  N.ai = null; N.human = true;
+  N.res.wood = N.res.gold = N.res.food = 5000;
+  const two = st.regions[m.regions.find(R => R.slots === 2).id], one = st.regions[m.regions.find(R => R.slots === 1 && !R.camp && !m.starts.includes(R.id)).id];
+  two.owner = one.owner = 1;
+  const build = (R, kind) => { const why = validate(st, { p: 1, type: 'build', region: R.id, kind }); if (!why) { run(st, 1, () => [{ p: 1, type: 'build', region: R.id, kind }]); run(st, 15 * TICK_RATE); } return why; };
+  assert(!build(two, 'farm'), 'a farm was refused in a two-slot region');
+  assert(/already has a Farm/.test(build(two, 'farm') || ''), 'a second farm in one region was allowed');
+  assert(!build(two, 'barracks') && two.buildings.length === 2, 'a second building was refused in a two-slot region');
+  assert(/slots/.test(build(two, 'market') || ''), 'a third building fit in a two-slot region');
+  assert(!build(one, 'lumber') && /hold one building/.test(build(one, 'market') || ''), 'a one-slot region took two buildings');
+  // income: base x town level, half as much again on matching land
+  const M = m.regions[one.id]; one.level = 1; const before = incomeOf(st, 1).wood;
+  one.level = 3; const lvl3 = incomeOf(st, 1).wood - before;
+  const want = ECON_YIELD.base * (LEVEL_MULT[3] - LEVEL_MULT[1]) * (M.type === 'wood' ? ECON_YIELD.match : 1) + (M.type === 'wood' ? (LEVEL_MULT[3] - LEVEL_MULT[1]) * (M.rich ? 1.6 : 1) : 0);
+  assert(Math.abs(lvl3 - want) < 1e-6, `developing the town should raise the mill as well: +${lvl3} wood, want +${want}`);
+  // saves from before several buildings per region still load
+  const old = JSON.parse(serialize(st)); old.version = 3; for (const R of old.regions) { R.building = R.buildings[0] || null; delete R.buildings; }
+  const back = deserialize(JSON.stringify(old));
+  assert(back.regions[one.id].buildings.join() === 'lumber' && back.regions.every(R => Array.isArray(R.buildings)), 'an older save lost its buildings');
+  return `strongholds/two-slot regions per map: ${seen.join(' ')}`;
 });
 
 await check('commands are validated with a reason', () => {
@@ -87,10 +127,15 @@ await check('commands are validated with a reason', () => {
 });
 
 await check('four AIs play a single-player match without errors', () => {
-  const st = run(createMatch({ seed: 'ai4', mode: 'sp', size: 'medium', players: ais(4) }), 6 * 60 * TICK_RATE);
+  // every AI must expand; one that expands and is then beaten in a war still passes (it is counted at its peak)
+  const st = createMatch({ seed: 'ai4', mode: 'sp', size: 'medium', players: ais(4) }), peak = [0, 0, 0, 0];
+  for (let t = 0; t < 6 * 60 * TICK_RATE && !st.over; t++) {
+    step(st, null);
+    if (t % TICK_RATE === 0) st.nations.slice(1).forEach((N, i) => { peak[i] = Math.max(peak[i], st.regions.filter(R => R.owner === N.id).length); });
+  }
   const regions = st.nations.slice(1).map(N => st.regions.filter(R => R.owner === N.id).length);
-  assert(regions.every(r => r >= 3) || st.over, 'an AI failed to expand: ' + regions.join(','));
-  return `regions after 6 min: ${regions.join(', ')}`;
+  assert(peak.every(r => r >= 3) || st.over, 'an AI failed to expand: ' + peak.join(','));
+  return `regions after 6 min: ${regions.join(', ')} (peak ${peak.join(', ')})`;
 });
 
 await check('eight nations share a Large map', () => {
@@ -134,7 +179,7 @@ await check('boats carry squads to another island and stay deterministic', () =>
     const st = createMatch({ seed: 'boat', mode: 'sp', size: 'medium', type: 'islands', players: ais(3) }), m = st.map, cap = m.regions[st.nations[1].capital];
     st.nations[1].ai = null; st.nations[1].human = true;
     const H = m.regions.find(R => R.island === cap.island && R.id !== cap.id && R.pier >= 0);
-    st.regions[H.id].owner = 1; st.regions[H.id].building = 'harbour';
+    st.regions[H.id].owner = 1; st.regions[H.id].buildings = ['harbour'];
     const T = m.regions.filter(R => R.island !== cap.island && !m.starts.includes(R.id)).sort((a, b) => ((a.cx - cap.cx) ** 2 + (a.cy - cap.cy) ** 2) - ((b.cx - cap.cx) ** 2 + (b.cy - cap.cy) ** 2))[0];
     const squads = st.squads.filter(q => q.n === 1).map(q => q.id);
     step(st, [{ p: 1, type: 'order', squads, x: T.cx, y: T.cy, mode: 'move' }]);
@@ -166,7 +211,7 @@ await check('a whole army ordered across the sea gets there, stragglers too', ()
     for (const R of st.regions) R.camp = null;
     st.nations[1].res.food = 1e7;   // nobody runs this nation's farms: keep the army fed
     const H = m.regions.find(R => R.island === cap.island && R.id !== cap.id && R.pier >= 0);
-    st.regions[H.id].owner = 1; st.regions[H.id].building = 'harbour';
+    st.regions[H.id].owner = 1; st.regions[H.id].buildings = ['harbour'];
     const d2 = R => (R.cx - cap.cx) * (R.cx - cap.cx) + (R.cy - cap.cy) * (R.cy - cap.cy);
     const away = m.regions.filter(R => R.island !== cap.island && !m.starts.includes(R.id)).sort((a, b) => d2(a) - d2(b));
     const T = away[0], S = away.find(R => R.island !== T.island);   // target island, and an island the army has no harbour on
@@ -196,9 +241,9 @@ await check('a whole army ordered across the sea gets there, stragglers too', ()
 await check('AIs take to the sea on an archipelago', () => {
   const st = run(createMatch({ seed: 'aisea', mode: 'sp', size: 'medium', type: 'islands', players: ais(4) }), 7 * 60 * TICK_RATE);
   const m = st.map, alive = st.nations.filter(N => N.id > 0 && N.alive);
-  const harbours = st.nations.slice(1).map(N => st.regions.filter(R => R.owner === N.id && R.building === 'harbour').length);
+  const harbours = st.nations.slice(1).map(N => st.regions.filter(R => R.owner === N.id && R.buildings.includes('harbour')).length);
   const spread = alive.filter(N => new Set(st.regions.filter(R => R.owner === N.id).map(R => m.regions[R.id].island)).size >= 2).length;
-  assert(alive.every(N => st.regions.some(R => R.owner === N.id && R.building === 'harbour')), 'a surviving AI never built a harbour: ' + harbours);
+  assert(alive.every(N => st.regions.some(R => R.owner === N.id && R.buildings.includes('harbour'))), 'a surviving AI never built a harbour: ' + harbours);
   assert(spread >= 2, `only ${spread} AIs hold land on a second island`);
   return `regions ${alive.map(N => st.regions.filter(R => R.owner === N.id).length).join(', ')} · ${spread} of ${alive.length} hold land on 2+ islands`;
 });

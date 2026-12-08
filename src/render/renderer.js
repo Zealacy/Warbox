@@ -158,7 +158,7 @@ export class Renderer {
     const [wx0, wy0] = this.toWorld(-60, -60), [wx1, wy1] = this.toWorld(this.w + 60, this.h + 90);
     if (state.regions) for (const R of state.regions) {
       const M = this.map.regions[R.id];
-      if (R.building === 'harbour' && !R.build && M.dock >= 0) {   // jetties lie on the water, under everything
+      if (R.buildings.includes('harbour') && M.dock >= 0) {   // jetties lie on the water, under everything
         const dx = M.dock % this.map.w, dy = Math.floor(M.dock / this.map.w), N = R.owner > 0 ? state.nations[R.owner] : null;
         if (dx > wx0 - margin && dx < wx1 + margin && dy > wy0 - margin && dy < wy1 + margin) drawJetty(g, this, M, N ? N.age : 0, this.colorOf[R.owner] ?? 0, this.time);
       }

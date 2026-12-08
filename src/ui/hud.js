@@ -1,11 +1,11 @@
 // In-match interface: resources, age, clock, context panel (squads or region), feed, banners, minimap,
 // tooltips and the pause / end / doctrine dialogs. Every disabled button explains why.
 import { ROLES, ROLE_ORDER, ROLE_INFO, UNIT_NAMES, BUILDINGS, AGES, DOCTRINES, NATION_COLORS, TICK_RATE, REGION_YIELD,
-  LEVEL_MULT, RICH_MULT, MARKET_GOLD, DOMINATION, TOTAL_WAR, PERSONALITIES, CAPITAL_INCOME, TRADE } from '../config.js';
+  LEVEL_MULT, RICH_MULT, ECON, DOMINATION, TOTAL_WAR, PERSONALITIES, CAPITAL_INCOME, TRADE } from '../config.js';
 import { icon } from './icons.js';
 import { validate } from '../sim/commands.js';
 import { atWar } from '../sim/units.js';
-import { claimCost, buildingCost, recruitCost, ageCost, developCost, nameOf, dominationShare, dominationHold } from '../sim/world.js';
+import { claimCost, buildingCost, recruitCost, ageCost, developCost, nameOf, dominationShare, dominationHold, has, slotsOf, freeSlots, econYield } from '../sim/world.js';
 import { fmtTime } from '../core/util.js';
 import { UNLOCK_NAMES } from '../client/profile.js';
 import { touch } from './device.js';
@@ -198,7 +198,13 @@ export class Hud {
     let html = `<div class="ctx-h"><b>${esc(M.name)}</b><span class="tag" style="--c:${neutral ? '#b9ad97' : this.col(R.owner).base}">${esc(ownerName)}</span>${this.closeBtn()}</div>
       <div class="facts"><span data-title="${cap(M.type)}" data-tip="This region produces ${M.type}. Towns grow from level 1 to 3 in peace time, raising the yield.">${icon(M.type, 18)} +${yieldNow.toFixed(1)}/s ${M.rich ? '<b class="rich">RICH</b>' : ''}</span>
       <span data-title="Town level" data-tip="Towns grow while no fighting happens nearby. Higher levels produce more and raise militia when attacked.">${('<i class="star on">' + icon('star', 14) + '</i>').repeat(R.level)}${('<i class="star">' + icon('star', 14) + '</i>').repeat(3 - R.level)}</span>
-      ${R.capital ? `<span>${icon('crown', 16)} Capital</span>` : R.building ? `<span>${icon(R.building, 16)} ${BUILDINGS[R.building].name}</span>` : ''}</div>`;
+      ${R.capital ? `<span>${icon('crown', 16)} Capital</span>` : ''}</div>`;
+    const slots = slotsOf(st, R);
+    if (slots > 1) html += `<div class="slotnote ${slots === 3 ? 'gold' : ''}" data-title="${slots === 3 ? 'Bandit stronghold' : 'Contested ground'}" data-tip="${slots === 3 ? 'The richest prize on the map: this region holds three buildings instead of one. Clear the bandits to claim it.' : 'Land between nations worth fighting over: this region holds two buildings instead of one.'}">${icon('build', 14)} ${slots === 3 ? 'Stronghold' : 'Contested'}: ${slots} building slots</div>`;
+    if (!R.capital && (R.buildings.length || slots > 1)) {
+      html += `<div class="blist">` + R.buildings.map(b => `<span data-title="${BUILDINGS[b].name}" data-tip="${BUILDINGS[b].desc}">${icon(b, 16)} ${BUILDINGS[b].name}${ECON[b] ? ` <small>+${econYield(st, R, b).toFixed(1)} ${ECON[b]}/s</small>` : ''}</span>`).join('')
+        + (R.build ? '' : '<span class="empty">' + '<i></i>'.repeat(Math.max(0, slots - R.buildings.length)) + '</span>') + `</div>`;
+    }
     if (R.hp > 0 && R.mhp > 0) html += `<div class="bar2" data-title="Walls" data-tip="While the walls stand the town cannot be captured. Siege units wreck walls fastest."><i style="width:${(R.hp / R.mhp * 100).toFixed(0)}%"></i><span>${Math.ceil(R.hp)} / ${Math.ceil(R.mhp)}</span></div>`;
     if (R.claim) html += `<div class="bar2 gold"><i style="width:${((1 - R.claim.left / R.claim.total) * 100).toFixed(0)}%"></i><span>Claiming…</span></div>`;
     if (R.build) html += `<div class="bar2 gold"><i style="width:${((1 - R.build.left / R.build.total) * 100).toFixed(0)}%"></i><span>Building ${BUILDINGS[R.build.kind].name}…</span></div>`;
@@ -208,17 +214,21 @@ export class Hud {
     } else if (own) {
       if (R.level < 3) {
         const why = validate(st, { p: me, type: 'develop', region: rid }), gain = Math.round((LEVEL_MULT[R.level + 1] / LEVEL_MULT[R.level] - 1) * 100);
-        html += `<div class="row"><button class="btn sm" data-act="develop" ${why ? 'aria-disabled="true"' : ''} data-title="Develop to level ${R.level + 1} (E)" data-tip="Feed the town to grow it now: +${gain}% yield and a bigger militia. Towns also grow by themselves in peace time." ${why ? `data-why="${esc(why)}"` : ''}>${icon('star', 16)} Develop<span class="costs">${costHtml(developCost(st, me, R))}</span></button></div>`;
+        const econ = R.buildings.filter(b => ECON[b]).map(b => BUILDINGS[b].name);
+        html += `<div class="row"><button class="btn sm" data-act="develop" ${why ? 'aria-disabled="true"' : ''} data-title="Develop to level ${R.level + 1} (E)" data-tip="Feed the town to grow it now: +${gain}% yield${econ.length ? ' (its ' + econ.join(' and ') + ' too)' : ', and from any Farm, Lumber Mill or Market here'} and a bigger militia. Towns also grow by themselves in peace time." ${why ? `data-why="${esc(why)}"` : ''}>${icon('star', 16)} Develop<span class="costs">${costHtml(developCost(st, me, R))}</span></button></div>`;
       }
-      if (!R.capital && !R.building && !R.build) {
-        html += `<div class="sub">Build (one per region)</div><div class="row wrap">` + Object.entries(BUILDINGS).filter(([, B]) => !B.coastal || M.pier >= 0).map(([k, B]) => {
+      const free = freeSlots(st, R);
+      if (free > 0 && !R.build) {
+        const head = slots === 1 ? 'Build (one per region)' : `Build (${free} of ${slots} slots free)`;
+        html += `<div class="sub">${head}</div><div class="row wrap">` + Object.entries(BUILDINGS).filter(([k, B]) => (!B.coastal || M.pier >= 0) && !has(R, k)).map(([k, B]) => {
           const why = validate(st, { p: me, type: 'build', region: rid, kind: k });
-          return `<button class="btn sm" data-act="build" data-kind="${k}" ${why ? 'aria-disabled="true"' : ''} data-title="${B.name} (${B.key})" data-tip="${B.desc}" ${why ? `data-why="${esc(why)}"` : ''}>${icon(k, 18)} ${B.name}<span class="costs">${costHtml(buildingCost(st, me, k))}</span></button>`;
+          const adds = ECON[k] ? ` Here: +${econYield(st, R, k).toFixed(1)} ${ECON[k]} per second now.` : '';
+          return `<button class="btn sm" data-act="build" data-kind="${k}" ${why ? 'aria-disabled="true"' : ''} data-title="${B.name} (${B.key})" data-tip="${B.desc}${adds}" ${why ? `data-why="${esc(why)}"` : ''}>${icon(k, 18)} ${B.name}<span class="costs">${costHtml(buildingCost(st, me, k))}</span></button>`;
         }).join('') + `</div>`;
       }
-      const canRecruit = R.capital || ((R.building === 'barracks' || R.building === 'workshop') && !R.build);
+      const canRecruit = R.capital || has(R, 'barracks') || has(R, 'workshop');
       if (canRecruit) {
-        const roles = R.building === 'workshop' ? ['siege'] : ['line', 'ranged', 'shock'];
+        const roles = [...(R.capital || has(R, 'barracks') ? ['line', 'ranged', 'shock'] : []), ...(has(R, 'workshop') ? ['siege'] : [])];
         html += `<div class="sub">Recruit</div><div class="row wrap">` + roles.map(role => {
           const why = validate(st, { p: me, type: 'recruit', region: rid, role }), info = ROLE_INFO[role];
           return `<button class="btn sm unit" data-act="recruit" data-role="${role}" ${why ? 'aria-disabled="true"' : ''} data-title="${UNIT_NAMES[role][N.age]} (${info.key})" data-tip="${info.blurb} Strong against ${info.strong}; weak against ${info.weak}. Squad of ${ROLES[role].size}." ${why ? `data-why="${esc(why)}"` : ''}><span class="role r-${role}">${icon(role, 18)}</span>${UNIT_NAMES[role][N.age]}<span class="costs">${costHtml(recruitCost(st, me, role))}</span></button>`;
@@ -241,7 +251,7 @@ export class Hud {
     else if (st.mode === 'battle') h = ui.selected.size ? 'Right-click to send your squads · Shift-click adds a squad · H holds' : 'Click a banner to select a squad · Q selects your whole army · Drag to move the map · Scroll to zoom';
     else if (this.rallyMode) h = 'Click the map to place your rally flag. Esc cancels.';
     else if (ui.selected.size) h = 'Right-click to attack-move · Ctrl+right-click to march · H holds · Esc deselects';
-    else if (ui.region >= 0) h = 'Keys: C claim · E develop · B F K G P build · 1 2 3 4 recruit · T advance age';
+    else if (ui.region >= 0) h = 'Keys: C claim · E develop · B F K G P O L build · 1 2 3 4 recruit · T advance age';
     else h = 'Click a region to claim or build · Click a banner to select a squad (Q: all) · Drag to move the map';
     this.set('hHint', h);
   }
@@ -314,7 +324,7 @@ export class Hud {
     if (roleKeys[k] && st.mode !== 'battle') {
       let target = rid;
       if (target < 0 || st.regions[target].owner !== this.me) target = this.N.capital;
-      if (roleKeys[k] === 'siege' && st.regions[target].building !== 'workshop') { const w = st.regions.find(R => R.owner === this.me && R.building === 'workshop' && !R.build); if (w) target = w.id; }
+      if (roleKeys[k] === 'siege' && !has(st.regions[target], 'workshop')) { const w = st.regions.find(R => R.owner === this.me && has(R, 'workshop')); if (w) target = w.id; }
       const why = validate(st, { p: this.me, type: 'recruit', region: target, role: roleKeys[k] });
       if (why) { this.toast(why, 'bad'); g.audio && g.audio.ui('deny'); }
       else { g.send({ type: 'recruit', region: target, role: roleKeys[k] }); g.audio && g.audio.ui('click'); }
@@ -322,7 +332,7 @@ export class Hud {
     }
     if (rid >= 0) {
       const map = { c: ['claim'], b: ['build', 'barracks'], f: ['build', 'fort'], g: ['build', 'workshop'], e: ['develop'] };
-      const a = map[k] || (k === 'k' ? ['build', 'market'] : k === 'p' ? ['build', 'harbour'] : null);
+      const a = map[k] || (k === 'k' ? ['build', 'market'] : k === 'p' ? ['build', 'harbour'] : k === 'o' ? ['build', 'farm'] : k === 'l' ? ['build', 'lumber'] : null);
       if (a) {
         const cmd = a[0] === 'build' ? { type: 'build', region: rid, kind: a[1] } : { type: a[0], region: rid };
         const why = validate(st, { p: this.me, ...cmd });
@@ -437,7 +447,7 @@ export class Hud {
       ${single ? `<button class="btn" data-act="save">Save game</button><button class="btn" data-act="load">Load game</button>` : ''}
       ${this.st.mode !== 'battle' && this.st.mode !== 'tutorial' ? `<button class="btn" data-act="surrender">Surrender</button>` : ''}
       <button class="btn" data-act="quit">Quit to title</button></div>
-      <div class="tiny keys">Keys: Q army · H hold · 1–4 recruit · C claim · E develop · B F K G P build · T age · R rally · N nations · Space pause · M sound</div>`);
+      <div class="tiny keys">Keys: Q army · H hold · 1–4 recruit · C claim · E develop · B F K G P O L build · T age · R rally · N nations · Space pause · M sound</div>`);
   }
   showDoctrine() {
     const N = this.N; if (this.doctrineDone === N.age) return;

@@ -1,7 +1,7 @@
 // Regions, economy, buildings, recruitment, ages, towers, capture, militia, bandits and victory.
 // Also provides the hooks the unit simulation calls into.
 import { TICK_RATE, DT, ROLES, RECRUIT, REINFORCE, AGES, DOCTRINES, START_RES, CAPITAL_INCOME, REGION_YIELD, RICH_MULT,
-  LEVEL_MULT, LEVEL_UP_TIME, MARKET_GOLD, OVEREXTEND_FREE, OVEREXTEND_GOLD, CLAIM, STARVE, BUILDINGS, FORT, KEEP, CAPTURE,
+  LEVEL_MULT, LEVEL_UP_TIME, ECON, ECON_YIELD, OVEREXTEND_FREE, OVEREXTEND_GOLD, CLAIM, STARVE, BUILDINGS, FORT, KEEP, CAPTURE,
   MILITIA, BANDITS, TOTAL_WAR, DOMINATION, MATCH_LIMIT, PROJECTILE_BY_AGE, PROJECTILE_SPEED, UNDERDOG_AGE_DISCOUNT, WALL_REPAIR, DEVELOP, NATION_SLOTS } from '../config.js';
 import { hostile, spawnSquad, addSoldier, orderSquads, countNear, nearestHostile, freeSlot, unitHp } from './units.js';
 
@@ -36,7 +36,7 @@ export const hooks = {
   },
   defenceMult(state, t) {
     const R = regionAtPoint(state, t.x, t.y, 0);
-    if (R && R.owner === t.n && R.hp > 0 && (R.capital || R.building === 'fort')) return R.capital ? KEEP.defence : FORT.defence;
+    if (R && R.owner === t.n && R.hp > 0 && (R.capital || has(R, 'fort'))) return R.capital ? KEEP.defence : FORT.defence;
     return 1;
   },
   damageStructure(state, rid, dmg, n) {
@@ -46,7 +46,7 @@ export const hooks = {
       R.hp = 0;
       const p = townPos(state, R);
       hooks.event(state, { type: 'fortFall', x: p.x, y: p.y, n, owner: R.owner, capital: R.capital });
-      if (!R.capital) { R.building = null; R.mhp = 0; feed(state, n, `${nameOf(state, n)} broke the fort at ${state.map.regions[rid].name}.`, 'war'); }
+      if (!R.capital) { drop(R, 'fort'); R.mhp = 0; feed(state, n, `${nameOf(state, n)} broke the fort at ${state.map.regions[rid].name}.`, 'war'); }
       else feed(state, n, `The keep of ${nameOf(state, R.owner)} has fallen! Its capital can now be taken.`, 'war');
     }
   },
@@ -88,13 +88,23 @@ export function regionAtPoint(state, x, y) {
   return r >= 0 ? state.regions[r] : null;
 }
 function withinTown(state, R, x, y, r) { const M = state.map.regions[R.id]; return (M.cx - x) ** 2 + (M.cy - y) ** 2 <= r * r; }
-function structureHostile(state, R, n) { return R.hp > 0 && R.owner > 0 && (R.capital || R.building === 'fort') && hostile(state, n, R.owner); }
+function structureHostile(state, R, n) { return R.hp > 0 && R.owner > 0 && (R.capital || has(R, 'fort')) && hostile(state, n, R.owner); }
 export function enemyNearTown(state, R, n, r) {
   const M = state.map.regions[R.id];
   return countNear(state, M.cx, M.cy, r, s => !s.ab && hostile(state, n, s.n)) > 0;   // boats passing offshore do not count
 }
 export function ownedRegions(state, n) { return state.regions.filter(R => R.owner === n); }
-export function hasHarbour(state, n) { return state.regions.some(R => R.owner === n && R.building === 'harbour' && !R.build); }
+export function hasHarbour(state, n) { return state.regions.some(R => R.owner === n && has(R, 'harbour')); }
+// A region's finished buildings, its building slots, and how many are still free (one under construction takes one).
+export const has = (R, kind) => R.buildings.includes(kind);
+export const drop = (R, kind) => { const i = R.buildings.indexOf(kind); if (i >= 0) R.buildings.splice(i, 1); };
+export const slotsOf = (state, R) => state.map.regions[R.id].slots || 1;
+export const freeSlots = (state, R) => R.capital ? 0 : slotsOf(state, R) - R.buildings.length - (R.build ? 1 : 0);
+// What a Farm, Lumber Mill or Market here adds per second (before nation-wide multipliers).
+export function econYield(state, R, kind) {
+  const M = state.map.regions[R.id];
+  return ECON_YIELD.base * LEVEL_MULT[R.level] * (M.type === ECON[kind] ? ECON_YIELD.match : 1);
+}
 // Next to a nation's land: across a border, or across a narrow strait once the nation has a harbour.
 export function isAdjacentToOwned(state, rid, n) {
   const M = state.map.regions[rid];
@@ -152,7 +162,7 @@ export function incomeOf(state, n) {
     const M = state.map.regions[R.id];
     if (R.capital) for (const k in CAPITAL_INCOME) inc[k] += CAPITAL_INCOME[k];
     inc[M.type] += REGION_YIELD * LEVEL_MULT[R.level] * (M.rich ? RICH_MULT : 1);
-    if (R.building === 'market' && !R.build) inc.gold += MARKET_GOLD;
+    for (const b of R.buildings) if (ECON[b]) inc[ECON[b]] += econYield(state, R, b);
   }
   let mult = (N.ai ? N.ai.income : 1) * (state.totalWar ? TOTAL_WAR.incomeMult : 1);
   inc.food *= mult; inc.wood *= mult * (N.doctrines.includes('industry') ? 1.25 : 1); inc.gold *= mult * (N.doctrines.includes('industry') ? 1.25 : 1);
@@ -188,9 +198,10 @@ export function spawnCamps(state) {
   for (const R of state.regions) {
     if (!R.camp || R.owner) continue;
     const M = state.map.regions[R.id], [sx, sy] = towardCentre(state.map, M);
-    const roles = M.rich ? ['line', 'ranged'] : M.campArchers ? ['ranged', 'line'] : ['line'];
+    const hold = M.slots === 3;   // a stronghold (three building slots) is held by the biggest band
+    const roles = hold ? ['line', 'ranged', 'line'] : M.rich ? ['line', 'ranged'] : M.campArchers ? ['ranged', 'line'] : ['line'];
     roles.forEach((role, k) => {
-      const sq = spawnSquad(state, 0, role, M.cx + (k - (roles.length - 1) / 2) * 2.2 * sx, M.cy + 0.8 * sy, { bandit: true, camp: R.id, size: role === 'line' ? (M.rich ? 8 : 6) : 5, fx: 0, fy: sy });
+      const sq = spawnSquad(state, 0, role, M.cx + (k - (roles.length - 1) / 2) * 2.2 * sx, M.cy + 0.8 * sy, { bandit: true, camp: R.id, size: role === 'line' ? (M.rich || hold ? 8 : 6) : hold ? 6 : 5, fx: 0, fy: sy });
       sq.order.fx = 0; sq.order.fy = sy;
     });
   }
@@ -259,7 +270,7 @@ function tickRegion(state, R) {
   }
   // construction
   if (R.build && --R.build.left <= 0) {
-    const kind = R.build.kind; R.build = null; R.building = kind;
+    const kind = R.build.kind; R.build = null; R.buildings.push(kind);
     if (kind === 'fort') { R.mhp = R.hp = FORT.hp * AGES[N.age].stat * (N.doctrines.includes('fortified') ? 1.6 : 1) * (state.totalWar ? TOTAL_WAR.wallMult : 1) * (state.lastStand ? TOTAL_WAR.lastStandWallMult : 1); }
     hooks.event(state, { type: 'built', n: R.owner, x: M.cx, y: M.cy, kind });
     feed(state, R.owner, `${BUILDINGS[kind].name} finished at ${M.name}.`, 'build');
@@ -279,7 +290,7 @@ function tickRegion(state, R) {
   // walls repair themselves in peace time
   if (R.hp > 0 && R.hp < R.mhp && !enemyClose && !state.lastStand) R.hp = Math.min(R.mhp, R.hp + R.mhp * WALL_REPAIR * DT);
   // towers
-  if (R.hp > 0 && (R.capital || R.building === 'fort')) {
+  if (R.hp > 0 && (R.capital || has(R, 'fort'))) {
     const spec = R.capital ? KEEP : FORT;
     if (R.towerCd > 0) R.towerCd--;
     else {
@@ -307,7 +318,7 @@ function tickRegion(state, R) {
   // capture
   tickCapture(state, R, M);
   // reinforcement at barracks and the capital
-  if ((R.building === 'barracks' || R.capital) && !R.build && state.tick % Math.round(REINFORCE.interval * TICK_RATE) === R.id % 10 && !enemyClose) {
+  if ((has(R, 'barracks') || R.capital) && state.tick % Math.round(REINFORCE.interval * TICK_RATE) === R.id % 10 && !enemyClose) {
     for (const sq of state.squads) {
       if (sq.n !== R.owner || sq.militia || sq._m.length >= sq.size || sq.st === 'fight' || sq.st === 'rout' || sq.ab) continue;
       if ((sq.x - M.cx) ** 2 + (sq.y - M.cy) ** 2 > 16) continue;
@@ -337,7 +348,7 @@ function tickCapture(state, R, M) {
     counts.set(s.n, (counts.get(s.n) || 0) + 1);
   }
   let by = -1, most = 0; for (const [n, c] of counts) if (c > most || (c === most && n < by)) { by = n; most = c; }
-  const walls = R.hp > 0 && (R.capital || R.building === 'fort');
+  const walls = R.hp > 0 && (R.capital || has(R, 'fort'));
   if (by > 0 && !defenders && !walls) {
     if (!R.capture || R.capture.by !== by) R.capture = { by, prog: R.capture && R.capture.by === by ? R.capture.prog : 0 };
     R.capture.prog += Math.min(most, CAPTURE.fullAt) / CAPTURE.fullAt / (CAPTURE.time * TICK_RATE);
@@ -354,7 +365,7 @@ function transfer(state, R, by) {
   R.capture = null; R.claim = null; R.queue = []; R.build = null;
   hooks.event(state, { type: 'captured', n: by, from: old, x: M.cx, y: M.cy, region: R.id, capital: wasCapital });
   if (wasCapital) { eliminate(state, old, by); return; }
-  if (R.building === 'fort') { R.building = null; R.hp = R.mhp = 0; }
+  if (has(R, 'fort')) { drop(R, 'fort'); R.hp = R.mhp = 0; }
   R.owner = by; R.level = Math.max(1, R.level - 1); R.grow = 0; state.terrVer++;
   const O = state.nations[old]; if (O) { O.grudges = O.grudges || {}; O.grudges[by] = (O.grudges[by] || 0) + 1; }
   feed(state, by, `${nameOf(state, by)} captured ${M.name} from ${nameOf(state, old)}.`, 'capture');
@@ -365,7 +376,7 @@ export function eliminate(state, n, by) {
   N.alive = false; N.ageUp = null;
   for (const R of state.regions) {
     if (R.owner !== n) { if (R.claim && R.claim.by === n) R.claim = null; continue; }
-    R.owner = 0; R.capital = false; R.building = null; R.build = null; R.queue = []; R.hp = R.mhp = 0; R.capture = null; R.level = 1;
+    R.owner = 0; R.capital = false; R.buildings = []; R.build = null; R.queue = []; R.hp = R.mhp = 0; R.capture = null; R.level = 1;
   }
   for (const s of state.soldiers) if (s.n === n && s.hp > 0) { s.hp = 0; hooks.event(state, { type: 'die', x: s.x, y: s.y, n, role: s.role, face: s.face, age: N.age, by }); }
   state.terrVer++;

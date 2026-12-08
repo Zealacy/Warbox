@@ -1,6 +1,6 @@
 // Deterministic world generation: terrain, regions, adjacency, town sites, starts and bandit camps.
 // Pure function of (seed, options), so saves and multiplayer only need to store those.
-import { T, MOVE_COST, MAP_SIZES, MAP_TYPES, BANDITS, ISLANDS, BOATS } from '../config.js';
+import { T, MOVE_COST, MAP_SIZES, MAP_TYPES, BANDITS, ISLANDS, BOATS, SLOTS } from '../config.js';
 import { hashString, makeRng, warm, next, shuffle, lattice } from '../core/rng.js';
 import { smooth } from '../core/util.js';
 
@@ -236,6 +236,7 @@ function tryGenerate({ seed, size = 'medium', type = 'continent', symmetry = nul
     for (const g of group) { regions[g].rich = rich; regions[g].camp = camp; regions[g].campArchers = archers; }
   }
   for (const sid of starts) { regions[sid].rich = false; regions[sid].camp = false; }
+  assignSlots(regions, starts, symmetry, size, w, h, mt.islands);
   const cost = new Uint8Array(n); for (let i = 0; i < n; i++) cost[i] = MOVE_COST[tiles[i]];
   return { w, h, seed: String(seed), size, type, symmetry, players, tiles, region, cost, sea, regions, starts };
 }
@@ -316,6 +317,41 @@ function balanceTypes(regions, symmetry, region, w, h) {
       have += group.length;
     }
   }
+}
+
+// Building slots. Every region holds one building, except: the bandit stronghold (the most central bandit camp; two on
+// a Large map) holds three, and the most contested regions (about as far from two nations, far from every capital)
+// hold two. Decided per mirror group, so multiplayer maps stay fair; draws no random numbers, so terrain is unchanged.
+function assignSlots(regions, starts, symmetry, size, w, h, sea) {
+  for (const R of regions) R.slots = 1;
+  if (starts.length < 2) return;
+  const per = starts.map(s => regionHops(regions, [s], sea));
+  const score = new Map();
+  for (const R of regions) {
+    const hs = per.map(p => p[R.id]).sort((a, b) => a - b), h1 = hs[0], h2 = hs[1];
+    if (h1 < 2 || h1 >= 99) continue;   // capitals, their neighbours and unreachable land stay plain
+    const dx = R.cx - w / 2, dy = R.cy - h / 2;
+    // between nations first (two capitals about equally far), then far from everyone, then near the middle of the map
+    score.set(R.id, (h2 - h1) * 1000 - h1 * 100 + Math.sqrt(dx * dx + dy * dy));
+  }
+  const ranked = [...score.keys()].sort((a, b) => score.get(a) - score.get(b) || a - b);
+  const groupOf = (R, pair) => symmetry === 'mirror4' && pair ? [R.id, R.mirror[0]] : [R.id, ...R.mirror];   // a pair across the team line
+  const pick = (want, slots, ok, pair, camp) => {
+    let got = 0;
+    for (const id of ranked) {
+      if (got >= want) break;
+      const R = regions[id], g = groupOf(R, pair);
+      if (!ok(R) || g.some(j => regions[j].slots !== 1 || !score.has(j))) continue;
+      for (const j of g) { regions[j].slots = slots; if (camp) regions[j].camp = true; }
+      got++;   // in multiplayer one pick is a whole mirrored set (two or four regions)
+    }
+    return got;
+  };
+  const key = SLOTS.contested[size] ? size : 'medium';
+  const strongholds = symmetry ? 1 : SLOTS.strongholds[key];
+  const found = pick(strongholds, 3, R => R.camp, true);
+  if (found < strongholds) pick(strongholds - found, 3, () => true, true, true);   // no camp to use: bandits move in
+  pick(symmetry === 'rot180' ? 2 : symmetry ? 1 : SLOTS.contested[key], 2, () => true);
 }
 
 function regionHops(regions, starts, sea = false) {

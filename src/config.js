@@ -139,7 +139,13 @@ export const REGION_YIELD = 1.0;                  // per second at town level 1
 export const RICH_MULT = 1.6;
 export const LEVEL_MULT = [0, 1, 1.6, 2.3];       // index = town level
 export const LEVEL_UP_TIME = [0, 40, 100];        // seconds of peace a town needs to reach level 2 and 3
-export const MARKET_GOLD = 1.6;
+// Farms, Lumber Mills and Markets each add their resource: `base` per second times the town's level multiplier
+// (so developing a town raises its building too), and `match` times more on land that already yields that resource.
+export const ECON = { farm: 'food', lumber: 'wood', market: 'gold' };
+export const ECON_YIELD = { base: 0.9, match: 1.5 };
+// Building slots: one per region. A few contested regions between nations hold two, and the bandit stronghold
+// (the most central bandit camp) holds three. Counts are per map size; multiplayer maps get mirrored sets.
+export const SLOTS = { contested: { small: 3, medium: 3, large: 4 }, strongholds: { small: 1, medium: 1, large: 2 } };
 export const DEVELOP = { cost: { food: 110, wood: 40 }, perLevel: 1.6 };  // feed a town to raise it one level now (level 2 costs x1, level 3 x1.6)
 export const OVEREXTEND_FREE = 6;                 // regions you can hold before each extra one costs gold
 export const OVEREXTEND_GOLD = 0.12;
@@ -150,7 +156,9 @@ export const STARVE = { interval: 2, damage: 0.03 };   // with no food, every so
 export const BUILDINGS = {
   barracks: { name: 'Barracks', key: 'B', cost: { wood: 70 },           time: 10, desc: 'Recruit squads here. Damaged squads refill here.' },
   fort:     { name: 'Fort',     key: 'F', cost: { wood: 80, gold: 40 }, time: 14, desc: 'Towers shoot invaders, defenders take less damage, and the town cannot be captured until it falls.' },
-  market:   { name: 'Market',   key: 'K', cost: { wood: 60, gold: 20 }, time: 10, desc: '+1.6 Gold per second. Best deep inside your land.' },
+  farm:     { name: 'Farm',     key: 'O', cost: { wood: 55, gold: 15 }, time: 10, desc: 'Adds Food: 0.9 per second at a level 1 town, more as the town grows, and half as much again on farmland.' },
+  lumber:   { name: 'Lumber Mill', key: 'L', cost: { wood: 30, gold: 45 }, time: 10, desc: 'Adds Wood: 0.9 per second at a level 1 town, more as the town grows, and half as much again in forest land.' },
+  market:   { name: 'Market',   key: 'K', cost: { wood: 60, gold: 20 }, time: 10, desc: 'Adds Gold: 0.9 per second at a level 1 town, more as the town grows, and half as much again on gold land. Best deep inside your land, where towns grow.' },
   workshop: { name: 'Workshop', key: 'G', cost: { wood: 90, gold: 50 }, time: 14, desc: 'Builds Siege units, the only real answer to forts and capitals.' },
   harbour:  { name: 'Harbour',  key: 'P', cost: { wood: 90, gold: 30 }, time: 12, coastal: true, desc: 'Your squads can cross water: they board here and land on any beach. Land across the sea becomes claimable. Coast only.' },
 };

@@ -13,6 +13,8 @@ const I = {
   market: '<path d="M3 9l2-5h14l2 5z" fill="currentColor"/><path d="M5 9v11h14V9" fill="#f6e7c8" stroke-width="1.6"/><circle cx="12" cy="15" r="2.5" fill="currentColor"/>',
   workshop: '<circle cx="12" cy="12" r="5" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="#f6e7c8" stroke-width="1.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" stroke-width="2.6"/>',
   harbour: '<path d="M12 4v15" stroke-width="2.2"/><circle cx="12" cy="4.5" r="1.8" fill="none" stroke-width="1.8"/><path d="M8 8h8" stroke-width="2"/><path d="M4 13c0 4.5 3.6 7 8 7s8-2.5 8-7" fill="none" stroke-width="2.4"/><path d="M2.5 14.5L4 12l2 2.3M21.5 14.5L20 12l-2 2.3" fill="currentColor" stroke-width="1.4"/>',
+  farm: '<path d="M3 20l3-9h12l3 9z" fill="#f6e7c8" stroke-width="1.4"/><path d="M5 17h14M6 14h12" stroke-width="1.6"/><path d="M8 11V6l4-3 4 3v5z" fill="currentColor"/>',
+  lumber: '<rect x="2" y="12" width="13" height="7" rx="3.5" fill="currentColor"/><ellipse cx="15" cy="15.5" rx="2.2" ry="3.5" fill="#f6e7c8" stroke-width="1.4"/><path d="M14 3l7 7-2.5 2.5-7-7z" fill="currentColor"/><path d="M15.5 9.5l-3 3" stroke-width="1.4"/>',
   claim: '<path d="M6 21V4" stroke-width="2.4"/><path d="M6 4h12l-3 4 3 4H6z" fill="currentColor"/>',
   age: '<path d="M12 2l2.6 6.3 6.4.5-4.9 4.2 1.5 6.5L12 16l-5.6 3.5 1.5-6.5L3 8.8l6.4-.5z" fill="currentColor"/>',
   crown: '<path d="M3 18l1.5-10 5 5L12 6l2.5 7 5-5L21 18z" fill="currentColor"/><path d="M3 21h18" stroke-width="2.4"/>',

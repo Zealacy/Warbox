@@ -98,6 +98,16 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - [x] Safety net: a marching squad that has not budged for 3 s leaves the army's route, or stops if it is within 2.5 tiles of its place
 - [x] Test: a whole army spread over two islands, with a re-forming and a routing squad, gets to a far island; replays identically, including from a save taken while a squad runs
 
+## Warbox 2.4 (building slots, Farm and Lumber Mill)
+- [x] Regions hold a list of buildings (`R.buildings`); 2.3 saves migrate (state version 4)
+- [x] Map data: `slots` 1, 2 or 3 per region, set without drawing from the random generator, so terrain is unchanged. Strongholds are bandit camps with three bands: 1 on Small/Medium single player, otherwise 2. Two-slot regions are those nearest the middle and evenly split between starts: 3 or 4, mirrored in multiplayer
+- [x] Farm (food) and Lumber Mill (wood); Farm, Mill and Market give 0.9 × town level multiplier, × 1.5 on matching land
+- [x] Build rules: no duplicates, slots full, one build at a time; Barracks + Workshop recruits all four roles
+- [x] AI: farms and mills when short, only after its first barracks; saves for military buildings
+- [x] Region panel: slot tag, building list with output, slot boxes, build buttons while slots are free; keys O and L
+- [x] Art: farm and lumber mill models for all four ages; up to three buildings drawn per town, houses kept clear
+- [x] Test: slot counts per map, strongholds, building rules, develop raises a mill's output, 2.3 save migration
+
 ## Verification log
 - `npm test`: determinism, save/load continuation, mirror symmetry (18 maps), command validation (including trade), a four-AI match, an AI duel, the playout buffer under network jitter, and the server's turn and sanitizing logic.
 - Fairness, mirrored AI duels: 80 1v1 games before the economy changes (slot 1 won 41, slot 2 won 39; east side 43, west 37). After the trade and economy changes: 1v1 11 to 9 (median 12.3 min), 2v2 9 to 7 (median 9.7 min).
@@ -120,3 +130,6 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - Warbox 2.3.1, whole-army orders (the player's whole army after 6 minutes of AI play, sent to an enemy capital and to points 20 tiles off in four directions; 4 seeds on each map type, 2 minutes per order). Before: 498 of 615 squads arrived (Continent 114/115, Highlands 183/190, Twin Rivers 145/145, Archipelago 56/165, where squads ignored the order, gave up after landing or never moved). After: 695 of 695 arrived, for attack-moves and plain moves alike (Archipelago 245/245; more squads there because the AIs now ship troops off harbourless islands during the 6 minutes).
 - `npm test` adds: a whole army over two islands, with a re-forming and a routing squad, reaches a far island and replays identically (including from a save taken while a squad runs). On 2.3 the same order leaves 6 of 10 squads behind.
 - Browser: squads on a harbourless island wait on the beach while an empty boat rows in, then cross; with no harbour at all the order shows "can't get there" with a hint to build one. The one-file build and a phone run Archipelago at 16× speed without errors.
+- Warbox 2.4: `npm test` passes (14 checks). Strongholds / two-slot regions per map: Small and Medium single player 1 / 3; Large and multiplayer 2 / 4. The four-AI test now counts each AI at its peak region count: with richer economies, an Easy AI sometimes expands and is then beaten in two wars by 6 minutes.
+- Economy, four Normal AIs on Medium for 10 minutes (4 seeds): average income 24.1 → 29.6 per second, average army 119 → 122 soldiers; they held 10 farms, 4 mills, 16 markets and 7 regions with two or more buildings.
+- Browser: towns with three buildings in all four ages, a two-building town with a farm under construction, region panels on desktop and phone (390 × 844), the one-file build; no errors.

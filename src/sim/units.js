@@ -218,7 +218,7 @@ export function seaPlan(state, sq, goal) {
   if (goal < 0) return null;
   const P = state.path, m = state.map, at = standTile(P, sq);
   let harbours = null;
-  for (const R of state.regions) if (R.owner === sq.n && R.building === 'harbour' && !R.build && m.regions[R.id].dock >= 0) (harbours || (harbours = [])).push(R.id);
+  for (const R of state.regions) if (R.owner === sq.n && R.buildings.includes('harbour') && m.regions[R.id].dock >= 0) (harbours || (harbours = [])).push(R.id);
   if (!harbours) return null;
   const walkable = P.same(at, goal);
   const F = P.seaField(goal), walk = walkable ? P.distAt(F, sq.x, sq.y) : -1;   // a sea field's land part is the walking distance
@@ -687,7 +687,7 @@ function seaTick(state, sq, hooks) {
   if (!o.sea) { sq.st = sq.ab ? 'idle' : 'move'; return; }
   if (sq.st === 'board') {
     const R = o.sea.h >= 0 ? state.regions[o.sea.h] : null;
-    if (o.sea.h >= 0 && (!R || R.owner !== sq.n || R.building !== 'harbour')) {   // the harbour was lost on the way: think again
+    if (o.sea.h >= 0 && (!R || R.owner !== sq.n || !R.buildings.includes('harbour'))) {   // the harbour was lost on the way: think again
       orderSquads(state, [sq], o.sea.gx, o.sea.gy, o.attack ? 'attack' : 'move');
       if (sq.st === 'board') sq.st = 'move';
       return;
