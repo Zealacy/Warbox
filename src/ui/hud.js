@@ -10,6 +10,7 @@ import { claimCost, buildingCost, recruitCost, ageCost, developCost, nameOf, dom
 import { fmtTime } from '../core/util.js';
 import { UNLOCK_NAMES } from '../client/profile.js';
 import { touch } from './device.js';
+import { wearColour } from './theme.js';
 
 const RES = ['food', 'wood', 'gold'];
 const RES_TIP = {
@@ -20,10 +21,13 @@ const RES_TIP = {
 const fmt = v => (Math.abs(v) >= 1000 ? (v / 1000).toFixed(1) + 'k' : Math.floor(v).toString());
 const costHtml = c => Object.entries(c).map(([k, v]) => `<span class="cost">${icon(k, 14)}${v}</span>`).join('');
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+const kbd = keys => keys.split(' ').map(x => `<kbd>${x}</kbd>`).join(' ');
+const KEYS = [['Q', 'army'], ['H', 'hold'], ['1–4', 'recruit'], ['C', 'claim'], ['E', 'develop'], ['B F K G P O L', 'build'], ['T', 'next age'], ['R', 'rally flag'], ['N', 'nations'], ['Space', 'pause'], ['M', 'sound']];
 
 export class Hud {
   constructor(root, game) {
     this.root = root; this.game = game; this.t = 0; this.lastKey = {};
+    if (game.me > 0) wearColour(game.colorOf[game.me]);
     root.innerHTML = `
       <div class="hud-top">
         <div class="card res-card" id="hRes"></div>
@@ -121,7 +125,7 @@ export class Hud {
     if (st.mode === 'battle') {
       const mine = st.soldiers.filter(s => s.n === this.me).length, theirs = st.soldiers.filter(s => s.n !== this.me && s.n > 0).length;
       this.set('hRes', `<div class="vs"><span class="sw" style="--c:${this.col(this.me).base}"></span>${mine} <small>your soldiers</small></div><div class="vs"><span class="sw" style="--c:${this.col(2).base}"></span>${theirs} <small>enemy</small></div>`);
-      this.set('hAge', `<div class="age-name">FIELD BATTLE</div><small>Beat the enemy army</small>`);
+      this.set('hAge', `<div class="age-name">Field battle</div><small>Beat the enemy army</small>`);
       this.set('hClock', `${icon('timer', 18)}<b>${fmtTime(st.tick, TICK_RATE)}</b>`);
       return;
     }
@@ -132,7 +136,7 @@ export class Hud {
       return `<div class="res tradeable ${low ? 'bad' : ''} ${this.tradeOpen === k ? 'on' : ''}" data-act="tradeopen" data-k="${k}" data-title="${k[0].toUpperCase() + k.slice(1)}" data-tip="${RES_TIP[k]}${k === 'food' ? ` Your army eats ${(inc.upkeep || 0).toFixed(1)} per second.` : ''} Click to trade it away.">${icon(k, 22, 'r-' + k)}<b>${fmt(N.res[k])}</b><small class="${v < 0 ? 'neg' : 'pos'}">${v >= 0 ? '+' : ''}${v.toFixed(1)}</small></div>`;
     }).join('') + `<div class="res army tradeable" data-act="selall" data-title="Army" data-tip="Soldiers in your army; the food income shown already pays for them. ${touch() ? 'Tap' : 'Click (or press Q)'} to select every squad.">${icon('people', 22)}<b>${soldiers}</b></div>`);
     // age
-    let age = `<div class="age-name">${AGES[N.age].name.toUpperCase()} AGE</div>`;
+    let age = `<div class="age-name">${AGES[N.age].name} Age</div>`;
     if (N.ageUp) { const f = 1 - N.ageUp.left / N.ageUp.total; age += `<div class="prog"><i style="width:${(f * 100).toFixed(1)}%"></i></div><small>Advancing to the ${AGES[N.age + 1].name} Age</small>`; }
     else if (N.age < 3) {
       const why = validate(st, { p: this.me, type: 'age' }), cost = ageCost(st, this.me);
@@ -145,8 +149,8 @@ export class Hud {
     const lastStandAt = st.settings.totalWarAt + TOTAL_WAR.lastStandAfter * TICK_RATE;
     if (st.dom) goal = `<span class="warn">${esc(teamLabel(st, st.dom.team))} dominates: ${Math.max(0, dominationHold(st) - Math.floor((st.tick - st.dom.since) / TICK_RATE))} s</span>`;
     else if (st.settings.totalWarAt && !st.totalWar) goal = `<span data-title="Total War" data-tip="At this time incomes rise by half and all walls weaken. Matches always reach a finish.">Total War in ${fmtTime(Math.max(0, st.settings.totalWarAt - st.tick), TICK_RATE)}</span>`;
-    else if (st.lastStand) goal = `<span class="warn" data-title="Last Stand" data-tip="Walls cannot be repaired, and holding ${Math.round(dominationShare(st) * 100)}% of the map for ${dominationHold(st)} s wins.">LAST STAND${st.settings.limitAt ? ' · ends in ' + fmtTime(Math.max(0, st.settings.limitAt - st.tick), TICK_RATE) : ''}</span>`;
-    else if (st.totalWar) goal = `<span class="warn" data-title="Total War" data-tip="Incomes are up by half and walls are weaker. Next: the Last Stand, when walls crumble for good.">TOTAL WAR · Last Stand in ${fmtTime(Math.max(0, lastStandAt - st.tick), TICK_RATE)}</span>`;
+    else if (st.lastStand) goal = `<span class="warn" data-title="Last Stand" data-tip="Walls cannot be repaired, and holding ${Math.round(dominationShare(st) * 100)}% of the map for ${dominationHold(st)} s wins.">Last Stand${st.settings.limitAt ? ': ends in ' + fmtTime(Math.max(0, st.settings.limitAt - st.tick), TICK_RATE) : ''}</span>`;
+    else if (st.totalWar) goal = `<span class="warn" data-title="Total War" data-tip="Incomes are up by half and walls are weaker. Next: the Last Stand, when walls crumble for good.">Total War: Last Stand in ${fmtTime(Math.max(0, lastStandAt - st.tick), TICK_RATE)}</span>`;
     else goal = mode === 'endless' ? 'Endless' : mode === 'domination' ? `Hold ${Math.round(DOMINATION.share * 100)}% of the map` : 'Take every rival capital';
     this.set('hClock', `${icon('timer', 18)}<b>${fmtTime(st.tick, TICK_RATE)}</b><small>${goal}</small>`);
   }
@@ -197,7 +201,7 @@ export class Hud {
     const yieldNow = REGION_YIELD * LEVEL_MULT[R.level] * (M.rich ? RICH_MULT : 1);
     const ownerName = neutral ? (R.camp ? 'Bandit camp' : 'Unclaimed village') : own ? 'Your land' : nameOf(st, R.owner);
     let html = `<div class="ctx-h"><b>${esc(M.name)}</b><span class="tag" style="--c:${neutral ? '#b9ad97' : this.col(R.owner).base}">${esc(ownerName)}</span>${this.closeBtn()}</div>
-      <div class="facts"><span data-title="${cap(M.type)}" data-tip="This region produces ${M.type}. Towns grow from level 1 to 3 in peace time, raising the yield.">${icon(M.type, 18)} +${yieldNow.toFixed(1)}/s ${M.rich ? '<b class="rich">RICH</b>' : ''}</span>
+      <div class="facts"><span data-title="${cap(M.type)}" data-tip="This region produces ${M.type}. Towns grow from level 1 to 3 in peace time, raising the yield.">${icon(M.type, 18)} +${yieldNow.toFixed(1)}/s ${M.rich ? '<b class="rich">Rich</b>' : ''}</span>
       <span data-title="Town level" data-tip="Towns grow while no fighting happens nearby. Higher levels produce more and raise militia when attacked.">${('<i class="star on">' + icon('star', 14) + '</i>').repeat(R.level)}${('<i class="star">' + icon('star', 14) + '</i>').repeat(3 - R.level)}</span>
       ${R.capital ? `<span>${icon('crown', 16)} Capital</span>` : ''}</div>`;
     const slots = slotsOf(st, R);
@@ -247,13 +251,14 @@ export class Hud {
 
   renderHint() {
     const st = this.st, ui = this.game.ui;
+    const t = s => `<span>${s}</span>`, k = (keys, what) => `<span>${kbd(keys)} ${what}</span>`;
     let h = '';
-    if (touch()) h = this.rallyMode ? 'Tap the map to place your rally flag.' : ui.selected.size ? 'Tap the map to send your squads · Tap a flag to add or swap a squad' : 'Tap a flag to select a squad · Tap the army count to select them all · Drag to move · Pinch to zoom';
-    else if (st.mode === 'battle') h = ui.selected.size ? 'Right-click to send your squads · Shift-click adds a squad · H holds' : 'Click a banner to select a squad · Q selects your whole army · Drag to move the map · Scroll to zoom';
-    else if (this.rallyMode) h = 'Click the map to place your rally flag. Esc cancels.';
-    else if (ui.selected.size) h = 'Right-click to attack-move · Ctrl+right-click to march · H holds · Esc deselects';
-    else if (ui.region >= 0) h = 'Keys: C claim · E develop · B F K G P O L build · 1 2 3 4 recruit · T advance age';
-    else h = 'Click a region to claim or build · Click a banner to select a squad (Q: all) · Drag to move the map';
+    if (touch()) h = this.rallyMode ? t('Tap the map to place your rally flag.') : ui.selected.size ? t('Tap the map to send your squads') + t('Tap a flag to add or swap a squad') : t('Tap a flag to select a squad') + t('Tap the army count to select them all') + t('Drag to move, pinch to zoom');
+    else if (st.mode === 'battle') h = ui.selected.size ? t('Right-click to send your squads') + t('Shift-click adds a squad') + k('H', 'holds') : t('Click a banner to select a squad') + k('Q', 'selects your whole army') + t('Drag to move the map, scroll to zoom');
+    else if (this.rallyMode) h = t('Click the map to place your rally flag.') + k('Esc', 'cancels');
+    else if (ui.selected.size) h = t('Right-click to attack-move') + t('Ctrl+right-click to march') + k('H', 'holds') + k('Esc', 'deselects');
+    else if (ui.region >= 0) h = k('C', 'claim') + k('E', 'develop') + k('B F K G P O L', 'build') + k('1 2 3 4', 'recruit') + k('T', 'next age');
+    else h = t('Click a region to claim or build') + t('Click a banner to select a squad') + k('Q', 'whole army') + t('Drag to move the map');
     this.set('hHint', h);
   }
 
@@ -455,12 +460,12 @@ export class Hud {
     const g = this.game, sp = g.session.canPause;
     if (sp) { g.session.paused = true; this.pauseChanged(); }
     const single = this.st.mode === 'sp';
-    this.modal(`<h2>${sp ? 'Paused' : 'Menu'}</h2><div class="col">
-      <button class="btn gold" data-act="resume">${icon('play', 18)} Resume</button>
+    this.modal(`<h2>${sp ? 'Paused' : 'Menu'}</h2><div class="col list">
+      <button class="btn gold" data-act="resume">Resume</button>
       ${single ? `<button class="btn" data-act="save">Save game</button><button class="btn" data-act="load">Load game</button>` : ''}
       ${this.st.mode !== 'battle' && this.st.mode !== 'tutorial' ? `<button class="btn" data-act="surrender">Surrender</button>` : ''}
       <button class="btn" data-act="quit">Quit to title</button></div>
-      <div class="tiny keys">Keys: Q army · H hold · 1–4 recruit · C claim · E develop · B F K G P O L build · T age · R rally · N nations · Space pause · M sound</div>`);
+      ${touch() ? '' : `<div class="keys">${KEYS.map(([a, b]) => `<span>${kbd(a)} ${b}</span>`).join('')}</div>`}`);
   }
   showDoctrine() {
     const N = this.N; if (this.doctrineDone === N.age) return;
@@ -478,7 +483,7 @@ export class Hud {
     const s = N.stats;
     this.modal(`<h2 class="${won ? 'win' : 'lose'}">${won ? 'Victory' : 'Defeat'}</h2><p class="lead">${lead}</p>
       <div class="stats"><div><b>${fmtTime(st.tick, TICK_RATE)}</b><small>Match time</small></div><div><b>${s.kills || 0}</b><small>Enemies defeated</small></div><div><b>${s.losses || 0}</b><small>Soldiers lost</small></div><div><b>${s.peak || 0}</b><small>Most regions</small></div><div><b>${AGES[N.age].name}</b><small>Final age</small></div></div>
-      ${this.game.reward ? `<p class="reward">${icon('crown', 18)} +${this.game.reward.gain} rank points · Rank ${this.game.reward.level}${this.game.reward.newly.length ? ' · Unlocked: ' + this.game.reward.newly.map(k => UNLOCK_NAMES[k] || k).join(', ') : ''}</p>` : ''}
+      ${this.game.reward ? `<p class="reward">${icon('crown', 18)} +${this.game.reward.gain} rank points, rank ${this.game.reward.level}.${this.game.reward.newly.length ? ' Unlocked: ' + this.game.reward.newly.map(k => UNLOCK_NAMES[k] || k).join(', ') + '.' : ''}</p>` : ''}
       <div class="col"><button class="btn gold" data-act="rematch">${st.mode === 'mp' ? 'Rematch' : 'Play again'}</button><button class="btn" data-act="quit">Title screen</button></div>`, false);
     this.game.audio && this.game.audio.ui(won ? 'victory' : 'defeat');
   }
@@ -491,11 +496,12 @@ export class Hud {
       const acts = !T.alive ? '' : rel === 'war' ? `<button class="btn sm" data-act="dip" data-a="peace" data-n="${T.id}">${icon('peace', 16)} Offer peace</button>`
         : rel === 'ally' ? `<button class="btn sm red" data-act="dip" data-a="war" data-n="${T.id}" data-title="Betray" data-tip="Breaking an alliance makes every nation trust you less.">${icon('war', 16)} Declare war</button>`
         : `<button class="btn sm red" data-act="dip" data-a="war" data-n="${T.id}">${icon('war', 16)} Declare war</button><button class="btn sm" data-act="dip" data-a="ally" data-n="${T.id}">${icon('ally', 16)} Propose alliance</button>`;
-      return `<div class="nrow"><span class="sw" style="--c:${this.col(T.id).base}"></span><div class="nn"><b>${esc(T.name)}</b><small>${P ? P.label + ' · ' : ''}${AGES[T.age].name} · ${(T.inc && T.inc.regions) || 0} regions</small>${mood ? `<small class="mood">“${esc(mood)}”</small>` : ''}</div><span class="rel ${rel}">${rel === 'war' ? 'At war' : rel === 'ally' ? 'Allied' : rel === 'fallen' ? 'Fallen' : 'At peace'}</span><div class="acts">${acts}</div></div>`;
+      return `<div class="nrow"><span class="sw" style="--c:${this.col(T.id).base}"></span><div class="nn"><b>${esc(T.name)}</b><small>${P ? P.label + ', ' : ''}${AGES[T.age].name} Age, ${plural((T.inc && T.inc.regions) || 0, 'region')}</small>${mood ? `<small class="mood">“${esc(mood)}”</small>` : ''}</div><span class="rel ${rel}">${rel === 'war' ? 'At war' : rel === 'ally' ? 'Allied' : rel === 'fallen' ? 'Fallen' : 'At peace'}</span><div class="acts">${acts}</div></div>`;
     }).join('');
     this.modal(`<h2>Nations</h2>${rows}<div class="col"><button class="btn" data-act="closemodal">Close</button></div>`);
   }
 }
 
 function cap(s) { return s[0].toUpperCase() + s.slice(1); }
+function plural(n, word) { return `${n} ${word}${n === 1 ? '' : 's'}`; }
 function teamLabel(st, team) { return st.nations.filter(N => N.id > 0 && N.team === team).map(N => N.name).join(' & ') || 'Nobody'; }

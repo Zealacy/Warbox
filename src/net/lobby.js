@@ -1,7 +1,6 @@
 // Multiplayer screens: name and server, create a 1v1 or 2v2 room, join with a code,
 // pick teams, fill empty slots with AI, ready up, start, rejoin after a drop, rematch.
 import { NATION_COLORS, MAP_TYPES } from '../config.js';
-import { icon } from '../ui/icons.js';
 import { Connection, NetSession, defaultServer } from './client.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
@@ -30,15 +29,15 @@ class Lobby {
   home() {
     const rejoin = read('warbox2-rejoin', true);
     const canRejoin = rejoin && Date.now() - rejoin.at < 10 * 60 * 1000;
-    this.show(`<h2>${icon('people', 26)} Multiplayer</h2>
+    this.show(`<h2>Multiplayer</h2>
       <p class="lead">1v1 or 2v2 on mirrored, fair maps. Matches run 10 to 15 minutes. Share a four-letter room code with your friends.</p>
       <div class="grid2">
         <label for="mpName">Your name</label><input id="mpName" class="inp" maxlength="16" value="${esc(this.name)}">
         <label>Map</label><div class="seg" data-seg="mpMap">${Object.entries(MAP_TYPES).map(([k, t]) => `<button class="${k === this.mapType ? 'on' : ''}" data-v="${k}" data-title="${esc(t.label)}" data-tip="${esc(t.desc)}">${t.label}</button>`).join('')}</div>
       </div>
       <div class="row wrap">
-        <button class="btn gold big" data-mp="create" data-mode="1v1">${icon('war', 20)} Create 1v1 room</button>
-        <button class="btn gold big" data-mp="create" data-mode="2v2">${icon('people', 20)} Create 2v2 room</button>
+        <button class="btn gold big" data-mp="create" data-mode="1v1">Create 1v1 room</button>
+        <button class="btn big" data-mp="create" data-mode="2v2">Create 2v2 room</button>
       </div>
       <div class="row"><input id="mpCode" class="inp code" placeholder="CODE" maxlength="4" aria-label="Room code"><button class="btn" data-mp="join">Join room</button></div>
       ${canRejoin ? `<div class="row"><button class="btn red" data-mp="rejoin">Rejoin match ${esc(rejoin.code)}</button></div>` : ''}
@@ -110,14 +109,14 @@ class Lobby {
       return `<div class="pslot"><span class="sw" style="--c:${col.base}"></span><span class="team">${team(s.slot)}</span>${body}</div>`;
     }).join('');
     const allReady = r.slots.every(s => !s.empty && s.ready && s.connected);
-    this.show(`<h2>${icon('people', 26)} ${esc(r.mode)} room</h2>
+    this.show(`<h2>${esc(r.mode)} room</h2>
       <div class="codebox"><small>Room code</small><b>${esc(r.code)}</b><button class="btn sm" data-mp="copy">Copy</button></div>
       <p class="lead">Share the code. ${r.mode === '2v2' ? 'Slots 1 and 3 fight slots 2 and 4. Empty slots can be filled with AI.' : 'Empty slots can be filled with an AI.'} Map: ${esc(MAP_TYPES[r.mapType].label)}.</p>
       ${rows}
       <div class="row end">
         <button class="btn" data-mp="leave">Leave</button>
         ${you ? `<button class="btn ${you.ready ? '' : 'gold'}" data-mp="ready" data-on="${you.ready ? 0 : 1}">${you.ready ? 'Not ready' : 'Ready'}</button>` : ''}
-        ${isHost ? `<button class="btn gold big" data-mp="start" ${allReady ? '' : 'aria-disabled="true" data-title="Not yet" data-tip="Every slot needs a ready player or an AI."'}>${icon('play', 20)} Start</button>` : '<span class="muted">The host starts the match.</span>'}
+        ${isHost ? `<button class="btn gold big" data-mp="start" ${allReady ? '' : 'aria-disabled="true" data-title="Not yet" data-tip="Every slot needs a ready player or an AI."'}>Start</button>` : '<span class="muted">The host starts the match.</span>'}
       </div><div class="status ${this.statusBad ? 'bad' : ''}">${esc(this.status)}</div>`);
   }
 

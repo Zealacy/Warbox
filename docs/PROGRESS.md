@@ -138,6 +138,14 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - [x] Minimap built from the painted plate with an owner overlay, round squad dots, a clearer view frame
 - [x] Fix: the PAUSED banner is hidden while a dialog is open
 
+## Warbox 2.7 (menus without the AI look)
+- [x] Researched the current AI-look tells (December 2026 write-ups): Inter, purple gradients, glass blur, uppercase tracked labels, pills, icon-on-everything, centred stacks, and the newer "tasteful default" of cream, serif headings and dark ink buttons. 2.6 matched nearly all of it
+- [x] New rules in docs/DESIGN.md, each taken from the game: sea-blue solid panels, the player's colour as the only bright colour (src/ui/theme.js), Big Shoulders (stencil for the logo) and Signika, 2-3 px corners, buttons with a hard bottom edge, menus as left-hand lists with the squad standard as marker, kbd keys
+- [x] styles/game.css rewritten; title, setup, load, settings, lobby, pause, nations, doctrine, victory and defeat moved to the left-hand panel; decorative icons, uppercase labels, middle dots and the footer slogan removed
+- [x] Map labels as square plaques in Signika; floating numbers in Signika
+- [x] Dated checklist of tells in docs/DESIGN.md, to recheck before any visual change
+- [x] Fixes: PAUSED banner behind the save screen; "1 regions"
+
 ## Verification log
 - `npm test`: determinism, save/load continuation, mirror symmetry (18 maps), command validation (including trade), a four-AI match, an AI duel, the playout buffer under network jitter, and the server's turn and sanitizing logic.
 - Fairness, mirrored AI duels: 80 1v1 games before the economy changes (slot 1 won 41, slot 2 won 39; east side 43, west 37). After the trade and economy changes: 1v1 11 to 9 (median 12.3 min), 2v2 9 to 7 (median 9.7 min).
@@ -166,3 +174,4 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - Warbox 2.5: `npm test` passes. Eight AIs on Large after 6 minutes (about 650 soldiers), zoomed out and at normal zoom: 60 fps (before caching the banner gradients, zoomed out fell to 48). Browser: title, New game with and without More options, map cards, rivals stepper, a match at four zooms, close-ups of the top bar, standards, plaques and region panel, pause menu, iPhone 13 emulation (title, setup with Start on screen, match), and the one-file build from `file://`; no errors.
 - Warbox 2.5.1 stuck census, four AIs on Medium for 8 minutes, 2 seeds on each map type. Soldiers stuck more than 2.5 tiles from their squad: 68 of 1,129 soldier-seconds (2.5) → 0 of 1,118. Squads that kept their order but did not move in 5 s: 0 of 17,290 squad-seconds. Per-tick local path requests were never refused (8 AIs on Large). An army of 10 squads sent behind mountains through 6 standing squads of its own, 17 orders: everyone gathered after 523 s in total (2.5: 718 s, 2 soldiers left behind).
 - Warbox 2.6: `npm test` passes; the one-file build works. Eight AIs on Large after 6 minutes, render time per frame against 2.5.1: zoomed out 2.1 ms (was 2.3), at zoom 1.2 0.85 ms (was 0.84), while panning 3.2 ms (was 3.7); 60 fps throughout. Browser: title, New game with More options, multiplayer, settings, tutorial coach, region and army panels, nations, pause, victory and defeat, battles in two ages, a match at three zooms, iPhone 13 emulation; no errors.
+- Warbox 2.7: `npm test` passes; the one-file build loads the new fonts from `file://` and starts a match. Browser: title (hover and the list marker), New game with More options in Crimson and Jade, multiplayer, settings, save and load in a match, tutorial coach, region and army panels, trade, an event banner, nations, doctrine, victory and defeat, pause, iPhone 13 emulation (title, setup, match); no errors.

@@ -155,7 +155,7 @@ class Tutorial {
   render() {
     const s = this.steps[this.i], total = this.steps.length;
     const war = atWar(this.st, this.game.me, this.spots.foe);
-    this.el.innerHTML = `<div class="coach-h"><small>Tutorial · ${this.i + 1} of ${total}</small><button class="btn icon xs" data-tut="quit" data-title="Leave the tutorial" data-tip="Back to the title screen.">${icon('close', 14)}</button></div>
+    this.el.innerHTML = `<div class="coach-h"><small>Tutorial step ${this.i + 1} of ${total}</small><button class="btn icon xs" data-tut="quit" data-title="Leave the tutorial" data-tip="Back to the title screen.">${icon('close', 14)}</button></div>
       <h3>${s.title}</h3><p>${s.text}</p>
       <div class="row">${s.war && !war ? `<button class="btn red sm" data-tut="war">${icon('war', 16)} Declare war on Kesh</button>` : ''}
       <a href="#" class="skip" data-tut="skip">Skip this step</a></div>`;

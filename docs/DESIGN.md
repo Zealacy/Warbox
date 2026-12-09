@@ -28,12 +28,47 @@ The world is a hand-made diorama in a wooden box, and your nation is an army of 
 
 ## Art direction: "Painted Toy Diorama"
 
-- **The board** sits in a wooden box on a dark table. Land is a raised plate with rounded coasts, a visible cliff edge, white surf and an ink outline. Plains are felt green with tufts and flowers; trees are shaded clustered canopies, hills are lit domes and mountains are faceted grey with snow caps. Food regions show crop fields, wood regions log piles and gold regions ore. Water deepens from turquoise shallows to deep blue, with painted wave strokes. Squads at sea ride in a boat of their age (longship, galleon, steamer, landing craft) with the soldiers seated aboard; boats bob, leave a wake, and cannot fight.
+- **The board** floats in open sea that darkens towards the edges of the screen. Land is a raised plate with rounded coasts, a visible cliff edge, white surf and an ink outline. Plains are felt green with tufts and flowers; trees are shaded clustered canopies, hills are lit domes and mountains are faceted grey with snow caps. Food regions show crop fields, wood regions log piles and gold regions ore. Water deepens from turquoise shallows to deep blue, with painted wave strokes. Squads at sea ride in a boat of their age (longship, galleon, steamer, landing craft) with the soldiers seated aboard; boats bob, leave a wake, and cannot fight.
 - **Nations** are eight bold plastic-toy colours (crimson, cobalt, amber, jade, violet, rose, teal, onyx) with dark ink outlines and a flat highlight. Owned regions are edged with thick coloured borders like fences on a game board.
 - **Units** are shaded painted figurines on round team-coloured bases, in the same three-quarter view and upper-left light as the buildings. Each role keeps a clear silhouette per age (spear, bow, knight, catapult; pike, musket, cuirassier, cannon; rifle, machine gun, armoured car, howitzer; assault rifle, launcher, tank, rocket truck), and each age has its own uniform and headgear. They step as they march, strike when they attack, flash when hit and topple over when killed.
 - **Effects** are cartoon smoke puffs, sparks and arcing shells; captures throw confetti and new ages sweep a shockwave of colour.
-- **The interface** looks like packaging cards: cream plates, thick ink outlines and hard offset shadows, with one rounded, chunky typeface and hand-drawn vector icons. No gradients and no emoji.
+- **The interface** is described in its own section below.
 - **Sound** is all procedural: drum and fife marches that swell when battles start, wooden clacks, musket pops and cannon booms.
+
+## Interface (since 2.7)
+
+Every choice comes from the game itself, so the menus could not belong to any other product:
+
+- **Panels are the sea.** Solid blocks in the blue of the open sea round every map (`#172c40`), with a crisp dark edge. No glass, blur, glow, gradients or soft drop shadows.
+- **Your colour is the only bright colour.** Primary buttons, the selected option and the menu marker take the colour of the nation you play (`src/ui/theme.js`), with white lettering where it reads at 3.2:1 and dark lettering otherwise.
+- **Lettering.** Big Shoulders, condensed poster lettering, for names, headings and numbers; its stencil cut for the WARBOX mark, like a stencilled crate. Signika, a signage face, for running text: it stays readable small over a busy map. Headings are in normal case; only event banners ("VALDORIA HAS FALLEN") shout.
+- **Shapes.** Corners of 2 to 3 px. Buttons have a hard bottom edge, like the thickness of a game piece, and press down when clicked.
+- **Menus are lists.** The title, pause and dialog screens are a panel down the left side with the live battle beside it. Menu items are big left-aligned words; the squad's swallow-tailed standard, in your colour, flies beside the one under the pointer.
+- **Keys look like keys**, in the hint bar and the pause menu.
+- **Words do the work of decoration.** Separate facts are separate sentences or rows, not strings joined by dots.
+
+## Keeping clear of the AI look
+
+"AI-made" interfaces share a recognisable look, and what counts as that look keeps moving: as each default is called out, generators and designers switch to the next one, which then becomes the tell. Recheck this list against current write-ups before any visual change (search for "AI slop design tells" and "vibe-coded look" with the current year), and replace a choice only with one that comes from the game, never with the next fashionable default.
+
+Tells as of December 2026, and where Warbox stands:
+
+| Tell | Status |
+|---|---|
+| Inter (or Geist, Roboto) for everything | Removed in 2.7 (2.5 and 2.6 used Inter) |
+| The "tasteful default": warm cream or beige page, serif display heading, dark ink or terracotta buttons, hairline borders, soft editorial cards | Removed in 2.7 (2.6 was exactly this) |
+| Purple or blue gradients, gradient text, glow and coloured shadows | None since 2.6 |
+| Glassmorphism: backdrop blur behind panels and dialogs | Removed in 2.7 |
+| Small uppercase labels with wide letter-spacing ("BATTLEFIELD", "RECRUIT") | Removed in 2.7 |
+| Pill badges and pill buttons | Removed in 2.7 |
+| An icon on every button and before every heading; icons in rounded coloured tiles | Removed from menus and headings in 2.7; icons stay where they carry meaning (resources, unit roles, buildings) |
+| Everything centred: logo, tagline, button stack, footer slogan | Replaced by a left-hand panel in 2.7 |
+| Rows of identical rounded cards with equal weight | Map choices are plain pictures with their names |
+| Uniform 10–16 px corner radius everywhere | 2–3 px |
+| Entrance animations on every panel; looping pulses | Removed; only the event banner has a short stamp, and the starving and tutorial warnings blink because they need attention |
+| Middle-dot separators and arrow links ("→ More options") | Removed in 2.7 |
+| Near-black with an acid accent, all-caps monospace chrome, hairline "broadsheet" layouts (the newer tells) | Not used: keep it that way |
+| Cinzel or Trajan-style capitals for anything "historic" | Removed in 2.7 (an overused genre default, if not strictly an AI tell) |
 
 ## The 5 biggest differences from Warbox v11
 

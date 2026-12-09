@@ -403,8 +403,8 @@ export class Renderer {
     const ppt = this.ppt;
     for (const rid of [ui.hoverRegion, ui.region]) if (rid >= 0) this.outlineRegion(g, rid, rid === ui.region ? 'rgba(255,255,255,0.92)' : 'rgba(255,255,255,0.45)', rid === ui.region ? 2.5 : 1.8);
     if (ppt < 16) return;
-    const fs = Math.round(Math.min(13, 9 + ppt * 0.1));
-    g.font = `600 ${fs}px Inter, "Segoe UI", system-ui, sans-serif`;
+    const fs = Math.round(Math.min(14, 10 + ppt * 0.1));
+    g.font = `600 ${fs}px Signika, "Trebuchet MS", system-ui, sans-serif`;
     g.textAlign = 'left'; g.textBaseline = 'middle';
     for (const R of state.regions) {
       const M = this.map.regions[R.id];
@@ -412,13 +412,12 @@ export class Renderer {
       if (sx < -80 || sx > this.w + 80 || sy0 < -40 || sy0 > this.h + 40) continue;
       const sy = Math.round(sy0), name = M.name, tw = g.measureText(name).width, h = fs + 9, w = Math.round(tw + h + 12 + (M.rich ? 12 : 0));
       const own = R.owner > 0 ? NATION_COLORS[this.colorOf[R.owner] ?? 0] : null, x0 = Math.round(sx - w / 2), y0 = sy - h / 2;
-      // a flat plaque with a soft shadow: the owner's colour, deepened, or pale paper for neutral land
-      g.fillStyle = 'rgba(12,10,18,0.2)'; g.beginPath(); g.roundRect(x0, y0 + 1.5, w, h, h / 2); g.fill();
-      g.fillStyle = own ? shade(own.base, -0.22) : 'rgba(251,248,241,0.95)'; g.strokeStyle = own ? rgba(shade(own.base, -0.55), 0.7) : 'rgba(31,28,36,0.28)'; g.lineWidth = 1;
-      g.beginPath(); g.roundRect(x0 + 0.5, y0 + 0.5, w - 1, h - 1, h / 2); g.fill(); g.stroke();
+      // a flat plaque with a hard edge below, like the interface: the owner's colour, deepened, or sea blue for neutral land
+      g.fillStyle = 'rgba(11,22,34,0.85)'; g.fillRect(x0 - 1, y0 - 1, w + 2, h + 3);
+      g.fillStyle = own ? shade(own.base, -0.22) : '#172c40'; g.fillRect(x0, y0, w, h);
       yieldIcon(g, M.type, x0 + h / 2 + 2, sy, h - 6);
-      g.fillStyle = own ? '#ffffff' : '#2a2630'; g.fillText(name, x0 + h + 4, sy + 0.5);
-      if (M.rich) { g.fillStyle = own ? '#f3d27a' : '#b5862c'; star(g, x0 + w - 11, sy, 4.6); }
+      g.fillStyle = '#ffffff'; g.fillText(name, x0 + h + 4, sy + 1);
+      if (M.rich) { g.fillStyle = '#e9b949'; star(g, x0 + w - 11, sy, 4.6); }
     }
   }
   outlineRegion(g, rid, col, lw) {
@@ -539,7 +538,7 @@ export class Renderer {
     g.fillStyle = '#3a3346'; g.beginPath(); g.roundRect(0.5, by + 1.5, w, 3, 1.5); g.fill();
     const hp = frac > 0.5 ? ['#a6f59a', '#4fc25a'] : frac > 0.25 ? ['#ffe48a', '#e8b021'] : ['#ffa595', '#e0443e'];
     g.fillStyle = grad(hp[1], () => { const c = g.createLinearGradient(0, by + 1.5, 0, by + 4.5); c.addColorStop(0, hp[0]); c.addColorStop(1, hp[1]); return c; }); g.beginPath(); g.roundRect(0.5, by + 1.5, Math.max(1.5, w * frac), 3, 1.5); g.fill();
-    if (sq.militia) { g.fillStyle = CREAM; g.strokeStyle = INK; g.lineWidth = 2.5; g.font = '700 9px Inter, system-ui, sans-serif'; g.strokeText('M', w - 7, top + 6); g.fillText('M', w - 7, top + 6); }
+    if (sq.militia) { g.fillStyle = CREAM; g.strokeStyle = INK; g.lineWidth = 2.5; g.font = '700 9px Signika, system-ui, sans-serif'; g.strokeText('M', w - 7, top + 6); g.fillText('M', w - 7, top + 6); }
     g.restore();
   }
 }

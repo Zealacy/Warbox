@@ -2,6 +2,21 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.7: menus that look like Warbox (December 2026)
+
+The 2.5 and 2.6 menus followed the look that AI-made apps share: a cream page, a serif title, dark rounded buttons, thin grey borders, soft shadows, little capital-letter labels, pill-shaped badges, blurred backgrounds and the Inter typeface. 2.7 replaces all of that with choices taken from the game itself.
+
+- **Panels in the colour of the sea.** Menus, dialogs and the in-game bars are solid blocks in the deep blue of the open sea round every map, with a crisp dark edge. No blur, glow, gradients or soft shadows.
+- **Your nation's colour runs the interface.** Main buttons, the option you have picked and the menu marker all take the colour you play. Pick Jade under More options and the whole interface turns green.
+- **New lettering.** A condensed poster typeface for names, headings and numbers. The WARBOX logo is stencilled like a crate. Everything else uses a typeface made for signs, which stays easy to read when small over a busy map.
+- **Menus as lists down the left side.** The title screen, pause menu, nations list, doctrine choice and victory and defeat screens are a panel on the left, with the battle visible beside it. Menu items are big words; a swallow-tailed standard in your colour marks the one under the pointer.
+- **New game screen:** the four battlefields are plain pictures with their names. Locked ones say which rank unlocks them, and the title screen tells you what your next rank unlocks.
+- **Keys look like keys** in the hint bar and the pause menu.
+- **Plainer text:** no small capital labels or dot-separated lists, headings in normal case, and "1 region" instead of "1 regions".
+- **Map labels** are square plaques in the owner's colour, or sea blue for unclaimed land.
+- **Victory and defeat** show your match as a scoreboard.
+- Fixed the "PAUSED" banner showing behind the save screen.
+
 ## Warbox 2.6: a calmer, cleaner look (December 2026)
 
 A second pass over the graphics, this time taking things away: less gloss and glow, fewer heavy outlines, quieter colours. The game should look more like a well-made board game and less like a toy box.

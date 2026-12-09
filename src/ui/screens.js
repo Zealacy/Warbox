@@ -2,7 +2,8 @@
 import { MAP_SIZES, MAP_TYPES, DIFFICULTY, PERSONALITIES, NATION_COLORS } from '../config.js';
 import { icon } from './icons.js';
 import { listSaves, deleteSave, exportSave, importSave } from '../client/save.js';
-import { profile, rankOf, unlocked, unlockRank } from '../client/profile.js';
+import { profile, rankOf, unlocked, unlockRank, UNLOCK_NAMES } from '../client/profile.js';
+import { wearColour } from './theme.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 // The colours rivals get, in order: every nation colour but the player's.
@@ -12,25 +13,38 @@ const seg = (name, opts, cur) => `<div class="seg" data-seg="${name}">${opts.map
 
 // Little painted previews of each map type for the setup screen.
 function mapArt(k) {
-  const sea = '<rect width="120" height="68" fill="url(#maSea)"/>', dark = '#4f8f4a', edge = 'rgba(31,28,36,.55)';
-  const defs = `<defs><radialGradient id="maSea" cx=".5" cy=".45" r=".75"><stop offset="0" stop-color="#6ea8cf"/><stop offset="1" stop-color="#2f5d84"/></radialGradient>
-    <linearGradient id="maLand" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a5cd80"/><stop offset="1" stop-color="#7fae63"/></linearGradient></defs>`;
+  const sea = '<rect width="120" height="68" fill="#3a6d96"/>', dark = '#4f8f4a', edge = 'rgba(11,22,34,.7)';
+  const defs = '';
   const hill = (x, y) => `<path d="M${x - 6} ${y}q6 -7 12 0z" fill="#b9cf8a" stroke="${edge}" stroke-width=".7"/>`;
   const tree = (x, y) => `<circle cx="${x}" cy="${y}" r="2.4" fill="${dark}" stroke="${edge}" stroke-width=".6"/>`;
   const mtn = (x, y, s = 1) => `<path d="M${x - 7 * s} ${y}l${7 * s} ${-11 * s}l${7 * s} ${11 * s}z" fill="#bfc4cf" stroke="${edge}" stroke-width=".8"/><path d="M${x} ${y - 11 * s}l${7 * s} ${11 * s}h${-5 * s}z" fill="#8f96a3"/><path d="M${x - 2.6 * s} ${y - 7 * s}l${2.6 * s} ${-4 * s}l${2.6 * s} ${4 * s}z" fill="#fff"/>`;
   const shapes = {
-    continent: `<path d="M14 22c10-14 34-12 48-14s34 2 44 12 4 22-6 32-36 12-52 10-30-2-36-14 -4-18 2-26z" fill="url(#maLand)" stroke="${edge}" stroke-width="1.1"/>${hill(36, 38)}${hill(78, 30)}${tree(52, 46)}${tree(57, 44)}${tree(90, 44)}${mtn(64, 34, .8)}`,
-    highlands: `<path d="M8 16c14-10 40-8 56-10s40 0 48 10 2 34-8 42-40 6-58 6-34-2-38-14 -6-24 0-34z" fill="url(#maLand)" stroke="${edge}" stroke-width="1.1"/>${mtn(30, 34)}${mtn(44, 30, 1.2)}${mtn(60, 40)}${mtn(78, 30, 1.1)}${mtn(92, 44, .9)}${tree(22, 50)}${tree(72, 52)}`,
-    rivers: `<path d="M8 14c16-8 44-8 60-8s38 2 44 12 2 32-6 40-38 8-56 8-36-2-40-14-8-28-2-38z" fill="url(#maLand)" stroke="${edge}" stroke-width="1.1"/><path d="M40 6c-6 14 8 22 0 34s4 18-2 28M82 6c6 12-8 20 0 32s-4 20 2 30" stroke="#4f86b3" stroke-width="5" fill="none"/><path d="M40 6c-6 14 8 22 0 34s4 18-2 28M82 6c6 12-8 20 0 32s-4 20 2 30" stroke="#9cc6e3" stroke-width="1.4" fill="none"/>${hill(20, 36)}${hill(100, 30)}${tree(62, 24)}${tree(60, 46)}`,
-    islands: `<path d="M10 20c6-10 22-10 28-2s2 20-6 22-24 0-22-20z" fill="url(#maLand)" stroke="${edge}" stroke-width="1"/><path d="M50 10c10-6 22-2 24 8s-6 16-16 14-14-14-8-22z" fill="url(#maLand)" stroke="${edge}" stroke-width="1"/><path d="M84 30c8-8 24-4 26 6s-8 18-18 16-14-14-8-22z" fill="url(#maLand)" stroke="${edge}" stroke-width="1"/><path d="M40 46c8-6 18-2 18 6s-10 12-16 8-6-10-2-14z" fill="url(#maLand)" stroke="${edge}" stroke-width="1"/>${tree(24, 30)}${tree(62, 20)}${hill(96, 40)}<path d="M70 44l6 -4 4 4z" fill="#fff" stroke="${edge}" stroke-width=".8"/>`,
+    continent: `<path d="M14 22c10-14 34-12 48-14s34 2 44 12 4 22-6 32-36 12-52 10-30-2-36-14 -4-18 2-26z" fill="#93c070" stroke="${edge}" stroke-width="1.1"/>${hill(36, 38)}${hill(78, 30)}${tree(52, 46)}${tree(57, 44)}${tree(90, 44)}${mtn(64, 34, .8)}`,
+    highlands: `<path d="M8 16c14-10 40-8 56-10s40 0 48 10 2 34-8 42-40 6-58 6-34-2-38-14 -6-24 0-34z" fill="#93c070" stroke="${edge}" stroke-width="1.1"/>${mtn(30, 34)}${mtn(44, 30, 1.2)}${mtn(60, 40)}${mtn(78, 30, 1.1)}${mtn(92, 44, .9)}${tree(22, 50)}${tree(72, 52)}`,
+    rivers: `<path d="M8 14c16-8 44-8 60-8s38 2 44 12 2 32-6 40-38 8-56 8-36-2-40-14-8-28-2-38z" fill="#93c070" stroke="${edge}" stroke-width="1.1"/><path d="M40 6c-6 14 8 22 0 34s4 18-2 28M82 6c6 12-8 20 0 32s-4 20 2 30" stroke="#4f86b3" stroke-width="5" fill="none"/><path d="M40 6c-6 14 8 22 0 34s4 18-2 28M82 6c6 12-8 20 0 32s-4 20 2 30" stroke="#9cc6e3" stroke-width="1.4" fill="none"/>${hill(20, 36)}${hill(100, 30)}${tree(62, 24)}${tree(60, 46)}`,
+    islands: `<path d="M10 20c6-10 22-10 28-2s2 20-6 22-24 0-22-20z" fill="#93c070" stroke="${edge}" stroke-width="1"/><path d="M50 10c10-6 22-2 24 8s-6 16-16 14-14-14-8-22z" fill="#93c070" stroke="${edge}" stroke-width="1"/><path d="M84 30c8-8 24-4 26 6s-8 18-18 16-14-14-8-22z" fill="#93c070" stroke="${edge}" stroke-width="1"/><path d="M40 46c8-6 18-2 18 6s-10 12-16 8-6-10-2-14z" fill="#93c070" stroke="${edge}" stroke-width="1"/>${tree(24, 30)}${tree(62, 20)}${hill(96, 40)}<path d="M70 44l6 -4 4 4z" fill="#fff" stroke="${edge}" stroke-width=".8"/>`,
   };
   return `<svg class="mapart" viewBox="0 0 120 68" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${defs}${sea}<g fill="none" stroke="#ffffff" stroke-opacity=".35" stroke-width="1"><path d="M6 60q4-3 8 0M100 10q4-3 8 0M96 62q4-3 8 0"/></g>${shapes[k] || ''}</svg>`;
 }
 
+// The next rank that unlocks something, and what it unlocks, for the title screen.
+function nextUnlock(p, level) {
+  const keys = Object.keys(UNLOCK_NAMES).filter(k => !unlocked(p, k) && unlockRank(k) > level);
+  if (!keys.length) return null;
+  const rank = Math.min(...keys.map(unlockRank)), names = keys.filter(k => unlockRank(k) === rank).map(k => UNLOCK_NAMES[k]);
+  return { rank, names: names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0] };
+}
+
 export class Screens {
   constructor(root, app) { this.root = root; this.app = app; this.setup = { size: 'medium', type: 'continent', rivals: 3, difficulty: 'normal', victory: 'conquest', color: 1, personalities: Array(7).fill('random'), seed: '' }; }
-  clear() { const t = document.getElementById('sTip'); if (t) t.classList.remove('on'); this.root.innerHTML = ''; this.root.className = ''; }
-  show(html, cls = '') { const t = document.getElementById('sTip'); if (t) t.classList.remove('on'); this.root.className = 'screen ' + cls; this.root.innerHTML = html; this.bind(); }
+  clear() { const t = document.getElementById('sTip'); if (t) t.classList.remove('on'); this.root.innerHTML = ''; this.root.className = ''; document.body.classList.remove('screen-open'); }
+  show(html, cls = '') {
+    const t = document.getElementById('sTip'); if (t) t.classList.remove('on');
+    const g = this.app.game, inMatch = g && !g.options.attract && g.me > 0;   // over a match: that match's colour, else the one picked in setup
+    wearColour(inMatch ? g.colorOf[g.me] : this.setup.color);
+    document.body.classList.add('screen-open');
+    this.root.className = 'screen ' + cls; this.root.innerHTML = html; this.bind();
+  }
 
   bind() {
     const tip = document.getElementById('sTip') || Object.assign(document.body.appendChild(document.createElement('div')), { id: 'sTip', className: 'tip' });
@@ -55,20 +69,22 @@ export class Screens {
   title() {
     const p = profile(), rank = rankOf(p.xp);
     const hasSave = listSaves().some(s => !s.empty && !s.broken);
+    const next = nextUnlock(p, rank.level);
     this.show(`
       <div class="title-card">
-        <div class="logo"><h1>Warbox</h1><div class="rule">${icon('war', 16)}</div></div>
+        <div class="logo"><h1>WARBOX</h1></div>
         <div class="tagline">A war of nations fought in a toy box.<br>Swords to tanks in fifteen minutes.</div>
-        <div class="menu">
-          <button class="btn gold big" data-go="setup">${icon('flag', 22)} Single player</button>
-          <button class="btn big" data-go="mp">${icon('people', 22)} Multiplayer</button>
-          <button class="btn" data-go="tutorial">${icon('star', 20)} Tutorial <small>5 minutes</small></button>
-          <button class="btn" data-go="load" ${hasSave ? '' : 'aria-disabled="true" data-title="No saves yet" data-tip="Your games are saved automatically every minute and when you choose Save in the pause menu."'}>${icon('map', 20)} Load game</button>
-          <button class="btn" data-go="settings">${icon('sound', 20)} Settings</button>
+        <div class="menu list">
+          <button class="btn gold" data-go="setup">Single player</button>
+          <button class="btn" data-go="mp">Multiplayer</button>
+          <button class="btn" data-go="tutorial">Tutorial <small>5 minutes</small></button>
+          <button class="btn" data-go="load" ${hasSave ? '' : 'aria-disabled="true" data-title="No saves yet" data-tip="Your games are saved automatically every minute and when you choose Save in the pause menu."'}>Load game${hasSave ? '' : ' <small>No saves yet</small>'}</button>
+          <button class="btn" data-go="settings">Settings</button>
         </div>
-        <div class="rank" data-title="Commander rank" data-tip="You earn rank by playing matches; winning earns more. Ranks unlock new map types and larger maps. Nothing you unlock makes an army stronger.">${icon('crown', 18)} Rank ${rank.level} <span class="xpbar"><i style="width:${rank.frac * 100}%"></i></span> <small>${p.wins} wins · ${p.matches} matches</small></div>
-      </div>
-      <div class="credit">Warbox · every battle is fought soldier by soldier</div>`, 'title');
+        <div class="rank" data-title="Commander rank" data-tip="You earn rank by playing matches; winning earns more. Ranks unlock new map types and larger maps. Nothing you unlock makes an army stronger.">
+          <b>${icon('crown', 18)} Rank ${rank.level}</b><span class="xpbar"><i style="width:${rank.frac * 100}%"></i></span>
+          <span>${p.wins} ${p.wins === 1 ? 'win' : 'wins'} from ${p.matches} ${p.matches === 1 ? 'match' : 'matches'}.${next ? ` Rank ${next.rank} unlocks ${next.names}.` : ''}</span></div>
+      </div>`, 'title');
   }
 
   renderSetup() {
@@ -82,12 +98,12 @@ export class Screens {
     const maps = Object.entries(MAP_TYPES).map(([k, t]) => {
       const lock = unlocked(p, 'map:' + k) ? '' : `Reach rank ${unlockRank('map:' + k)} to unlock.`;
       return `<button class="mapcard ${k === s.type ? 'on' : ''}" data-v="${k}" ${lock ? `aria-disabled="true" data-title="Locked" data-tip="${esc(lock)}"` : `data-title="${esc(t.label)}" data-tip="${esc(t.desc)}"`}>
-        ${mapArt(k)}<b>${esc(t.label)}</b>${lock ? `<span class="lock">${icon('crown', 12)} Rank ${unlockRank('map:' + k)}</span>` : ''}</button>`;
+        ${mapArt(k)}<b>${esc(t.label)}</b>${lock ? `<span class="lock">Unlocks at rank ${unlockRank('map:' + k)}</span>` : ''}</button>`;
     }).join('');
     const dots = Array.from({ length: s.rivals }, (_, i) => `<span class="sw" style="--c:${NATION_COLORS[cols[i]].base}"></span>`).join('');
     this.show(`
       <div class="card setup">
-        <div class="setup-h"><h2>${icon('flag', 26)} New game</h2><span class="you"><span class="sw" style="--c:${NATION_COLORS[s.color].base}"></span>You play ${NATION_COLORS[s.color].name}</span></div>
+        <div class="setup-h"><h2>New game</h2><span class="you"><span class="sw" style="--c:${NATION_COLORS[s.color].base}"></span>You play ${NATION_COLORS[s.color].name}</span></div>
         <div class="sub">Battlefield</div>
         <div class="maps" data-seg="type">${maps}</div>
         <div class="trio">
@@ -95,7 +111,7 @@ export class Screens {
           <div><div class="sub">Rivals</div><div class="stepper" data-seg="rivals"><button data-v="${Math.max(1, s.rivals - 1)}" ${s.rivals <= 1 ? 'aria-disabled="true"' : ''} aria-label="Fewer rivals">−</button><b>${s.rivals}</b><span class="dots">${dots}</span><button data-v="${Math.min(maxRivals, s.rivals + 1)}" ${s.rivals >= maxRivals ? 'aria-disabled="true"' : ''} aria-label="More rivals">+</button></div></div>
           <div><div class="sub">Difficulty</div>${seg('difficulty', Object.entries(DIFFICULTY).map(([k, d]) => [k, d.label, k === 'easy' ? 'Slower, gentler rivals. Good for learning.' : k === 'hard' ? 'Faster, richer rivals that counter your army.' : 'A fair fight.']), s.difficulty)}</div>
         </div>
-        <details class="more" ${this.moreOpen ? 'open' : ''}><summary>${icon('arrow', 14)} More options <small>goal, colour, rival personalities, world seed</small></summary>
+        <details class="more" ${this.moreOpen ? 'open' : ''}><summary>More options <small>Goal, colour, rival personalities and world seed</small></summary>
           <div class="grid2">
             <label>Goal</label>${seg('victory', [['conquest', 'Conquest', 'Take every rival capital (or hold 65% of the map for 45 s).'], ['domination', 'Domination', 'Hold 65% of the map for 45 seconds.'], ['endless', 'Endless', 'No victory screen: keep building and fighting as long as you like.']], s.victory)}
             <label>Your colour</label><div class="seg colors" data-seg="color">${NATION_COLORS.slice(1).map((_, k) => k + 1).map(c => `<button class="${c === s.color ? 'on' : ''}" data-v="${c}" data-title="${NATION_COLORS[c].name}" data-tip="Play as ${NATION_COLORS[c].name}." aria-label="${NATION_COLORS[c].name}"><span class="sw" style="--c:${NATION_COLORS[c].base}"></span></button>`).join('')}</div>
@@ -105,7 +121,7 @@ export class Screens {
         </details>
         <div class="row end">
           <button class="btn" data-go="title">Back</button>
-          <button class="btn gold big" data-go="start">${icon('play', 20)} Start battle</button>
+          <button class="btn gold big" data-go="start">Start battle</button>
         </div>
       </div>`, 'dim');
     const seed = this.root.querySelector('#seed'); seed.oninput = () => { this.setup.seed = seed.value.replace(/[^\w -]/g, ''); };
@@ -116,20 +132,20 @@ export class Screens {
     const saves = listSaves();
     const rows = saves.map(s => {
       const label = s.slot === 'auto' ? 'Autosave' : 'Slot ' + s.slot.slice(4);
-      if (s.empty) return `<div class="slot empty"><b>${label}</b><small>Empty</small>${inMatch && s.slot !== 'auto' ? `<button class="btn sm gold" data-go="saveSlot" data-slot="${s.slot}">Save here</button>` : ''}</div>`;
+      if (s.empty) return `<div class="slot empty"><b>${label}</b><small>Empty</small>${inMatch && s.slot !== 'auto' ? `<button class="btn sm" data-go="saveSlot" data-slot="${s.slot}">Save here</button>` : ''}</div>`;
       if (s.broken) return `<div class="slot"><b>${label}</b><small>Unreadable save</small><button class="btn sm" data-go="delSave" data-slot="${s.slot}">Delete</button></div>`;
       const m = s.meta;
-      return `<div class="slot"><b>${label}</b><small>${esc(m.nation)} · ${esc(m.age)} Age · ${esc(m.regions)} regions · ${esc(m.time)} · ${esc(new Date(m.saved).toLocaleString())}</small>
-        <span class="acts">${inMatch && s.slot !== 'auto' ? `<button class="btn sm gold" data-go="saveSlot" data-slot="${s.slot}">Overwrite</button>` : ''}<button class="btn sm ${inMatch ? '' : 'gold'}" data-go="loadSlot" data-slot="${s.slot}">Load</button><button class="btn sm" data-go="exportSave" data-slot="${s.slot}" data-title="Export" data-tip="Download this save as a file.">Export</button><button class="btn sm" data-go="delSave" data-slot="${s.slot}">Delete</button></span></div>`;
+      return `<div class="slot"><b>${label}</b><small>${esc(m.nation)} in the ${esc(m.age)} Age with ${esc(m.regions)} ${+m.regions === 1 ? 'region' : 'regions'} after ${esc(m.time)}. Saved ${esc(new Date(m.saved).toLocaleString())}.</small>
+        <span class="acts">${inMatch && s.slot !== 'auto' ? `<button class="btn sm" data-go="saveSlot" data-slot="${s.slot}">Overwrite</button>` : ''}<button class="btn sm ${inMatch ? '' : 'gold'}" data-go="loadSlot" data-slot="${s.slot}">Load</button><button class="btn sm" data-go="exportSave" data-slot="${s.slot}" data-title="Export" data-tip="Download this save as a file.">Export</button><button class="btn sm" data-go="delSave" data-slot="${s.slot}">Delete</button></span></div>`;
     }).join('');
-    this.show(`<div class="card setup"><h2>${icon('map', 26)} ${inMatch ? 'Save or load' : 'Load game'}</h2>${rows}
-      <div class="row end"><label class="btn file">Import file<input type="file" accept=".json,application/json" id="impFile" hidden></label><button class="btn" data-go="${inMatch ? 'resumeMatch' : 'title'}">Back</button></div></div>`, 'dim');
+    this.show(`<div class="card setup"><h2>${inMatch ? 'Save or load' : 'Load game'}</h2>${rows}
+      <div class="row end"><button class="btn" data-go="${inMatch ? 'resumeMatch' : 'title'}">Back</button><label class="btn file">Import file<input type="file" accept=".json,application/json" id="impFile" hidden></label></div></div>`, 'dim');
     const f = this.root.querySelector('#impFile');
     f.onchange = async () => { try { await importSave(f.files[0]); this.load(inMatch); } catch (e) { alert(e.message); } };
   }
 
   settings(st) {
-    this.show(`<div class="card setup"><h2>${icon('sound', 26)} Settings</h2>
+    this.show(`<div class="card setup"><h2>Settings</h2>
       <div class="grid2">
         <label>Music</label><input type="range" min="0" max="100" value="${Math.round(st.music * 100)}" id="sMusic">
         <label>Effects</label><input type="range" min="0" max="100" value="${Math.round(st.sfx * 100)}" id="sSfx">
