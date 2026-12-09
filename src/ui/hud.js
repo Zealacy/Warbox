@@ -3,6 +3,7 @@
 import { ROLES, ROLE_ORDER, ROLE_INFO, UNIT_NAMES, BUILDINGS, AGES, DOCTRINES, NATION_COLORS, TICK_RATE, REGION_YIELD,
   LEVEL_MULT, RICH_MULT, ECON, DOMINATION, TOTAL_WAR, PERSONALITIES, CAPITAL_INCOME, TRADE } from '../config.js';
 import { icon } from './icons.js';
+import { MARGIN } from '../render/terrain.js';
 import { validate } from '../sim/commands.js';
 import { atWar } from '../sim/units.js';
 import { claimCost, buildingCost, recruitCost, ageCost, developCost, nameOf, dominationShare, dominationHold, has, slotsOf, freeSlots, econYield } from '../sim/world.js';
@@ -52,7 +53,7 @@ export class Hud {
     this.selectionChanged();
     if (game.state.mode === 'battle') { this.$('hMini').style.display = 'none'; }
   }
-  destroy() { this.ac.abort(); this.root.innerHTML = ''; }
+  destroy() { this.ac.abort(); this.root.innerHTML = ''; document.body.classList.remove('modal-open'); }
   later(ms, fn) { return setTimeout(() => { if (!this.ac.signal.aborted) fn(); }, ms); }
   get st() { return this.game.state; }
   get me() { return this.game.me; }
@@ -407,28 +408,40 @@ export class Hud {
   }
 
   // ---------------------------------------------------------------- minimap
+  // A small copy of the painted map with each nation's land washed in its colour, squads as dots and the view's
+  // frame. The base is redrawn only when territory changes.
   drawMini() {
-    const st = this.st, m = st.map, g = this.miniG, c = this.mini;
+    const st = this.st, m = st.map, g = this.miniG, c = this.mini, plate = this.game.renderer && this.game.renderer.plate;
     const sx = c.width / m.w, sy = c.height / m.h;
-    if (this.miniDirty || this.miniVer !== st.terrVer || !this.miniBase) {
-      this.miniVer = st.terrVer; this.miniDirty = false;
+    if (this.miniDirty || this.miniVer !== st.terrVer || !this.miniBase || (plate && !this.miniPlate)) {
+      this.miniVer = st.terrVer; this.miniDirty = false; this.miniPlate = !!plate;
       const b = this.miniBase || (this.miniBase = document.createElement('canvas'));
-      b.width = m.w; b.height = m.h;
-      const bg = b.getContext('2d'), img = bg.createImageData(m.w, m.h);
-      const water = [63, 136, 214], land = { 2: [242, 215, 146], 3: [143, 208, 103], 4: [95, 174, 79], 5: [191, 203, 110], 6: [154, 161, 173] };
+      b.width = c.width; b.height = c.height;
+      const bg = b.getContext('2d'); bg.imageSmoothingEnabled = true; bg.imageSmoothingQuality = 'high';
+      // the land in each owner's colour, one pixel a tile, then scaled up smoothly over the map
+      const own = document.createElement('canvas'); own.width = m.w; own.height = m.h;
+      const og = own.getContext('2d'), img = og.createImageData(m.w, m.h);
+      const water = [72, 132, 176], land = { 2: [236, 214, 150], 3: [146, 196, 108], 4: [98, 160, 84], 5: [184, 196, 118], 6: [160, 164, 170] };
       for (let i = 0; i < m.w * m.h; i++) {
-        const t = m.tiles[i], r = m.region[i];
+        const t = m.tiles[i], r = m.region[i], o = r >= 0 ? st.regions[r].owner : 0;
+        if (plate) { if (o > 0 && t > 1) { const hex = NATION_COLORS[this.game.colorOf[o] ?? 0].base, n = parseInt(hex.slice(1), 16); img.data.set([(n >> 16) & 255, (n >> 8) & 255, n & 255, t === 6 ? 70 : 150], i * 4); } continue; }
         let c3 = t <= 1 ? water : land[t];
-        if (r >= 0 && st.regions[r].owner > 0) { const hex = NATION_COLORS[this.game.colorOf[st.regions[r].owner] ?? 0].base, n = parseInt(hex.slice(1), 16); c3 = [((n >> 16) & 255) * 0.75 + c3[0] * 0.25, ((n >> 8) & 255) * 0.75 + c3[1] * 0.25, (n & 255) * 0.75 + c3[2] * 0.25]; }
+        if (o > 0) { const hex = NATION_COLORS[this.game.colorOf[o] ?? 0].base, n = parseInt(hex.slice(1), 16); c3 = [((n >> 16) & 255) * 0.6 + c3[0] * 0.4, ((n >> 8) & 255) * 0.6 + c3[1] * 0.4, (n & 255) * 0.6 + c3[2] * 0.4]; }
         img.data.set([c3[0], c3[1], c3[2], 255], i * 4);
       }
-      bg.putImageData(img, 0, 0);
+      og.putImageData(img, 0, 0);
+      if (plate) { const k = plate.width / (m.w + 2 * MARGIN); bg.drawImage(plate, MARGIN * k, MARGIN * k, m.w * k, m.h * k, 0, 0, b.width, b.height); }
+      bg.drawImage(own, 0, 0, b.width, b.height);
     }
-    g.imageSmoothingEnabled = false;
     g.drawImage(this.miniBase, 0, 0, c.width, c.height);
-    for (const sq of st.squads) { g.fillStyle = sq.n === 0 ? '#4e463b' : NATION_COLORS[this.game.colorOf[sq.n] ?? 0].dark; g.fillRect(sq.x * sx - 2, sq.y * sy - 2, 4, 4); }
+    for (const sq of st.squads) {
+      g.fillStyle = sq.n === 0 ? '#5d554a' : NATION_COLORS[this.game.colorOf[sq.n] ?? 0].base;
+      g.beginPath(); g.arc(sq.x * sx, sq.y * sy, 2.3, 0, 6.283); g.fill();
+      g.strokeStyle = 'rgba(20,18,26,0.75)'; g.lineWidth = 1; g.stroke();
+    }
     const r = this.game.renderer, [x0, y0] = r.toWorld(0, 0), [x1, y1] = r.toWorld(r.w, r.h);
-    g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.strokeRect(x0 * sx, y0 * sy, (x1 - x0) * sx, (y1 - y0) * sy);
+    g.strokeStyle = 'rgba(20,18,26,0.45)'; g.lineWidth = 3; g.strokeRect(x0 * sx, y0 * sy, (x1 - x0) * sx, (y1 - y0) * sy);
+    g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = 1.2; g.strokeRect(x0 * sx, y0 * sy, (x1 - x0) * sx, (y1 - y0) * sy);
   }
   miniClick(e) {
     const r = this.mini.getBoundingClientRect(), m = this.st.map;
@@ -436,8 +449,8 @@ export class Hud {
   }
 
   // ---------------------------------------------------------------- dialogs
-  modal(html, closable = true) { this.modalOpen = true; this.modalClosable = closable; this.set('hModal', `<div class="card dlg">${html}</div>`); this.$('hModal').classList.add('on'); this.hideTip(); }
-  closeModal() { this.modalOpen = false; this.$('hModal').classList.remove('on'); this.set('hModal', ''); }
+  modal(html, closable = true) { this.modalOpen = true; document.body.classList.add('modal-open'); this.modalClosable = closable; this.set('hModal', `<div class="card dlg">${html}</div>`); this.$('hModal').classList.add('on'); this.hideTip(); }
+  closeModal() { this.modalOpen = false; document.body.classList.remove('modal-open'); this.$('hModal').classList.remove('on'); this.set('hModal', ''); }
   openMenu() {
     const g = this.game, sp = g.session.canPause;
     if (sp) { g.session.paused = true; this.pauseChanged(); }

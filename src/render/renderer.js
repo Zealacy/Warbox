@@ -194,7 +194,7 @@ export class Renderer {
       const [sx, sy] = this.toScreen(it.x, it.y), Q = P || B, [cx, cy] = UnitSprites.cell(Q, s.role, frame, s.face);
       if (P) g.drawImage(P.canvas, cx, cy, P.cw, P.ch, Math.round(sx * d - P.ax) / d, Math.round(sy * d - P.ay) / d, P.cw / d, P.ch / d);
       else { const f = k / B.s; g.drawImage(B.canvas, cx, cy, B.cw, B.ch, sx - B.ax * f, sy - B.ay * f, B.cw * f, B.ch * f); }
-      if (s.hit > 2) { g.fillStyle = 'rgba(255,255,255,0.55)'; g.beginPath(); g.arc(sx, sy - 12 * k, 6.5 * k, 0, 6.283); g.fill(); }
+      if (s.hit > 2) { g.fillStyle = 'rgba(255,240,225,0.38)'; g.beginPath(); g.arc(sx, sy - 12 * k, 5.5 * k, 0, 6.283); g.fill(); }
     }
 
     // projectiles
@@ -252,7 +252,7 @@ export class Renderer {
       g.beginPath(); g.ellipse(mx, my, 10 + u * 22, 5 + u * 11, 0, 0, 6.283); g.stroke();
     }
     // tutorial marker: a pulsing gold ring with a bouncing arrow, and a glowing region outline
-    if (ui.beaconRegion >= 0) { g.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(this.time * 3)); this.outlineRegion(g, ui.beaconRegion, '#ffd24a', 5); g.globalAlpha = 1; }
+    if (ui.beaconRegion >= 0) { g.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(this.time * 3)); this.outlineRegion(g, ui.beaconRegion, '#e9c77a', 3.5); g.globalAlpha = 1; }
     const bp = ui.beacon || (ui.beaconRegion >= 0 && this.map.regions[ui.beaconRegion] ? { x: this.map.regions[ui.beaconRegion].cx, y: this.map.regions[ui.beaconRegion].cy } : null);
     if (bp) {
       const [bx, by] = this.toScreen(bp.x, bp.y), p = (this.time * 1.4) % 1;
@@ -262,14 +262,14 @@ export class Renderer {
         const k = Math.min((this.w / 2 - 46) / Math.abs(dx || 1e-6), (this.h / 2 - 70) / Math.abs(dy || 1e-6));
         const ex = cx + dx * k, ey = cy + dy * k, ang = Math.atan2(dy, dx), bob = Math.sin(this.time * 5) * 5;
         g.save(); g.translate(ex + Math.cos(ang) * bob, ey + Math.sin(ang) * bob); g.rotate(ang);
-        g.fillStyle = '#ffd24a'; g.strokeStyle = INK; g.lineWidth = 3; g.lineJoin = 'round';
+        g.fillStyle = '#e9c77a'; g.strokeStyle = 'rgba(31,28,36,0.85)'; g.lineWidth = 2; g.lineJoin = 'round';
         g.beginPath(); g.moveTo(22, 0); g.lineTo(0, -16); g.lineTo(0, -7); g.lineTo(-18, -7); g.lineTo(-18, 7); g.lineTo(0, 7); g.lineTo(0, 16); g.closePath(); g.fill(); g.stroke();
         g.restore();
       }
-      g.strokeStyle = rgba('#ffd24a', 1 - p); g.lineWidth = 4;
+      g.strokeStyle = rgba('#e9c77a', 1 - p); g.lineWidth = 3;
       g.beginPath(); g.ellipse(bx, by, 14 + p * 30, 7 + p * 15, 0, 0, 6.283); g.stroke();
       const ay = by - 40 - Math.abs(Math.sin(this.time * 4)) * 12;
-      g.fillStyle = '#ffd24a'; g.strokeStyle = INK; g.lineWidth = 3; g.lineJoin = 'round';
+      g.fillStyle = '#e9c77a'; g.strokeStyle = 'rgba(31,28,36,0.85)'; g.lineWidth = 2; g.lineJoin = 'round';
       g.beginPath(); g.moveTo(bx, ay + 18); g.lineTo(bx - 13, ay); g.lineTo(bx - 5, ay); g.lineTo(bx - 5, ay - 14); g.lineTo(bx + 5, ay - 14); g.lineTo(bx + 5, ay); g.lineTo(bx + 13, ay); g.closePath();
       g.fill(); g.stroke();
     }
@@ -316,7 +316,6 @@ export class Renderer {
       gg.setTransform(d, 0, 0, d, 0, 0); gg.imageSmoothingEnabled = true;
       if (!complete) {
         gg.fillStyle = TABLE; gg.fillRect(0, 0, this.w, this.h);
-        gg.fillStyle = 'rgba(0,0,0,0.35)'; gg.fillRect(px0 + 10, py0 + 14, pw, ph);   // the box's shadow on the table
         gg.drawImage(this.plate, px0, py0, pw, ph);
         if (territory && this.owners) { this.updateTerritory(); gg.drawImage(this.territoryCanvas, px0, py0, pw, ph); }
         gg.setTransform(1, 0, 0, 1, 0, 0);
@@ -327,9 +326,8 @@ export class Renderer {
         if (this.oldChunks) scaled(this.oldChunks.map, this.oldChunks.lvl);
         if (this.chunkLvl && !exact) scaled(this.chunks, this.chunkLvl);
       } else {
-        // the table shows round the box's edges
+        // the dark shows round the map's edges
         gg.fillStyle = TABLE; gg.fillRect(0, 0, this.w, this.h);
-        gg.fillStyle = 'rgba(0,0,0,0.35)'; gg.fillRect(px0 + 10, py0 + 14, pw, ph);
         gg.setTransform(1, 0, 0, 1, 0, 0);
         this.oldChunks = null;
       }
@@ -403,30 +401,24 @@ export class Renderer {
   drawLabels(g, state, ui) {
     if (!state.regions || state.mode === 'battle') return;
     const ppt = this.ppt;
-    for (const rid of [ui.hoverRegion, ui.region]) if (rid >= 0) this.outlineRegion(g, rid, rid === ui.region ? '#ffffff' : 'rgba(255,255,255,0.55)', rid === ui.region ? 3.5 : 2.5);
+    for (const rid of [ui.hoverRegion, ui.region]) if (rid >= 0) this.outlineRegion(g, rid, rid === ui.region ? 'rgba(255,255,255,0.92)' : 'rgba(255,255,255,0.45)', rid === ui.region ? 2.5 : 1.8);
     if (ppt < 16) return;
-    g.font = `600 ${Math.round(Math.min(14, 9 + ppt * 0.12))}px Fredoka, "Trebuchet MS", system-ui, sans-serif`;
+    const fs = Math.round(Math.min(13, 9 + ppt * 0.1));
+    g.font = `600 ${fs}px Inter, "Segoe UI", system-ui, sans-serif`;
     g.textAlign = 'left'; g.textBaseline = 'middle';
     for (const R of state.regions) {
       const M = this.map.regions[R.id];
       const [sx, sy0] = this.toScreen(M.cx, M.cy + 1.25);
       if (sx < -80 || sx > this.w + 80 || sy0 < -40 || sy0 > this.h + 40) continue;
-      const sy = Math.round(sy0), name = M.name, tw = g.measureText(name).width, w = tw + 30 + (M.rich ? 14 : 0), h = 21;
+      const sy = Math.round(sy0), name = M.name, tw = g.measureText(name).width, h = fs + 9, w = Math.round(tw + h + 12 + (M.rich ? 12 : 0));
       const own = R.owner > 0 ? NATION_COLORS[this.colorOf[R.owner] ?? 0] : null, x0 = Math.round(sx - w / 2), y0 = sy - h / 2;
-      // a plaque: soft drop shadow, a gradient face, a fine inner highlight and a round token well on the left
-      g.fillStyle = 'rgba(20,14,30,0.28)'; g.beginPath(); g.roundRect(x0 + 1, y0 + 3, w, h, h / 2); g.fill();
-      const pg = g.createLinearGradient(0, y0, 0, y0 + h);
-      if (own) { pg.addColorStop(0, shade(own.base, 0.18)); pg.addColorStop(1, shade(own.base, -0.16)); }
-      else { pg.addColorStop(0, '#fffaf0'); pg.addColorStop(1, '#efe0c0'); }
-      g.fillStyle = pg; g.strokeStyle = INK; g.lineWidth = 2;
-      g.beginPath(); g.roundRect(x0, y0, w, h, h / 2); g.fill(); g.stroke();
-      g.strokeStyle = 'rgba(255,255,255,0.45)'; g.lineWidth = 1; g.beginPath(); g.roundRect(x0 + 2, y0 + 2, w - 4, h - 4, h / 2 - 2); g.stroke();
-      g.fillStyle = own ? 'rgba(255,255,255,0.9)' : '#ffffff'; g.beginPath(); g.arc(x0 + 11, sy, 8, 0, 6.283); g.fill();
-      g.strokeStyle = own ? shade(own.base, -0.35) : '#c9b48a'; g.lineWidth = 1.2; g.stroke();
-      yieldIcon(g, M.type, x0 + 11, sy, 14);
-      if (own) { g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillText(name, x0 + 22, sy + 2); }
-      g.fillStyle = own ? '#ffffff' : INK; g.fillText(name, x0 + 22, sy + 1);
-      if (M.rich) { g.fillStyle = '#ffd24a'; star(g, x0 + w - 10, sy, 5.5); }
+      // a flat plaque with a soft shadow: the owner's colour, deepened, or pale paper for neutral land
+      g.fillStyle = 'rgba(12,10,18,0.2)'; g.beginPath(); g.roundRect(x0, y0 + 1.5, w, h, h / 2); g.fill();
+      g.fillStyle = own ? shade(own.base, -0.22) : 'rgba(251,248,241,0.95)'; g.strokeStyle = own ? rgba(shade(own.base, -0.55), 0.7) : 'rgba(31,28,36,0.28)'; g.lineWidth = 1;
+      g.beginPath(); g.roundRect(x0 + 0.5, y0 + 0.5, w - 1, h - 1, h / 2); g.fill(); g.stroke();
+      yieldIcon(g, M.type, x0 + h / 2 + 2, sy, h - 6);
+      g.fillStyle = own ? '#ffffff' : '#2a2630'; g.fillText(name, x0 + h + 4, sy + 0.5);
+      if (M.rich) { g.fillStyle = own ? '#f3d27a' : '#b5862c'; star(g, x0 + w - 11, sy, 4.6); }
     }
   }
   outlineRegion(g, rid, col, lw) {
@@ -547,7 +539,7 @@ export class Renderer {
     g.fillStyle = '#3a3346'; g.beginPath(); g.roundRect(0.5, by + 1.5, w, 3, 1.5); g.fill();
     const hp = frac > 0.5 ? ['#a6f59a', '#4fc25a'] : frac > 0.25 ? ['#ffe48a', '#e8b021'] : ['#ffa595', '#e0443e'];
     g.fillStyle = grad(hp[1], () => { const c = g.createLinearGradient(0, by + 1.5, 0, by + 4.5); c.addColorStop(0, hp[0]); c.addColorStop(1, hp[1]); return c; }); g.beginPath(); g.roundRect(0.5, by + 1.5, Math.max(1.5, w * frac), 3, 1.5); g.fill();
-    if (sq.militia) { g.fillStyle = CREAM; g.strokeStyle = INK; g.lineWidth = 2.5; g.font = '700 9px Fredoka, system-ui, sans-serif'; g.strokeText('M', w - 7, top + 6); g.fillText('M', w - 7, top + 6); }
+    if (sq.militia) { g.fillStyle = CREAM; g.strokeStyle = INK; g.lineWidth = 2.5; g.font = '700 9px Inter, system-ui, sans-serif'; g.strokeText('M', w - 7, top + 6); g.fillText('M', w - 7, top + 6); }
     g.restore();
   }
 }
@@ -555,7 +547,7 @@ export class Renderer {
 function star(g, x, y, r) {
   g.beginPath();
   for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * 0.45 : r; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
-  g.closePath(); g.fill(); g.strokeStyle = INK; g.lineWidth = 1.4; g.stroke();
+  g.closePath(); g.fill();
 }
 // the resource tokens from the interface, as images (vector shapes as a fallback until they have loaded)
 const TOKEN_IMG = {};

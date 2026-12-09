@@ -2,6 +2,21 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.6: a calmer, cleaner look (December 2026)
+
+A second pass over the graphics, this time taking things away: less gloss and glow, fewer heavy outlines, quieter colours. The game should look more like a well-made board game and less like a toy box.
+
+- **The interface is plainer and sharper.** Cards and dialogs are flat paper with a thin edge and a soft shadow, without gradients or glow. Main buttons are dark ink instead of glossy gold, and other buttons are white. Gold is now a small accent. Headings and the Warbox logo use a classic engraved typeface, and everything else uses a clean, easy-to-read one. Progress bars are slim, and tags and badges are small pills.
+- **The sea is calmer.** The bright glow round the coast and the wooden frame round the board are gone. The shallows now fade smoothly into deep open sea, and at the edges of the board the land and sea blend into the ocean, so the view never ends in a hard rectangle. Fewer, fainter wave marks.
+- **Cleaner borders.** Nation borders follow the coast instead of poking past it in little squares. They are one even band of the nation's colour with a fine dark edge. Owned land has a lighter tint, and mountains stay grey instead of being dyed.
+- **Lighter outlines on the land.** Coasts, cliffs, hills and peaks have thinner, softer ink lines, and there are fewer hills.
+- **Region labels** are flat pills in the owner's colour, or cream for neutral land.
+- **Battle effects** are less cartoonish: small sparks, soft dust and a warm flash instead of thick black outlines. Floating numbers, rings and confetti are smaller and fade out.
+- **Slimmer town bars** for buildings under construction and walls under attack.
+- **The minimap** now shows the real painted map with nation colours laid over it, round squad dots and a clearer view frame.
+- Painted map cards on the New game screen and a new browser-tab icon in the same style.
+- Fixed the "PAUSED" banner showing through the pause menu and other dialogs.
+
 ## Warbox 2.5.1: no more stuck squads (December 2026)
 
 Whole squads and armies could stop dead beside mountains, or in the open for no visible reason. Their paths were fine. They were stuck in fights they never reached, and single soldiers were stuck in crowds.

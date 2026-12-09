@@ -128,6 +128,16 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - [x] Test: four AIs on Highlands for 7 minutes, no soldier stuck away from its squad (2.5: 8 soldier-seconds)
 - [x] The archipelago test checks that every surviving AI built a harbour at some point (one can lose it in a war)
 
+## Warbox 2.6 (a calmer, cleaner look)
+- [x] Interface restyled from scratch (styles/game.css): paper surfaces, hairline borders, soft shadows, ink primary buttons, a brass accent, Cinzel display type with Inter for text, slim bars, pill tags; phone layout kept
+- [x] Logo in Cinzel between gold hairlines; new favicon; map cards on the setup screen repainted in a muted palette
+- [x] Sea: wooden frame and coast glow removed; depth ramp computed on the board plus its margin, scaled up and blurred, fading into the open-sea colour; the plate's edges fade into it too
+- [x] Borders: clipped to the land shape and to each owner's area (no square beads past a rounded coast); one band in the owner's colour with a dark edge; fill tint 0.18; owned mountains drawn again over the tint so they stay grey
+- [x] Thinner, lighter ink on coasts, cliffs, hills and peaks; fewer hills and waves
+- [x] Flat label pills, softer outlines, hit flashes and beacons; battle effects without ink outlines; slim town bars
+- [x] Minimap built from the painted plate with an owner overlay, round squad dots, a clearer view frame
+- [x] Fix: the PAUSED banner is hidden while a dialog is open
+
 ## Verification log
 - `npm test`: determinism, save/load continuation, mirror symmetry (18 maps), command validation (including trade), a four-AI match, an AI duel, the playout buffer under network jitter, and the server's turn and sanitizing logic.
 - Fairness, mirrored AI duels: 80 1v1 games before the economy changes (slot 1 won 41, slot 2 won 39; east side 43, west 37). After the trade and economy changes: 1v1 11 to 9 (median 12.3 min), 2v2 9 to 7 (median 9.7 min).
@@ -155,3 +165,4 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - Browser: towns with three buildings in all four ages, a two-building town with a farm under construction, region panels on desktop and phone (390 × 844), the one-file build; no errors.
 - Warbox 2.5: `npm test` passes. Eight AIs on Large after 6 minutes (about 650 soldiers), zoomed out and at normal zoom: 60 fps (before caching the banner gradients, zoomed out fell to 48). Browser: title, New game with and without More options, map cards, rivals stepper, a match at four zooms, close-ups of the top bar, standards, plaques and region panel, pause menu, iPhone 13 emulation (title, setup with Start on screen, match), and the one-file build from `file://`; no errors.
 - Warbox 2.5.1 stuck census, four AIs on Medium for 8 minutes, 2 seeds on each map type. Soldiers stuck more than 2.5 tiles from their squad: 68 of 1,129 soldier-seconds (2.5) → 0 of 1,118. Squads that kept their order but did not move in 5 s: 0 of 17,290 squad-seconds. Per-tick local path requests were never refused (8 AIs on Large). An army of 10 squads sent behind mountains through 6 standing squads of its own, 17 orders: everyone gathered after 523 s in total (2.5: 718 s, 2 soldiers left behind).
+- Warbox 2.6: `npm test` passes; the one-file build works. Eight AIs on Large after 6 minutes, render time per frame against 2.5.1: zoomed out 2.1 ms (was 2.3), at zoom 1.2 0.85 ms (was 0.84), while panning 3.2 ms (was 3.7); 60 fps throughout. Browser: title, New game with More options, multiplayer, settings, tutorial coach, region and army panels, nations, pause, victory and defeat, battles in two ages, a match at three zooms, iPhone 13 emulation; no errors.

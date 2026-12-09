@@ -716,13 +716,13 @@ export function drawTown(g, r, state, R, M, ppt, time) {
     put(sprites.get('house', owner > 0 ? color : 0, age, (i + M.id) % 3), hx * 0.9, hy * 0.9 + 0.1, 0.78);
   }
   if (!drawn) main();
-  if (R.build) bar(g, r, M.cx, M.cy - 1.6, 1 - R.build.left / R.build.total, '#ffd24a');
+  if (R.build) bar(g, r, M.cx, M.cy - 1.6, 1 - R.build.left / R.build.total, '#e2bb62');
   if (R.claim) {
     put(sprites.get('scaffold', 0, 0), 0.9, 0.2, 0.6);
     bar(g, r, M.cx, M.cy - 1.4, 1 - R.claim.left / R.claim.total, NATION_COLORS[r.colorOf[R.claim.by] ?? 0].light);
   }
   if (R.capture && R.capture.prog > 0) bar(g, r, M.cx, M.cy - 1.9, R.capture.prog, NATION_COLORS[r.colorOf[R.capture.by] ?? 0].base, true);
-  if ((R.capital || R.buildings.includes('fort')) && R.hp < R.mhp) bar(g, r, M.cx, M.cy + 0.9, R.hp / R.mhp, '#ff6a5a');
+  if ((R.capital || R.buildings.includes('fort')) && R.hp < R.mhp) bar(g, r, M.cx, M.cy + 0.9, R.hp / R.mhp, '#dc6a5e');
 }
 
 // drifting smoke from chimneys, stacks and camp fires (drawn only up close)
@@ -738,11 +738,13 @@ function puffs(g, m, x0, y0, f, time, seed) {
   }
 }
 
+// a slim progress pill on a dark track (with a pennant in the attacker's colour while a town is being taken)
 function bar(g, r, x, y, frac, col, flag) {
-  const [sx, sy] = r.toScreen(x, y);
-  const w = 40, h = 7;
-  g.fillStyle = INK; g.beginPath(); g.roundRect(sx - w / 2 - 2, sy - 2, w + 4, h + 4, 3); g.fill();
-  g.fillStyle = '#4a4458'; g.fillRect(sx - w / 2, sy, w, h);
-  g.fillStyle = col; g.fillRect(sx - w / 2, sy, w * Math.max(0, Math.min(1, frac)), h);
-  if (flag) { g.fillStyle = col; g.strokeStyle = INK; g.lineWidth = 1.5; g.beginPath(); g.moveTo(sx - w / 2 - 6, sy - 9); g.lineTo(sx - w / 2 + 4, sy - 5); g.lineTo(sx - w / 2 - 6, sy - 1); g.closePath(); g.fill(); g.stroke(); }
+  const [sx, sy] = r.toScreen(x, y), w = 38, h = 5, x0 = Math.round(sx - w / 2), y0 = Math.round(sy), f = Math.max(0, Math.min(1, frac));
+  g.fillStyle = 'rgba(16,14,22,0.62)'; g.beginPath(); g.roundRect(x0 - 2, y0 - 2, w + 4, h + 4, (h + 4) / 2); g.fill();
+  if (f > 0) { g.fillStyle = col; g.beginPath(); g.roundRect(x0, y0, Math.max(h, w * f), h, h / 2); g.fill(); }
+  if (flag) {
+    g.strokeStyle = 'rgba(16,14,22,0.7)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x0 - 7, y0 + h + 2); g.lineTo(x0 - 7, y0 - 9); g.stroke();
+    g.fillStyle = col; g.beginPath(); g.moveTo(x0 - 6.4, y0 - 9); g.lineTo(x0 + 1, y0 - 6); g.lineTo(x0 - 6.4, y0 - 3); g.closePath(); g.fill();
+  }
 }

@@ -12,17 +12,17 @@ const seg = (name, opts, cur) => `<div class="seg" data-seg="${name}">${opts.map
 
 // Little painted previews of each map type for the setup screen.
 function mapArt(k) {
-  const sea = '<rect width="120" height="68" fill="url(#maSea)"/>', land = '#8fd16a', dark = '#5aa64a', edge = '#231d2e';
-  const defs = `<defs><linearGradient id="maSea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fc3ff"/><stop offset="1" stop-color="#2f7fd0"/></linearGradient>
-    <linearGradient id="maLand" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a6e07a"/><stop offset="1" stop-color="#6cbf55"/></linearGradient></defs>`;
-  const hill = (x, y) => `<path d="M${x - 6} ${y}q6 -7 12 0z" fill="#b7de8a" stroke="${edge}" stroke-width="1"/>`;
-  const tree = (x, y) => `<circle cx="${x}" cy="${y}" r="2.6" fill="${dark}" stroke="${edge}" stroke-width=".8"/>`;
-  const mtn = (x, y, s = 1) => `<path d="M${x - 7 * s} ${y}l${7 * s} ${-11 * s}l${7 * s} ${11 * s}z" fill="#c9cfe0" stroke="${edge}" stroke-width="1"/><path d="M${x - 2.6 * s} ${y - 7 * s}l${2.6 * s} ${-4 * s}l${2.6 * s} ${4 * s}z" fill="#fff"/>`;
+  const sea = '<rect width="120" height="68" fill="url(#maSea)"/>', dark = '#4f8f4a', edge = 'rgba(31,28,36,.55)';
+  const defs = `<defs><radialGradient id="maSea" cx=".5" cy=".45" r=".75"><stop offset="0" stop-color="#6ea8cf"/><stop offset="1" stop-color="#2f5d84"/></radialGradient>
+    <linearGradient id="maLand" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a5cd80"/><stop offset="1" stop-color="#7fae63"/></linearGradient></defs>`;
+  const hill = (x, y) => `<path d="M${x - 6} ${y}q6 -7 12 0z" fill="#b9cf8a" stroke="${edge}" stroke-width=".7"/>`;
+  const tree = (x, y) => `<circle cx="${x}" cy="${y}" r="2.4" fill="${dark}" stroke="${edge}" stroke-width=".6"/>`;
+  const mtn = (x, y, s = 1) => `<path d="M${x - 7 * s} ${y}l${7 * s} ${-11 * s}l${7 * s} ${11 * s}z" fill="#bfc4cf" stroke="${edge}" stroke-width=".8"/><path d="M${x} ${y - 11 * s}l${7 * s} ${11 * s}h${-5 * s}z" fill="#8f96a3"/><path d="M${x - 2.6 * s} ${y - 7 * s}l${2.6 * s} ${-4 * s}l${2.6 * s} ${4 * s}z" fill="#fff"/>`;
   const shapes = {
-    continent: `<path d="M14 22c10-14 34-12 48-14s34 2 44 12 4 22-6 32-36 12-52 10-30-2-36-14 -4-18 2-26z" fill="url(#maLand)" stroke="${edge}" stroke-width="1.6"/>${hill(36, 38)}${hill(78, 30)}${tree(52, 46)}${tree(57, 44)}${tree(90, 44)}${mtn(64, 34, .8)}`,
-    highlands: `<path d="M8 16c14-10 40-8 56-10s40 0 48 10 2 34-8 42-40 6-58 6-34-2-38-14 -6-24 0-34z" fill="url(#maLand)" stroke="${edge}" stroke-width="1.6"/>${mtn(30, 34)}${mtn(44, 30, 1.2)}${mtn(60, 40)}${mtn(78, 30, 1.1)}${mtn(92, 44, .9)}${tree(22, 50)}${tree(72, 52)}`,
-    rivers: `<path d="M8 14c16-8 44-8 60-8s38 2 44 12 2 32-6 40-38 8-56 8-36-2-40-14-8-28-2-38z" fill="url(#maLand)" stroke="${edge}" stroke-width="1.6"/><path d="M40 6c-6 14 8 22 0 34s4 18-2 28M82 6c6 12-8 20 0 32s-4 20 2 30" stroke="#3f8fe0" stroke-width="5" fill="none"/><path d="M40 6c-6 14 8 22 0 34s4 18-2 28M82 6c6 12-8 20 0 32s-4 20 2 30" stroke="#8fd0ff" stroke-width="1.6" fill="none"/>${hill(20, 36)}${hill(100, 30)}${tree(62, 24)}${tree(60, 46)}`,
-    islands: `<path d="M10 20c6-10 22-10 28-2s2 20-6 22-24 0-22-20z" fill="url(#maLand)" stroke="${edge}" stroke-width="1.4"/><path d="M50 10c10-6 22-2 24 8s-6 16-16 14-14-14-8-22z" fill="url(#maLand)" stroke="${edge}" stroke-width="1.4"/><path d="M84 30c8-8 24-4 26 6s-8 18-18 16-14-14-8-22z" fill="url(#maLand)" stroke="${edge}" stroke-width="1.4"/><path d="M40 46c8-6 18-2 18 6s-10 12-16 8-6-10-2-14z" fill="url(#maLand)" stroke="${edge}" stroke-width="1.4"/>${tree(24, 30)}${tree(62, 20)}${hill(96, 40)}<path d="M70 44l6 -4 4 4z" fill="#fff" stroke="${edge}" stroke-width=".8"/>`,
+    continent: `<path d="M14 22c10-14 34-12 48-14s34 2 44 12 4 22-6 32-36 12-52 10-30-2-36-14 -4-18 2-26z" fill="url(#maLand)" stroke="${edge}" stroke-width="1.1"/>${hill(36, 38)}${hill(78, 30)}${tree(52, 46)}${tree(57, 44)}${tree(90, 44)}${mtn(64, 34, .8)}`,
+    highlands: `<path d="M8 16c14-10 40-8 56-10s40 0 48 10 2 34-8 42-40 6-58 6-34-2-38-14 -6-24 0-34z" fill="url(#maLand)" stroke="${edge}" stroke-width="1.1"/>${mtn(30, 34)}${mtn(44, 30, 1.2)}${mtn(60, 40)}${mtn(78, 30, 1.1)}${mtn(92, 44, .9)}${tree(22, 50)}${tree(72, 52)}`,
+    rivers: `<path d="M8 14c16-8 44-8 60-8s38 2 44 12 2 32-6 40-38 8-56 8-36-2-40-14-8-28-2-38z" fill="url(#maLand)" stroke="${edge}" stroke-width="1.1"/><path d="M40 6c-6 14 8 22 0 34s4 18-2 28M82 6c6 12-8 20 0 32s-4 20 2 30" stroke="#4f86b3" stroke-width="5" fill="none"/><path d="M40 6c-6 14 8 22 0 34s4 18-2 28M82 6c6 12-8 20 0 32s-4 20 2 30" stroke="#9cc6e3" stroke-width="1.4" fill="none"/>${hill(20, 36)}${hill(100, 30)}${tree(62, 24)}${tree(60, 46)}`,
+    islands: `<path d="M10 20c6-10 22-10 28-2s2 20-6 22-24 0-22-20z" fill="url(#maLand)" stroke="${edge}" stroke-width="1"/><path d="M50 10c10-6 22-2 24 8s-6 16-16 14-14-14-8-22z" fill="url(#maLand)" stroke="${edge}" stroke-width="1"/><path d="M84 30c8-8 24-4 26 6s-8 18-18 16-14-14-8-22z" fill="url(#maLand)" stroke="${edge}" stroke-width="1"/><path d="M40 46c8-6 18-2 18 6s-10 12-16 8-6-10-2-14z" fill="url(#maLand)" stroke="${edge}" stroke-width="1"/>${tree(24, 30)}${tree(62, 20)}${hill(96, 40)}<path d="M70 44l6 -4 4 4z" fill="#fff" stroke="${edge}" stroke-width=".8"/>`,
   };
   return `<svg class="mapart" viewBox="0 0 120 68" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${defs}${sea}<g fill="none" stroke="#ffffff" stroke-opacity=".35" stroke-width="1"><path d="M6 60q4-3 8 0M100 10q4-3 8 0M96 62q4-3 8 0"/></g>${shapes[k] || ''}</svg>`;
 }
@@ -57,7 +57,7 @@ export class Screens {
     const hasSave = listSaves().some(s => !s.empty && !s.broken);
     this.show(`
       <div class="title-card">
-        <div class="logo"><span>WAR</span><span>BOX</span></div>
+        <div class="logo"><h1>Warbox</h1><div class="rule">${icon('war', 16)}</div></div>
         <div class="tagline">A war of nations fought in a toy box.<br>Swords to tanks in fifteen minutes.</div>
         <div class="menu">
           <button class="btn gold big" data-go="setup">${icon('flag', 22)} Single player</button>

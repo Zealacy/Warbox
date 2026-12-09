@@ -1,5 +1,5 @@
 // Visual-only effects. They never touch the simulation, so they may use Math.random freely.
-import { INK, rgba } from './palette.js';
+import { rgba } from './palette.js';
 import { NATION_COLORS } from '../config.js';
 import { UnitSprites, PX } from './sprites.js';
 
@@ -27,7 +27,7 @@ export class Particles {
   ring(x, y, col) { this.push(this.ground, { k: 'ring', x, y, t: 0, life: 0.6, col }); }
   text(x, y, txt, col) { this.push(this.air, { k: 'text', x, y, txt, col, t: 0, life: 1.6 }); }
   confetti(x, y, colors) {
-    for (let i = 0; i < 40; i++) this.push(this.air, { k: 'conf', x: x + (Math.random() - 0.5) * 2, y: y - 1, vx: (Math.random() - 0.5) * 5, vy: -4 - Math.random() * 4, col: colors[i % colors.length], t: 0, life: 1.6 + Math.random() * 0.6, rot: Math.random() * 6 });
+    for (let i = 0; i < 18; i++) this.push(this.air, { k: 'conf', x: x + (Math.random() - 0.5) * 2, y: y - 1, vx: (Math.random() - 0.5) * 5, vy: -4 - Math.random() * 4, col: colors[i % colors.length], t: 0, life: 1.6 + Math.random() * 0.6, rot: Math.random() * 6 });
   }
   wave(x, y, col) { this.push(this.ground, { k: 'wave', x, y, t: 0, life: 1.4, col }); }
   splash(x, y, big) {   // a ripple and a spray of drops, where water is struck
@@ -64,35 +64,35 @@ export class Particles {
         }
         case 'dust': g.fillStyle = rgba('#d8c7a0', 0.45 * (1 - u)); g.beginPath(); g.arc(sx, sy, p.r * ppt * (1 + u), 0, 6.283); g.fill(); break;
         case 'scorch': g.fillStyle = rgba('#3a3028', 0.3 * (1 - u)); g.beginPath(); g.ellipse(sx, sy, p.r * ppt, p.r * ppt * 0.55, 0, 0, 6.283); g.fill(); break;
-        case 'ring': g.strokeStyle = rgba(p.col || '#ffffff', 1 - u); g.lineWidth = 3; g.beginPath(); g.ellipse(sx, sy, (0.3 + u * 0.9) * ppt, (0.15 + u * 0.45) * ppt, 0, 0, 6.283); g.stroke(); break;
-        case 'wave': g.strokeStyle = rgba(p.col, 0.8 * (1 - u)); g.lineWidth = 6 * (1 - u) + 2; g.beginPath(); g.ellipse(sx, sy, u * 9 * ppt, u * 5 * ppt, 0, 0, 6.283); g.stroke(); break;
-        case 'spark': {
-          const r = p.r * ppt * (0.6 + u); g.fillStyle = u < 0.5 ? '#fffbe0' : '#ffd24a';
-          g.beginPath(); g.moveTo(sx, sy - r); g.lineTo(sx + r * 0.3, sy - r * 0.3); g.lineTo(sx + r, sy); g.lineTo(sx + r * 0.3, sy + r * 0.3); g.lineTo(sx, sy + r); g.lineTo(sx - r * 0.3, sy + r * 0.3); g.lineTo(sx - r, sy); g.lineTo(sx - r * 0.3, sy - r * 0.3); g.closePath(); g.fill(); break;
+        case 'ring': g.strokeStyle = rgba(p.col || '#ffffff', 0.85 * (1 - u)); g.lineWidth = 2; g.beginPath(); g.ellipse(sx, sy, (0.3 + u * 0.9) * ppt, (0.15 + u * 0.45) * ppt, 0, 0, 6.283); g.stroke(); break;
+        case 'wave': g.strokeStyle = rgba(p.col, 0.6 * (1 - u)); g.lineWidth = 3 * (1 - u) + 1; g.beginPath(); g.ellipse(sx, sy, u * 9 * ppt, u * 5 * ppt, 0, 0, 6.283); g.stroke(); break;
+        case 'spark': {   // a small glint where blades meet: two crossed strokes that fade
+          const r = p.r * ppt * (0.45 + u * 0.5), a = 1 - u;
+          g.strokeStyle = rgba('#fff6d8', 0.9 * a); g.lineWidth = Math.max(1, 0.03 * ppt);
+          g.beginPath(); g.moveTo(sx - r, sy - r * 0.35); g.lineTo(sx + r, sy + r * 0.35); g.moveTo(sx - r * 0.35, sy + r * 0.7); g.lineTo(sx + r * 0.35, sy - r * 0.7); g.stroke(); break;
         }
-        case 'flash': g.fillStyle = '#fff1a8'; g.beginPath(); g.arc(sx, sy, 0.22 * ppt, 0, 6.283); g.fill(); break;
-        case 'smoke': g.fillStyle = rgba('#f4f1ea', 0.75 * (1 - u)); g.strokeStyle = rgba(INK, 0.35 * (1 - u)); g.lineWidth = 1.5; g.beginPath(); g.arc(sx, sy, p.r * ppt * (0.6 + u * 1.2), 0, 6.283); g.fill(); g.stroke(); break;
+        case 'flash': g.fillStyle = 'rgba(255,236,170,0.8)'; g.beginPath(); g.arc(sx, sy, 0.13 * ppt, 0, 6.283); g.fill(); break;
+        case 'smoke': g.fillStyle = rgba('#e9e5dc', 0.6 * (1 - u)); g.beginPath(); g.arc(sx, sy, p.r * ppt * (0.6 + u * 1.2), 0, 6.283); g.fill(); break;
         case 'boom': {
-          // cartoon blast: a hard ring, an orange fireball and a white-hot core, all shrinking fast
+          // a blast: a soft fireball with a hot core over a ring of dust thrown out along the ground
           const r = p.r * ppt * (0.35 + u * 0.75), cy = sy - 0.25 * ppt;
-          g.strokeStyle = rgba(INK, 0.9 * (1 - u)); g.lineWidth = 3;
+          g.strokeStyle = rgba('#d8c7a0', 0.5 * (1 - u)); g.lineWidth = 2;
           g.beginPath(); g.ellipse(sx, sy, r * 1.35, r * 0.6, 0, 0, 6.283); g.stroke();
           if (u < 0.7) {
-            const k = 1 - u / 0.7;
-            g.fillStyle = '#ff7a2a'; g.beginPath(); g.arc(sx, cy, r * 0.9 * k + 2, 0, 6.283); g.fill(); g.lineWidth = 2.5; g.stroke();
-            g.fillStyle = '#ffd24a'; g.beginPath(); g.arc(sx, cy, r * 0.55 * k + 1, 0, 6.283); g.fill();
-            if (u < 0.25) { g.fillStyle = '#fffbe0'; g.beginPath(); g.arc(sx, cy, r * 0.3, 0, 6.283); g.fill(); }
+            const k = 1 - u / 0.7, R = r * 0.9 * k + 2, gr = g.createRadialGradient(sx, cy, 0, sx, cy, R);
+            gr.addColorStop(0, 'rgba(255,246,214,0.95)'); gr.addColorStop(0.35, 'rgba(255,196,90,0.9)'); gr.addColorStop(0.75, 'rgba(226,104,40,0.75)'); gr.addColorStop(1, 'rgba(160,60,30,0)');
+            g.fillStyle = gr; g.beginPath(); g.arc(sx, cy, R, 0, 6.283); g.fill();
           }
           break;
         }
         case 'bit': g.fillStyle = p.col; g.fillRect(sx - 2, sy - 2, 4, 4); break;
         case 'ripple': g.strokeStyle = rgba('#ffffff', 0.75 * (1 - u)); g.lineWidth = 2; g.beginPath(); g.ellipse(sx, sy, (0.12 + u * p.r) * ppt, (0.05 + u * p.r * 0.4) * ppt, 0, 0, 6.283); g.stroke(); break;
         case 'drop': g.fillStyle = rgba('#e8f6ff', 0.9 * (1 - u * 0.6)); g.beginPath(); g.arc(sx, sy, Math.max(1.4, 0.035 * ppt), 0, 6.283); g.fill(); break;
-        case 'conf': g.save(); g.translate(sx, sy); g.rotate(p.rot + u * 9); g.fillStyle = p.col; g.fillRect(-3, -2, 6, 4); g.restore(); break;
+        case 'conf': g.save(); g.globalAlpha = 1 - u * u; g.translate(sx, sy); g.rotate(p.rot + u * 9); g.fillStyle = p.col; g.fillRect(-2.5, -1.5, 5, 3); g.restore(); break;
         case 'text': {
           g.globalAlpha = u > 0.7 ? 1 - (u - 0.7) / 0.3 : 1;
-          g.font = '700 15px Fredoka, "Trebuchet MS", system-ui, sans-serif'; g.textAlign = 'center';
-          const yy = sy - 18 - u * 26; g.lineWidth = 4; g.strokeStyle = INK; g.strokeText(p.txt, sx, yy); g.fillStyle = p.col || '#fff'; g.fillText(p.txt, sx, yy);
+          g.font = '700 13px Inter, "Segoe UI", system-ui, sans-serif'; g.textAlign = 'center'; g.lineJoin = 'round';
+          const yy = sy - 18 - u * 22; g.lineWidth = 3; g.strokeStyle = 'rgba(20,18,26,0.75)'; g.strokeText(p.txt, sx, yy); g.fillStyle = p.col || '#fff'; g.fillText(p.txt, sx, yy);
           g.globalAlpha = 1; break;
         }
       }

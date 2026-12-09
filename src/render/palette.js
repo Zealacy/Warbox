@@ -14,7 +14,7 @@ export const LAND = {
 export const WATER = { deep: '#2c66b5', shallow: '#3f88d6', wave: '#73b4f0', foam: '#d8efff' };
 export const TREE = { canopy: '#3e9a46', light: '#6dc95c', dark: '#2b7438', trunk: '#8b5a2b' };
 export const WOOD = { frame: '#a0673a', light: '#c58a54', dark: '#6e4224', grain: '#8a5530' };
-export const TABLE = '#2a2233';
+export const TABLE = '#1e3a53';   // the open sea round the map: the deep water fades into it
 
 export function shade(hex, f) {
   const n = parseInt(hex.slice(1), 16);
