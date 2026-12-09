@@ -263,6 +263,32 @@ await check('no soldier is left wedged behind its squad, against rock or in a cr
   return `0 of ${away} soldier-seconds away from their squads were stuck`;
 });
 
+await check('no whole squad stands frozen, in a fight it cannot reach or on the march', () => {
+  // Four AIs on a Continent for 6 minutes. Every second, squads that are marching or fighting are checked: one that
+  // kept the same state and order for 8 seconds, whose soldiers neither landed a blow nor moved half a tile between
+  // them, is frozen. In 2.5 squads near a fight backed each other up from 11 tiles away while their soldiers only
+  // looked 6-8 tiles for enemies, so whole armies stood in "fight" for minutes without anyone advancing.
+  const players = Array.from({ length: 4 }, (_, i) => ({ name: 'N' + (i + 1), color: i + 1, team: i + 1, ai: { personality: ['warlord', 'architect', 'merchant', 'opportunist'][i], difficulty: ['normal', 'hard'][i % 2] } }));
+  const st = createMatch({ seed: 'continent0', mode: 'sp', size: 'medium', type: 'continent', players });
+  const hist = new Map(), blow = new Map(); let frozen = 0, total = 0;
+  for (let t = 0; t < 6 * 60 * TICK_RATE && !st.over; t++) {
+    step(st, null);
+    for (const s of st.soldiers) if (s.atk === 6) blow.set(s.sq, t);
+    if (t % TICK_RATE) continue;
+    for (const q of st.squads) {
+      if (!q._m.length || q.ab) continue;
+      let cx = 0, cy = 0; for (const s of q._m) { cx += s.x; cy += s.y; }
+      const key = q.st + q.order.kind + q.order.gx + ',' + q.order.gy, h = hist.get(q.id) || [];
+      h.push([cx / q._m.length, cy / q._m.length, key]); if (h.length > 9) h.shift(); hist.set(q.id, h);
+      if (!['move', 'fight'].includes(q.st) || h.length < 9 || !h.every(e => e[2] === key)) continue;
+      total++;
+      if (Math.hypot(h[8][0] - h[0][0], h[8][1] - h[0][1]) < 0.5 && t - (blow.get(q.id) ?? -1e9) > 8 * TICK_RATE) frozen++;
+    }
+  }
+  assert(frozen <= 2, `${frozen} squad-seconds frozen`);
+  return `${frozen} of ${total} squad-seconds marching or fighting were frozen`;
+});
+
 await check('AIs take to the sea on an archipelago', () => {
   // every surviving AI must have built a harbour at some point (one may since have lost it in a war)
   const st = createMatch({ seed: 'aisea', mode: 'sp', size: 'medium', type: 'islands', players: ais(4) }), built = new Set();

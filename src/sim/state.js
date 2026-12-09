@@ -60,6 +60,7 @@ function migrate(s) {
     s.version = 4;
   }
   for (const u of s.soldiers) { u.stc = u.stc || 0; u.gh = u.gh || 0; }   // 2.5.1: soldiers can slip through friendly troops
+  for (const q of s.squads) { q.hitT = q.hitT ?? -999; q.fT = q.fT || 0; q.calm = q.calm || 0; q.foe = q.foe ?? -1; }   // 2.5.1: squads never stand in a fight for ever
   return s;
 }
 

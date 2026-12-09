@@ -118,7 +118,10 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - [x] Interface layer: gradient faces, inner highlights, ambient shadows, gold gradient, gradient logo, title lighting, blurred modal backdrops, smooth minimap, soft view lighting
 - [x] Stale setup tooltip hidden when the screen changes
 
-## Warbox 2.5.1 (soldiers stuck by mountains and crowds)
+## Warbox 2.5.1 (squads and soldiers stuck by mountains, crowds and fights)
+- [x] Whole-squad census (marching or fighting, same state and order for 8 s, no blow and the soldiers' centre moved under 0.5): 6,134 of 36,062 squad-seconds in 2.5. Nearly all were squads in "fight" with no soldier holding a target: they backed each other up from engage + 6 tiles while soldiers acquire within 6-8
+- [x] Support only for squads that landed a blow in the last 2 s; soldiers with no enemy in reach go for their squad's foe; no blow for 8 s (PATHING.giveUp): the squad carries on with its order and answers only enemies right next to it for 6 s (PATHING.calm). Census after: 7 of 17,827
+- [x] Test: four AIs on a Continent for 6 minutes, no squad frozen (without the fix: 381 squad-seconds)
 - [x] Census of stuck units in AI matches (every map type): the paths were right. Stragglers were wedged in other squads standing against rock (equally firm once their own squad stopped), or shoved back by a crowd as fast as they walked
 - [x] A soldier more than 0.6 tiles from its place counts as marching; marching soldiers are not pushed back by standing friendly troops of other squads (those still step aside)
 - [x] Stuck detection measures progress after shoving; a sidestep goes to the open side; held up twice running: slips through other troops for 2.5 s

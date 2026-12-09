@@ -2,9 +2,11 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
-## Warbox 2.5.1: no more soldiers stuck on mountains (December 2026)
+## Warbox 2.5.1: no more stuck squads (December 2026)
 
-Soldiers could get stuck beside mountains, or in the open for no visible reason. Their paths were fine: they were stuck in crowds.
+Whole squads and armies could stop dead beside mountains, or in the open for no visible reason. Their paths were fine. They were stuck in fights they never reached, and single soldiers were stuck in crowds.
+
+- **Squads no longer freeze in a fight nobody is in.** A squad near a friendly squad in a fight joined it from up to 11 tiles away, but its soldiers only look 6–8 tiles for an enemy. So nobody advanced, and two or more squads kept each other "fighting" for minutes, often next to a mountain or a bandit camp. Now a squad only backs up friends who are actually trading blows. Soldiers with no enemy near them go for the one their squad is fighting. A squad that lands no blow for 8 seconds gives the fight up and carries on with its orders. In AI matches, squad-seconds spent frozen like this went from 6,134 to 7.
 
 - **Stragglers get through other troops.** A soldier still walking to its place used to count as "standing" once its squad stopped. Standing next to another of your squads, neither side gave way, and against a mountain it could stay wedged for good. Now a soldier still on its way counts as marching, and standing troops step aside for it.
 - **Sidesteps go the open way.** A soldier that is held up steps aside to get round. If that side is rock or water, it now steps the other way.

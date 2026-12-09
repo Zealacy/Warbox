@@ -25,6 +25,8 @@ export const PATHING = {
   stuckAfter: 1.0,         // seconds without real progress before a soldier sidesteps...
   detour: 0.8,             // ...for this long
   slip: 2.5,               // held up again straight after: it slips through friendly troops for this long
+  giveUp: 8,               // seconds a squad stays in a fight without anyone in it landing a blow before it carries on with its order
+  calm: 6,                 // ...after which it only answers enemies right next to it for this long
   waitFor: 4,              // seconds a squad slows for stragglers before marching on regardless
   stillFor: 3,             // seconds a marching squad may stand stock-still before it leaves the army's route (or stops, if nearly there)
   goalSpacing: 1.8,        // squads sent to the same spot spread out at least this far

@@ -51,7 +51,7 @@ export function spawnSquad(state, n, role, x, y, opts = {}) {
     id: state.nextId++, n, role, x, y, px: x, py: y, fx: opts.fx ?? 1, fy: opts.fy ?? 0,
     order: { kind: 'idle', gx: x, gy: y, goal: -1, attack: true, fx: opts.fx ?? 1, fy: opts.fy ?? 0 },
     st: 'idle', stT: 0, size: opts.size ?? R.size, home: opts.home ?? -1, engT: (state.nextId % 4), pend: null, still: 0,
-    seen: -999, militia: !!opts.militia, bandit: !!opts.bandit, camp: opts.camp ?? -1, idleT: 0, reinT: 0, _m: [],
+    seen: -999, hitT: -999, fT: 0, calm: 0, foe: -1, militia: !!opts.militia, bandit: !!opts.bandit, camp: opts.camp ?? -1, idleT: 0, reinT: 0, _m: [],
   };
   state.squads.push(sq);
   const count = opts.count ?? sq.size;
@@ -562,23 +562,30 @@ export function updateSquads(state, hooks) {
       if (sq.st !== 'rout' && sq.st !== 'reform' && !sq.ab) {
         const R = ROLES[sq.role];
         const forced = sq.order.kind === 'move' && !sq.order.attack;
-        let foe = forced ? null : engageable(state, sq, R.engage + (sq.bandit ? 2 : 0));
-        // squads support each other: if a friendly squad nearby is fighting, join in from further away
-        if (!foe && !forced && !sq.bandit) {
+        // a squad that gave up a fight it could not get at only answers enemies right on top of it for a while
+        const calm = state.tick < (sq.calm || 0);
+        let foe = forced ? null : engageable(state, sq, calm ? Math.min(R.engage, R.range > 0 ? R.range * 0.95 : 2.5) : R.engage + (sq.bandit ? 2 : 0));
+        // squads support each other: if a friendly squad nearby is trading blows, join in from further away
+        // (not one that is merely in fight mode: two squads backing each other up could stand still for ever)
+        if (!foe && !forced && !sq.bandit && !calm) {
           for (const o of state.squads) {
-            if (o === sq || o.n !== sq.n || o.st !== 'fight') continue;
+            if (o === sq || o.n !== sq.n || o.st !== 'fight' || state.tick - (o.hitT ?? -999) > 40) continue;
             const ox = o.x - sq.x, oy = o.y - sq.y;
             if (ox * ox + oy * oy > 100) continue;
             foe = engageable(state, sq, R.engage + 6); break;
           }
         }
         let target = foe;
-        if (!target && !forced && !sq.bandit) {
+        if (!target && !forced && !sq.bandit && !calm) {
           const b = hooks.structureTarget(state, sq);
           if (b && canReach(state, sq, b.x, b.y, Math.sqrt((b.x - sq.x) * (b.x - sq.x) + (b.y - sq.y) * (b.y - sq.y)))) target = b;
         }
-        if (target) { sq.seen = state.tick; if (sq.st !== 'fight') sq.st = 'fight'; }
+        if (target) { sq.seen = state.tick; sq.foe = target.id ?? -1; if (sq.st !== 'fight') { sq.st = 'fight'; sq.fT = state.tick; } }
         else if (sq.st === 'fight' && state.tick - sq.seen > 30) sq.st = sq.order.kind === 'move' ? 'move' : 'idle';
+        // never stand in a fight for ever without landing a blow: give it up and carry on with the order
+        if (sq.st === 'fight' && state.tick - Math.max(sq.hitT ?? -999, sq.fT || 0) > PATHING.giveUp * TICK_RATE) {
+          sq.st = sq.order.kind === 'move' ? 'move' : 'idle'; sq.calm = state.tick + Math.round(PATHING.calm * TICK_RATE); sq.foe = -1;
+        }
         // break and run when beaten
         if (sq.st === 'fight' && !sq.militia && !sq.bandit && alive / sq.size < ROUT_AT) {
           const mine = countNear(state, sq.x, sq.y, 7, s => s.n === sq.n || !hostile(state, sq.n, s.n));
@@ -793,7 +800,11 @@ export function updateSoldiers(state, hooks) {
       if (t && (t.hp <= 0 || !hostile(state, s.n, t.n))) t = null;
       if (--s.acq <= 0 || !t) {
         s.acq = 6;
-        const nt = nearestHostile(state, s.n, s.x, s.y, R.acquire, s.role, R.range > 0 ? null : s);
+        let nt = nearestHostile(state, s.n, s.x, s.y, R.acquire, s.role, R.range > 0 ? null : s);
+        if (!nt && sq.foe >= 0) {   // nothing near this soldier: go for the enemy its squad is fighting
+          const f = state._byId.get(sq.foe);
+          if (f && f.hp > 0 && f.sq !== undefined && hostile(state, s.n, f.n) && !(f.ab && R.range === 0)) nt = f;
+        }
         if (nt) t = nt;
       }
       s.tgt = t ? t.id : -1;
@@ -807,7 +818,7 @@ export function updateSoldiers(state, hooks) {
         if (d > reach) { gx = tx; gy = ty; vx = tx; vy = ty; step = speed * 1.15; }
         else {
           if (tx > s.x + 0.02) s.face = 1; else if (tx < s.x - 0.02) s.face = -1;
-          if (s.cd <= 0) attack(state, s, t, b, d, hooks);
+          if (s.cd <= 0) { attack(state, s, t, b, d, hooks); sq.hitT = state.tick; }
         }
       } else { const p = slotPoint(state, sq, s.slot); gx = p.x; gy = p.y; step = speed * 1.3; }
     } else {
