@@ -59,6 +59,7 @@ function migrate(s) {
     for (const R of s.regions) { R.buildings = R.building ? [R.building] : []; delete R.building; }
     s.version = 4;
   }
+  for (const u of s.soldiers) { u.stc = u.stc || 0; u.gh = u.gh || 0; }   // 2.5.1: soldiers can slip through friendly troops
   return s;
 }
 

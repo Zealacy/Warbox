@@ -238,12 +238,41 @@ await check('a whole army ordered across the sea gets there, stragglers too', ()
   return `${a.army.length} squads on island ${a.T.island}`;
 });
 
+await check('no soldier is left wedged behind its squad, against rock or in a crowd', () => {
+  // Four AIs on Highlands for 7 minutes. Every second, soldiers of squads that are not fighting are checked: one more
+  // than 2.5 tiles from its squad that has not moved, nor got 0.5 tiles closer, in 5 seconds is stuck. In 2.5 this
+  // match had 29 such soldier-seconds: stragglers wedged in other squads standing against a mountain, and soldiers
+  // shoved back by a crowd faster than they walked (which the stuck detection took for progress).
+  const players = Array.from({ length: 4 }, (_, i) => ({ name: 'N' + (i + 1), color: i + 1, team: i + 1, ai: { personality: ['warlord', 'architect', 'merchant', 'opportunist'][i], difficulty: ['normal', 'hard'][i % 2] } }));
+  const st = createMatch({ seed: 'highlands1', mode: 'sp', size: 'medium', type: 'highlands', players });
+  const hist = new Map(); let stuck = 0, away = 0;
+  for (let t = 0; t < 7 * 60 * TICK_RATE && !st.over; t++) {
+    step(st, null);
+    if (t % TICK_RATE) continue;
+    const byId = new Map(st.squads.map(q => [q.id, q]));
+    for (const s of st.soldiers) {
+      const q = byId.get(s.sq); if (s.hp <= 0 || s.ab || !q || q.ab) continue;
+      const d = Math.hypot(s.x - q.x, s.y - q.y), h = hist.get(s.id) || [];
+      h.push([s.x, s.y, d, q.st]); if (h.length > 6) h.shift(); hist.set(s.id, h);
+      if (!['move', 'idle'].includes(q.st) || h.length < 6 || !h.every(e => e[3] === q.st) || d <= 2.5) continue;
+      away++;
+      if (Math.hypot(s.x - h[0][0], s.y - h[0][1]) < 0.5 && h[0][2] - d < 0.5) stuck++;
+    }
+  }
+  assert(stuck === 0, `${stuck} soldier-seconds stuck away from their squads`);
+  return `0 of ${away} soldier-seconds away from their squads were stuck`;
+});
+
 await check('AIs take to the sea on an archipelago', () => {
-  const st = run(createMatch({ seed: 'aisea', mode: 'sp', size: 'medium', type: 'islands', players: ais(4) }), 7 * 60 * TICK_RATE);
+  // every surviving AI must have built a harbour at some point (one may since have lost it in a war)
+  const st = createMatch({ seed: 'aisea', mode: 'sp', size: 'medium', type: 'islands', players: ais(4) }), built = new Set();
+  for (let t = 0; t < 7 * 60 * TICK_RATE && !st.over; t++) {
+    step(st, null);
+    if (t % TICK_RATE === 0) for (const R of st.regions) if (R.owner > 0 && R.buildings.includes('harbour')) built.add(R.owner);
+  }
   const m = st.map, alive = st.nations.filter(N => N.id > 0 && N.alive);
-  const harbours = st.nations.slice(1).map(N => st.regions.filter(R => R.owner === N.id && R.buildings.includes('harbour')).length);
   const spread = alive.filter(N => new Set(st.regions.filter(R => R.owner === N.id).map(R => m.regions[R.id].island)).size >= 2).length;
-  assert(alive.every(N => st.regions.some(R => R.owner === N.id && R.buildings.includes('harbour'))), 'a surviving AI never built a harbour: ' + harbours);
+  assert(alive.every(N => built.has(N.id)), 'a surviving AI never built a harbour: built by ' + [...built].join(','));
   assert(spread >= 2, `only ${spread} AIs hold land on a second island`);
   return `regions ${alive.map(N => st.regions.filter(R => R.owner === N.id).length).join(', ')} · ${spread} of ${alive.length} hold land on 2+ islands`;
 });

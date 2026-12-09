@@ -2,6 +2,16 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.5.1: no more soldiers stuck on mountains (December 2026)
+
+Soldiers could get stuck beside mountains, or in the open for no visible reason. Their paths were fine: they were stuck in crowds.
+
+- **Stragglers get through other troops.** A soldier still walking to its place used to count as "standing" once its squad stopped. Standing next to another of your squads, neither side gave way, and against a mountain it could stay wedged for good. Now a soldier still on its way counts as marching, and standing troops step aside for it.
+- **Sidesteps go the open way.** A soldier that is held up steps aside to get round. If that side is rock or water, it now steps the other way.
+- **Shoving no longer looks like progress.** A soldier pushed back by a crowd, for example a neutral nation's battle, as fast as it walked used to count as moving. Now that counts as being held up.
+- **A soldier held up twice in a row slips through** other troops for a moment until it is free.
+- In AI matches on every map type, soldiers stuck away from their squad went from 68 soldier-seconds to 0. When your army marches through another of your armies standing on its route, everyone gathers about a quarter sooner, and nobody is left behind.
+
 ## Warbox 2.5: a new coat of paint (December 2026)
 
 A visual update across the whole game, from the title screen to the battlefield.

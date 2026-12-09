@@ -64,7 +64,7 @@ export function addSoldier(state, sq, slot) {
   const hp = unitHp(state, sq.n, sq.role, sq.militia);
   const s = { id: state.nextId++, sq: sq.id, n: sq.n, role: sq.role, slot, x: sq.x, y: sq.y, px: sq.x, py: sq.y,
     hp, mhp: hp, cd: Math.floor(next(state.rng) * 10), tgt: -1, acq: slot % 6, face: sq.fx < 0 ? -1 : 1, mv: 0, chg: 0, atk: 0, hit: 0,
-    ms: 0, stk: 0, prg: 0, det: 0 };   // ms: 0 standing, 1 marching, 2 fighting; stk/prg/det: stuck detection
+    ms: 0, stk: 0, prg: 0, det: 0, stc: 0, gh: 0 };   // ms: 0 standing, 1 marching, 2 fighting; stk/prg/det/stc/gh: stuck detection
   state.soldiers.push(s);
   sq._m.push(s);
   return s;
@@ -485,9 +485,11 @@ function walk(state, s, tx, ty, step, g) {
         const ox = o.x - s.x, oy = o.y - s.y, d2 = ox * ox + oy * oy;
         if (d2 >= REACH2 || o === s || o.hp <= 0 || o.ab) continue;
         const room = R.radius + ROLES[o.role].radius;
-        // separation: overlapping bodies push apart; the firmer one gives less ground
-        const min = room * 0.85;
-        if (d2 < min * min) {
+        // separation: overlapping bodies push apart; the firmer one gives less ground. A marching soldier is not held
+        // back by standing friendly troops of other squads (they step aside for it), and one that has been held up
+        // for a while slips through friendly troops altogether until it is free.
+        const min = room * 0.85, friend = o.sq !== s.sq && !hostile(state, s.n, o.n);
+        if (d2 < min * min && !(friend && ((s.ms === 1 && o.ms === 0) || s.gh > 0))) {
           if (d2 < 1e-8) pushX += s.id < o.id ? 0.05 : -0.05;
           else {
             const od = Math.sqrt(d2), fs = FIRM[s.ms], fo = FIRM[o.ms], ov = (min - od) * fo / (fs + fo);
@@ -510,25 +512,37 @@ function walk(state, s, tx, ty, step, g) {
     }
   }
   let moved = 0;
+  const before = s.x * ux + s.y * uy;
   if (step > 0 && d > 1e-6) {
     let mx = ux + ax * PATHING.avoid, my = uy + ay * PATHING.avoid;
-    if (s.det > 0) { s.det--; const dir = (s.id & 1) ? 1 : -1; mx += rx * dir * 1.2; my += ry * dir * 1.2; }
+    if (s.gh > 0) { s.gh--; mx = ux; my = uy; }   // slipping through: straight along the path
+    else if (s.det > 0) {
+      // sidestep, to the side that has open ground (rock or water on the usual side: the other)
+      s.det--; let dir = (s.id & 1) ? 1 : -1;
+      if (!state.path.open(s.x + rx * dir * 0.6, s.y + ry * dir * 0.6)) dir = -dir;
+      mx += rx * dir * 1.2; my += ry * dir * 1.2;
+    }
     const ml = Math.sqrt(mx * mx + my * my) || 1;
-    const before = s.x * ux + s.y * uy;
     moved = slide(state, s, mx / ml, my / ml, d < step ? d : step);
     if (moved === 0) moved = slide(state, s, ux, uy, d < step ? d : step);   // steering pushed into a wall
     if (dx > 0.02) s.face = 1; else if (dx < -0.02) s.face = -1;
-    // stuck detection: forward progress over the last second
-    s.prg = Math.round((s.prg + (s.x * ux + s.y * uy - before)) * 1000) / 1000;
-    if (++s.stk >= PATHING.stuckAfter * TICK_RATE) {
-      if (s.prg < step * s.stk * 0.2 && d > 0.8) s.det = Math.round(PATHING.detour * TICK_RATE);
-      s.stk = 0; s.prg = 0;
-    }
-  } else { s.stk = 0; s.prg = 0; s.det = 0; }
+  }
   if (pushX || pushY) {
     const px = pushX * 0.6, py = pushY * 0.6, pl = Math.sqrt(px * px + py * py);
     slide(state, s, px / pl, py / pl, pl);
   }
+  if (step > 0 && d > 1e-6) {
+    // stuck detection: forward progress over the last second, after any shoving by the troops around it
+    s.prg = Math.round((s.prg + (s.x * ux + s.y * uy - before)) * 1000) / 1000;
+    if (++s.stk >= PATHING.stuckAfter * TICK_RATE) {
+      if (s.prg < step * s.stk * 0.2 && d > 0.8) {
+        // held up: sidestep; held up again straight after a sidestep: slip through other troops for a while
+        if ((s.stc = (s.stc | 0) + 1) >= 2) { s.gh = Math.round(PATHING.slip * TICK_RATE); s.stc = 0; }
+        else s.det = Math.round(PATHING.detour * TICK_RATE);
+      } else s.stc = 0;
+      s.stk = 0; s.prg = 0;
+    }
+  } else { s.stk = 0; s.prg = 0; s.det = 0; s.stc = 0; s.gh = 0; }
   return moved;
 }
 
@@ -798,7 +812,9 @@ export function updateSoldiers(state, hooks) {
       } else { const p = slotPoint(state, sq, s.slot); gx = p.x; gy = p.y; step = speed * 1.3; }
     } else {
       const p = slotPoint(state, sq, s.slot), dx = p.x - s.x, dy = p.y - s.y, d = Math.sqrt(dx * dx + dy * dy);
-      s.ms = sq.st === 'move' ? 1 : 0; route = sq._f;
+      // a soldier still making for its place counts as marching even when its squad has stopped, so the troops
+      // it has to pass (standing ones of other squads) step aside for it
+      s.ms = sq.st === 'move' || d > 0.6 ? 1 : 0; route = sq._f;
       if (d > 0.04) { gx = p.x; gy = p.y; step = Math.min(d, speed * 1.35); }
       if (sq.st === 'idle' && d < 0.3) s.face = sq.fx < -0.2 ? -1 : sq.fx > 0.2 ? 1 : s.face;
     }

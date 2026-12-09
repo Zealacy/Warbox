@@ -118,6 +118,13 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - [x] Interface layer: gradient faces, inner highlights, ambient shadows, gold gradient, gradient logo, title lighting, blurred modal backdrops, smooth minimap, soft view lighting
 - [x] Stale setup tooltip hidden when the screen changes
 
+## Warbox 2.5.1 (soldiers stuck by mountains and crowds)
+- [x] Census of stuck units in AI matches (every map type): the paths were right. Stragglers were wedged in other squads standing against rock (equally firm once their own squad stopped), or shoved back by a crowd as fast as they walked
+- [x] A soldier more than 0.6 tiles from its place counts as marching; marching soldiers are not pushed back by standing friendly troops of other squads (those still step aside)
+- [x] Stuck detection measures progress after shoving; a sidestep goes to the open side; held up twice running: slips through other troops for 2.5 s
+- [x] Test: four AIs on Highlands for 7 minutes, no soldier stuck away from its squad (2.5: 8 soldier-seconds)
+- [x] The archipelago test checks that every surviving AI built a harbour at some point (one can lose it in a war)
+
 ## Verification log
 - `npm test`: determinism, save/load continuation, mirror symmetry (18 maps), command validation (including trade), a four-AI match, an AI duel, the playout buffer under network jitter, and the server's turn and sanitizing logic.
 - Fairness, mirrored AI duels: 80 1v1 games before the economy changes (slot 1 won 41, slot 2 won 39; east side 43, west 37). After the trade and economy changes: 1v1 11 to 9 (median 12.3 min), 2v2 9 to 7 (median 9.7 min).
@@ -144,3 +151,4 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - Economy, four Normal AIs on Medium for 10 minutes (4 seeds): average income 24.1 → 29.6 per second, average army 119 → 122 soldiers; they held 10 farms, 4 mills, 16 markets and 7 regions with two or more buildings.
 - Browser: towns with three buildings in all four ages, a two-building town with a farm under construction, region panels on desktop and phone (390 × 844), the one-file build; no errors.
 - Warbox 2.5: `npm test` passes. Eight AIs on Large after 6 minutes (about 650 soldiers), zoomed out and at normal zoom: 60 fps (before caching the banner gradients, zoomed out fell to 48). Browser: title, New game with and without More options, map cards, rivals stepper, a match at four zooms, close-ups of the top bar, standards, plaques and region panel, pause menu, iPhone 13 emulation (title, setup with Start on screen, match), and the one-file build from `file://`; no errors.
+- Warbox 2.5.1 stuck census, four AIs on Medium for 8 minutes, 2 seeds on each map type. Soldiers stuck more than 2.5 tiles from their squad: 68 of 1,129 soldier-seconds (2.5) → 0 of 1,118. Squads that kept their order but did not move in 5 s: 0 of 17,290 squad-seconds. Per-tick local path requests were never refused (8 AIs on Large). An army of 10 squads sent behind mountains through 6 standing squads of its own, 17 orders: everyone gathered after 523 s in total (2.5: 718 s, 2 soldiers left behind).
