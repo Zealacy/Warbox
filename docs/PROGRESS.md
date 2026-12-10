@@ -156,6 +156,9 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - [x] HUD: harbour yield in the region panel and build tip, trade per ally and betrayals in the Nations panel, a warning on "Declare war" against an ally, trade in the resource tooltips
 - [x] Movement: squads well ahead of their army-block place wait instead of marching back; two-gun batteries wait for a straggler
 
+## Warbox 2.8.1
+- [x] Credit strip removed from the title screen at the owner's request (markup, `credit()` in src/ui/splash.js, its styles and the Gochi Hand font)
+
 ## Verification log
 - `npm test`: determinism, save/load continuation, mirror symmetry (18 maps), command validation (including trade), a four-AI match, an AI duel, the playout buffer under network jitter, and the server's turn and sanitizing logic.
 - Fairness, mirrored AI duels: 80 1v1 games before the economy changes (slot 1 won 41, slot 2 won 39; east side 43, west 37). After the trade and economy changes: 1v1 11 to 9 (median 12.3 min), 2v2 9 to 7 (median 9.7 min).

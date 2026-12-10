@@ -1,5 +1,5 @@
 // The title screen's yellow splash line, which bounces beside the logo and changes every few seconds (or when
-// clicked), and the scribbled credit line, whose two names swap places each time the game is opened.
+// clicked).
 export const SPLASHES = [
   'What’s more fun than toy war?',
   'Warbox, it’s a box of war',
@@ -34,12 +34,3 @@ export function nextSplash() {
 // Long lines are set smaller, the way the splash shrinks to fit.
 export const splashSize = text => Math.round(Math.max(15, Math.min(25, 33 - text.length * 0.3)));
 
-const NAMES = ['Colin Parish', 'Ben Barnhart'];
-let first = null;
-export function credit() {
-  if (first === null) {
-    try { const k = 'warbox.creditFirst', was = +(localStorage.getItem(k) || 1); first = 1 - was; localStorage.setItem(k, String(first)); }
-    catch { first = Math.random() < 0.5 ? 0 : 1; }
-  }
-  return `A game created by ${NAMES[first]} and ${NAMES[1 - first]}`;
-}

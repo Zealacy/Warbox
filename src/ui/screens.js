@@ -5,7 +5,7 @@ import { listSaves, deleteSave, exportSave, importSave } from '../client/save.js
 import { profile, rankOf, unlocked, unlockRank, UNLOCK_NAMES } from '../client/profile.js';
 import { wearColour } from './theme.js';
 import { blockLogo } from './logo.js';
-import { nextSplash, splashSize, credit } from './splash.js';
+import { nextSplash, splashSize } from './splash.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 // The colours rivals get, in order: every nation colour but the player's.
@@ -79,7 +79,6 @@ export class Screens {
           <h1 class="logo" aria-label="Warbox">${blockLogo('WARBOX')}</h1>
           <button class="splash" type="button" aria-live="polite" aria-label="Show another line"></button>
         </div>
-        <div class="credit"><span>${credit()}</span></div>
         <div class="menu">
           <button class="btn gold" data-go="setup">Single player</button>
           <button class="btn" data-go="mp">Multiplayer</button>

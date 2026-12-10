@@ -4,7 +4,7 @@
    - buttons are chunky plastic pieces with a glossy top edge and a thick bottom edge that presses down when clicked;
      sunny yellow for the main action, white for the rest, toy red for war; a picked option stays pressed in;
    - lettering: Titan One (fat, rounded toy letters) for names, headings, buttons and numbers; Baloo 2 (round and
-     friendly, easy to read small) for everything else; a marker hand for the credit line on its strip of tape;
+     friendly, easy to read small) for everything else;
    - the WARBOX logo is a row of wooden alphabet blocks (src/ui/logo.js);
    - one ink colour for every outline, shared with the soldiers, buildings and map. */
 :root {
@@ -20,7 +20,6 @@
   --food: #c98a12; --wood: #9a5f2e; --gold-c: #c58a06;
   --head: 'Titan One', 'Arial Rounded MT Bold', 'Trebuchet MS', sans-serif;
   --font: 'Baloo 2', 'Trebuchet MS', system-ui, sans-serif;
-  --hand: 'Gochi Hand', 'Comic Sans MS', cursive;
   --r: 14px;
 }
 * { box-sizing: border-box; }
@@ -218,7 +217,7 @@ kbd { display: inline-block; min-width: 21px; text-align: center; font: 400 12px
 /* ---------------------------------------------------------------- screens (title, setup, load, settings, lobby) */
 #screens.screen { position: fixed; inset: 0; z-index: 40; display: flex; align-items: stretch; justify-content: flex-start; }
 #screens.screen.dim { background: rgba(35, 29, 46, .35); }
-/* the title: the logo blocks, the splash line and the credit tape, then the menu, over the battle */
+/* the title: the logo blocks and the splash line, then the menu, over the battle */
 .title-card { width: min(880px, 100vw); height: 100%; overflow: auto; padding: 40px 30px 26px max(30px, 5vw); display: flex; flex-direction: column; align-items: flex-start; }
 .brand { position: relative; width: max-content; max-width: 100%; }
 .logo { display: flex; gap: 3px; margin: 0; padding: 6px 0 0; }
@@ -230,11 +229,7 @@ kbd { display: inline-block; min-width: 21px; text-align: center; font: 400 12px
 .splash.fresh span { animation: popin .3s cubic-bezier(.2, 1.8, .4, 1), bob .55s .3s ease-in-out infinite alternate; }
 @keyframes bob { from { transform: scale(1); } to { transform: scale(1.06); } }
 @keyframes popin { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-.credit { margin: 26px 0 0 14px; transform: rotate(-2.2deg); }
-.credit span { display: inline-block; padding: 6px 24px 7px; background: rgba(246, 236, 205, .95); font: 400 20px/1.15 var(--hand); color: #24306e; letter-spacing: .01em;
-  clip-path: polygon(0 10%, 2.5% 0, 5% 9%, 7.5% 1%, 92% 3%, 94.5% 0, 97% 9%, 100% 3%, 98.5% 50%, 100% 93%, 97% 100%, 94% 91%, 91% 99%, 8% 97%, 5.5% 100%, 2.5% 91%, 0 97%, 1.5% 50%); }
-.credit span::first-letter { font-size: 1.15em; }
-.menu { display: flex; flex-direction: column; align-items: stretch; gap: 12px; width: min(340px, 100%); margin-top: 30px; }
+.menu { display: flex; flex-direction: column; align-items: stretch; gap: 12px; width: min(340px, 100%); margin-top: 44px; }
 .menu .btn { justify-content: flex-start; font-size: 21px; padding: 12px 20px 15px; }
 .menu .btn.gold { font-size: 27px; padding: 15px 22px 18px; }
 .menu .btn small { margin-left: auto; }
@@ -375,7 +370,7 @@ kbd { display: inline-block; min-width: 21px; text-align: center; font: 400 12px
   .title-card { width: 100%; padding: 20px 14px 14px; }
   .logo .blk { width: 54px; height: 54px; }
   .splash { left: auto; right: -6px; top: auto; bottom: -34px; width: 190px; transform: rotate(-9deg); font-size: calc(var(--fs, 22px) * .72); text-align: right; }
-  .credit { margin: 40px 0 0 4px; } .credit span { font-size: 15px; padding: 5px 16px 6px; white-space: nowrap; }
+  .brand { margin-bottom: 46px; }
   .menu { margin-top: auto; gap: 9px; width: 100%; } .menu .btn { font-size: 18px; padding: 9px 16px 12px; } .menu .btn.gold { font-size: 22px; padding: 11px 18px 14px; }
   .rank-wrap { margin-top: 0; padding-top: 12px; width: 100%; } .rank { width: 100%; }
 }

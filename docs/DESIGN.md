@@ -41,7 +41,7 @@ The owner's brief for 2.8: the game is toys fighting in a toy box, so the interf
 
 - **Trays.** Panels and dialogs are trays of warm white plastic (`#fffaf0`) with a 3 px ink outline, a moulded lip along the bottom and a hard shadow straight down. No blur, glow or soft shadows.
 - **Plastic pieces.** Buttons have a glossy top edge and a thick bottom edge (`inset 0 -5px 0` plus a 3 px hard shadow); they rise a pixel under the pointer and press down 3 px when clicked. Sun yellow (`#ffcb3a`) for the main action, white for the rest, toy red for war. A picked option is pressed in and yellow. Disabled pieces are faded and flat.
-- **Lettering.** Titan One (fat, rounded toy letters) for names, headings, buttons and numbers; Baloo 2 (round and friendly, readable small) for running text and map labels; Gochi Hand, a marker hand, only for the credit on its strip of tape.
+- **Lettering.** Titan One (fat, rounded toy letters) for names, headings, buttons and numbers; Baloo 2 (round and friendly, readable small) for running text and map labels.
 - **The WARBOX logo** is six wooden alphabet blocks (`src/ui/logo.js`), each letter in a nation colour inside a raised frame, tilted and lifted a little differently.
 - **The splash line** (`src/ui/splash.js`) is the owner's list of lines, shuffled so none repeats until all have shown, in yellow with a dark shadow, tilted and bouncing beside the logo. It respects reduced motion.
 - **Big plastic letters for events.** Banners (WAR, TOTAL WAR) and Victory / Defeat are white or yellow Titan One with a fat ink outline and a deep ink bottom edge.

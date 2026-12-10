@@ -2,6 +2,10 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.8.1: a cleaner title screen (December 2026)
+
+- The strip of tape with the creators' names is gone from the title screen. The menu sits a little lower under the logo instead.
+
 ## Warbox 2.8: back in the toy box (December 2026)
 
 Warbox is a war between toys, and now it looks like one again. The interface has been redrawn as toys from the same box as the soldiers, the map sits in a wooden toy chest, and harbours and alliances pay.
