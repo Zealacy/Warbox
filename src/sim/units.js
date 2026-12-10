@@ -642,6 +642,9 @@ export function updateSquads(state, hooks) {
     }
     let tgt = null, place = goalTile === o.route ? blockPlace(state, sq) : null;
     if (place && !P.clearWide(sq.x, sq.y, place.x, place.y, 0.3)) place = null;
+    // a squad well ahead of its place (the block's leader fell behind, or a straggler took over the lead) waits for the
+    // block to come up instead of marching back to it
+    const ahead = place && (place.x - sq.x) * place.L.fx + (place.y - sq.y) * place.L.fy < -1.5;
     if (place) tgt = place;
     else if (goalTile === o.goal && P.clearWide(sq.x, sq.y, o.gx, o.gy, 0.3)) tgt = { x: o.gx, y: o.gy };
     else {
@@ -674,11 +677,12 @@ export function updateSquads(state, hooks) {
     // the leader of an army block eases off while most of the block is out of place
     let ease = 0.35;
     if (o.grp && o.route >= 0 && !place && behind * 2 <= alive && blockBehind(state, sq)) { behind = alive; ease = PATHING.blockEase; }
-    if (behind * 2 > alive && sq.st !== 'rout') {
+    if ((behind * 2 > alive || (alive <= 2 && behind > 0)) && sq.st !== 'rout') {   // a two-gun battery waits for either gun
       sq.wt = (sq.wt || 0) + 1;
       if (sq.wt <= PATHING.waitFor * TICK_RATE) v *= ease;
       else if (sq.wt > (PATHING.waitFor + 3) * TICK_RATE) sq.wt = 0;
     } else sq.wt = 0;
+    if (ahead && sq.st !== 'rout') v = 0;
     const mx = tgt.x - sq.x, my = tgt.y - sq.y, md = Math.sqrt(mx * mx + my * my) || 1;
     if (moveToward(state, sq, tgt.x, tgt.y, v) === 0) {
       // never stall on a corner: fall back to the centre of the next tile on the path
@@ -866,7 +870,7 @@ function attack(state, s, t, b, d, hooks) {
 export function damage(state, t, amount, src, hooks) {
   if (t.hp <= 0) return;
   const jitter = 1 + (next(state.rng) - 0.5) * 2 * DAMAGE_JITTER;
-  const dmg = amount * jitter * TERRAIN_DEFENCE[tileAt(state, t.x, t.y)] * hooks.defenceMult(state, t);
+  const dmg = amount * jitter * TERRAIN_DEFENCE[tileAt(state, t.x, t.y)] * hooks.defenceMult(state, t) * (src && hooks.oathMult ? hooks.oathMult(state, src.n, t.n) : 1);
   t.hp -= dmg; t.hit = 4;
   if (t.n === 0 && src && src.n > 0) { const sq = state._sq.get(t.sq); if (sq) sq.hitAt = state.tick; }
   if (t.hp <= 0) {

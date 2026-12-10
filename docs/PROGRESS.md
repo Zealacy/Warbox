@@ -146,6 +146,16 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - [x] Dated checklist of tells in docs/DESIGN.md, to recheck before any visual change
 - [x] Fixes: PAUSED banner behind the save screen; "1 regions"
 
+## Warbox 2.8 (back in the toy box; harbour and alliance income)
+- [x] styles/game.css rewritten as toy pieces: trays with a moulded lip, chunky buttons that press down, pressed-in picked options, Titan One / Baloo 2 / Gochi Hand; phone layouts kept
+- [x] WARBOX as wooden alphabet blocks (src/ui/logo.js); block-letter favicon
+- [x] Splash line under the logo from the owner's list (src/ui/splash.js): shuffle bag, changes every 9 s or on click, timer cleared when the title closes; credit line on tape, names alternate each time the game opens (localStorage `warbox.creditFirst`)
+- [x] Redrawn resource tokens (src/ui/icons.js)
+- [x] Board: wooden toy chest with brass corners in the margin, rug colour outside it, brighter sea ramp and waves, whiter surf, full-ink coastline; region labels as toy tags in Baloo 2; floating numbers in Titan One
+- [x] Harbours yield gold and food (HARBOUR_YIELD); allies and teammates trade (ALLIANCE.trade, more per age); declaring war on an ally sets `broke`, and the betrayer deals and takes damage at 70% against that nation (units and towns) until peace or a fall; Merchant AIs offer trade alliances
+- [x] HUD: harbour yield in the region panel and build tip, trade per ally and betrayals in the Nations panel, a warning on "Declare war" against an ally, trade in the resource tooltips
+- [x] Movement: squads well ahead of their army-block place wait instead of marching back; two-gun batteries wait for a straggler
+
 ## Verification log
 - `npm test`: determinism, save/load continuation, mirror symmetry (18 maps), command validation (including trade), a four-AI match, an AI duel, the playout buffer under network jitter, and the server's turn and sanitizing logic.
 - Fairness, mirrored AI duels: 80 1v1 games before the economy changes (slot 1 won 41, slot 2 won 39; east side 43, west 37). After the trade and economy changes: 1v1 11 to 9 (median 12.3 min), 2v2 9 to 7 (median 9.7 min).
@@ -175,3 +185,5 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - Warbox 2.5.1 stuck census, four AIs on Medium for 8 minutes, 2 seeds on each map type. Soldiers stuck more than 2.5 tiles from their squad: 68 of 1,129 soldier-seconds (2.5) → 0 of 1,118. Squads that kept their order but did not move in 5 s: 0 of 17,290 squad-seconds. Per-tick local path requests were never refused (8 AIs on Large). An army of 10 squads sent behind mountains through 6 standing squads of its own, 17 orders: everyone gathered after 523 s in total (2.5: 718 s, 2 soldiers left behind).
 - Warbox 2.6: `npm test` passes; the one-file build works. Eight AIs on Large after 6 minutes, render time per frame against 2.5.1: zoomed out 2.1 ms (was 2.3), at zoom 1.2 0.85 ms (was 0.84), while panning 3.2 ms (was 3.7); 60 fps throughout. Browser: title, New game with More options, multiplayer, settings, tutorial coach, region and army panels, nations, pause, victory and defeat, battles in two ages, a match at three zooms, iPhone 13 emulation; no errors.
 - Warbox 2.7: `npm test` passes; the one-file build loads the new fonts from `file://` and starts a match. Browser: title (hover and the list marker), New game with More options in Crimson and Jade, multiplayer, settings, save and load in a match, tutorial coach, region and army panels, trade, an event banner, nations, doctrine, victory and defeat, pause, iPhone 13 emulation (title, setup, match); no errors.
+- Warbox 2.8: `npm test` passes (17 checks), including a new one: a harbour adds its yield, an ally adds its trade, and in a squad duel the betrayer's lead in health falls from 590 to 244, back to fair after peace. Stuck census after the movement fixes: 0 of 3,131 squad-seconds frozen, 0 of 18 soldier-seconds wedged. Pathing benchmark against 2.7: every scenario still arrives 100% with none stranded.
+- Browser (Chromium via Playwright) for 2.8: title (logo blocks, splash, credit), New game with and without More options, settings, multiplayer lobby, tutorial, pause menu, Nations panel with an ally and a betrayal, region panel, victory, the toy chest at far and close zoom; and on a 390 × 844 phone the title, top bar and region panel. No console errors.

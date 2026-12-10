@@ -1,11 +1,11 @@
 // Full-match AI: economy, buildings, ages, army composition, attacks, defence and diplomacy.
 // Deterministic (uses state.rng only) and acts only through commands, like a human player.
-import { ROLES, ROLE_ORDER, RECRUIT, TICK_RATE, AGES, DOCTRINES, BUILDINGS, ECON, PERSONALITIES, DIFFICULTY, FORT, KEEP, DIPLOMACY, TRADE } from '../config.js';
+import { ROLES, ROLE_ORDER, RECRUIT, TICK_RATE, AGES, DOCTRINES, BUILDINGS, ECON, PERSONALITIES, DIFFICULTY, FORT, KEEP, DIPLOMACY, TRADE, ALLIANCE } from '../config.js';
 import { next } from '../core/rng.js';
 import { setMatchAI, issue } from './ai.js';
 import { validate } from './commands.js';
 import { hostile, atWar } from './units.js';
-import { incomeOf, ownedRegions, claimCost, recruitCost, ageCost, canAfford, feed, nameOf, setWar, enemyNearTown, towardCentre, isAdjacentToOwned, has as hasB, freeSlots, econYield } from './world.js';
+import { incomeOf, ownedRegions, claimCost, recruitCost, ageCost, canAfford, feed, nameOf, setWar, enemyNearTown, towardCentre, isAdjacentToOwned, has as hasB, freeSlots, econYield, markBetrayal } from './world.js';
 const m0 = state => state.map;
 
 const power = s => s.hp * ROLES[s.role].dmg / ROLES[s.role].cd / 100;
@@ -330,6 +330,7 @@ function diplomacy(state, N, ai, D, P, ctx) {
     if (reason && (finale || atWarCount(state, N.id) < (ai.personality === 'warlord' ? 2 : 1)) && next(state.rng) < (finale ? 0.8 : DIPLOMACY.declareChance)) {
       const text = say(state, reason, N.id);
       setWar(state, N.id, T.id, true); N.rel[T.id] = T.rel[N.id] = 'war';
+      if (ally) markBetrayal(state, N.id, T.id);
       markWar(state, N, T);
       feed(state, N.id, `${N.name} declares war on ${T.name}: "${text}"`, 'war');
       state.events.push({ type: 'war', a: N.id, b: T.id, reason: `${N.name}: "${text}"` });
@@ -345,6 +346,13 @@ function diplomacy(state, N, ai, D, P, ctx) {
     if (shared && !ally && next(state.rng) < 0.3 * P.allyBias && (!N.offer || N.offer.to !== T.id)) {
       issue(state, { p: N.id, type: 'diplo', target: T.id, action: 'ally' });
       feed(state, N.id, `${N.name} proposes an alliance to ${T.name} against ${shared.name}.`, 'diplo');
+    }
+    // merchants offer alliances for the trade, now and then, to nations they hold nothing against
+    else if (!ally && !grudge && P.allyBias > 1.2 && state.tick > minWarTick && !(ai.asked && ai.asked[T.id] > state.tick)
+      && (!N.offer || N.offer.to !== T.id) && next(state.rng) < 0.25) {
+      ai.asked = ai.asked || {}; ai.asked[T.id] = state.tick + ALLIANCE.offerEvery * TICK_RATE;
+      issue(state, { p: N.id, type: 'diplo', target: T.id, action: 'ally' });
+      feed(state, N.id, `${N.name} wants to trade with ${T.name} and offers an alliance.`, 'diplo');
     }
   }
 }

@@ -1,12 +1,12 @@
 // In-match interface: resources, age, clock, context panel (squads or region), feed, banners, minimap,
 // tooltips and the pause / end / doctrine dialogs. Every disabled button explains why.
 import { ROLES, ROLE_ORDER, ROLE_INFO, UNIT_NAMES, BUILDINGS, AGES, DOCTRINES, NATION_COLORS, TICK_RATE, REGION_YIELD,
-  LEVEL_MULT, RICH_MULT, ECON, DOMINATION, TOTAL_WAR, PERSONALITIES, CAPITAL_INCOME, TRADE } from '../config.js';
+  LEVEL_MULT, RICH_MULT, ECON, DOMINATION, TOTAL_WAR, PERSONALITIES, CAPITAL_INCOME, TRADE, HARBOUR_YIELD, ALLIANCE } from '../config.js';
 import { icon } from './icons.js';
 import { MARGIN } from '../render/terrain.js';
 import { validate } from '../sim/commands.js';
 import { atWar } from '../sim/units.js';
-import { claimCost, buildingCost, recruitCost, ageCost, developCost, nameOf, dominationShare, dominationHold, has, slotsOf, freeSlots, econYield } from '../sim/world.js';
+import { claimCost, buildingCost, recruitCost, ageCost, developCost, nameOf, dominationShare, dominationHold, has, slotsOf, freeSlots, econYield, allied } from '../sim/world.js';
 import { fmtTime } from '../core/util.js';
 import { UNLOCK_NAMES } from '../client/profile.js';
 import { touch } from './device.js';
@@ -14,10 +14,16 @@ import { wearColour } from './theme.js';
 
 const RES = ['food', 'wood', 'gold'];
 const RES_TIP = {
-  food: 'Food feeds your soldiers. Every soldier eats; if food runs out, your army starves. Farmland regions produce it.',
-  wood: 'Wood pays for claiming land, buildings, archers and siege. Forest regions produce it.',
-  gold: 'Gold recruits squads and buys new ages. Hill regions, markets and your capital produce it.',
+  food: 'Food feeds your soldiers. Every soldier eats; if food runs out, your army starves. Farmland, farms and harbours produce it, and allies send some.',
+  wood: 'Wood pays for claiming land, buildings, archers and siege. Forests and lumber mills produce it, and allies send some.',
+  gold: 'Gold recruits squads and buys new ages. Hills, markets, harbours and your capital produce it, and allies send some.',
 };
+// What a harbour brings in at this town, and what one ally sends a nation in its current age.
+const harbourYield = R => Object.fromEntries(Object.entries(HARBOUR_YIELD).map(([k, v]) => [k, v * LEVEL_MULT[R.level]]));
+const allyTrade = N => Object.fromEntries(Object.entries(ALLIANCE.trade).map(([k, v]) => [k, v * (1 + ALLIANCE.perAge * N.age)]));
+const perSec = y => Object.entries(y).map(([k, v]) => `+${v.toFixed(1)} ${k}`).join(', ');
+const tokens = y => Object.entries(y).map(([k, v]) => `<span class="cost">${icon(k, 14)}+${v.toFixed(1)}</span>`).join('');
+const BETRAY = Math.round(ALLIANCE.betrayal * 100);
 const fmt = v => (Math.abs(v) >= 1000 ? (v / 1000).toFixed(1) + 'k' : Math.floor(v).toString());
 const costHtml = c => Object.entries(c).map(([k, v]) => `<span class="cost">${icon(k, 14)}${v}</span>`).join('');
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
@@ -133,7 +139,7 @@ export class Hud {
     const soldiers = st.soldiers.filter(s => s.n === this.me).length;
     this.set('hRes', RES.map(k => {
       const v = inc[k] || 0, low = k === 'food' && v < 0;
-      return `<div class="res tradeable ${low ? 'bad' : ''} ${this.tradeOpen === k ? 'on' : ''}" data-act="tradeopen" data-k="${k}" data-title="${k[0].toUpperCase() + k.slice(1)}" data-tip="${RES_TIP[k]}${k === 'food' ? ` Your army eats ${(inc.upkeep || 0).toFixed(1)} per second.` : ''} Click to trade it away.">${icon(k, 22, 'r-' + k)}<b>${fmt(N.res[k])}</b><small class="${v < 0 ? 'neg' : 'pos'}">${v >= 0 ? '+' : ''}${v.toFixed(1)}</small></div>`;
+      return `<div class="res tradeable ${low ? 'bad' : ''} ${this.tradeOpen === k ? 'on' : ''}" data-act="tradeopen" data-k="${k}" data-title="${k[0].toUpperCase() + k.slice(1)}" data-tip="${RES_TIP[k]}${k === 'food' ? ` Your army eats ${(inc.upkeep || 0).toFixed(1)} per second.` : ''}${inc.allies ? ` Trade with ${plural(inc.allies, 'ally', 'allies')} brings ${(allyTrade(N)[k] * inc.allies).toFixed(1)} per second.` : ''} Click to trade it away.">${icon(k, 22, 'r-' + k)}<b>${fmt(N.res[k])}</b><small class="${v < 0 ? 'neg' : 'pos'}">${v >= 0 ? '+' : ''}${v.toFixed(1)}</small></div>`;
     }).join('') + `<div class="res army tradeable" data-act="selall" data-title="Army" data-tip="Soldiers in your army; the food income shown already pays for them. ${touch() ? 'Tap' : 'Click (or press Q)'} to select every squad.">${icon('people', 22)}<b>${soldiers}</b></div>`);
     // age
     let age = `<div class="age-name">${AGES[N.age].name} Age</div>`;
@@ -207,7 +213,7 @@ export class Hud {
     const slots = slotsOf(st, R);
     if (slots > 1) html += `<div class="slotnote ${slots === 3 ? 'gold' : ''}" data-title="${slots === 3 ? 'Bandit stronghold' : 'Contested ground'}" data-tip="${slots === 3 ? 'The richest prize on the map: this region holds three buildings instead of one. Clear the bandits to claim it.' : 'Land between nations worth fighting over: this region holds two buildings instead of one.'}">${icon('build', 14)} ${slots === 3 ? 'Stronghold' : 'Contested'}: ${slots} building slots</div>`;
     if (!R.capital && (R.buildings.length || slots > 1)) {
-      html += `<div class="blist">` + R.buildings.map(b => `<span data-title="${BUILDINGS[b].name}" data-tip="${BUILDINGS[b].desc}">${icon(b, 16)} ${BUILDINGS[b].name}${ECON[b] ? ` <small>+${econYield(st, R, b).toFixed(1)} ${ECON[b]}/s</small>` : ''}</span>`).join('')
+      html += `<div class="blist">` + R.buildings.map(b => `<span data-title="${BUILDINGS[b].name}" data-tip="${BUILDINGS[b].desc}">${icon(b, 16)} ${BUILDINGS[b].name}${ECON[b] ? ` <small>+${econYield(st, R, b).toFixed(1)} ${ECON[b]}/s</small>` : b === 'harbour' ? ` <small>${perSec(harbourYield(R))}/s</small>` : ''}</span>`).join('')
         + (R.build ? '' : '<span class="empty">' + '<i></i>'.repeat(Math.max(0, slots - R.buildings.length)) + '</span>') + `</div>`;
     }
     if (R.hp > 0 && R.mhp > 0) html += `<div class="bar2" data-title="Walls" data-tip="While the walls stand the town cannot be captured. Siege units wreck walls fastest."><i style="width:${(R.hp / R.mhp * 100).toFixed(0)}%"></i><span>${Math.ceil(R.hp)} / ${Math.ceil(R.mhp)}</span></div>`;
@@ -227,7 +233,7 @@ export class Hud {
         const head = slots === 1 ? 'Build (one per region)' : `Build (${free} of ${slots} slots free)`;
         html += `<div class="sub">${head}</div><div class="row wrap">` + Object.entries(BUILDINGS).filter(([k, B]) => (!B.coastal || M.pier >= 0) && !has(R, k)).map(([k, B]) => {
           const why = validate(st, { p: me, type: 'build', region: rid, kind: k });
-          const adds = ECON[k] ? ` Here: +${econYield(st, R, k).toFixed(1)} ${ECON[k]} per second now.` : '';
+          const adds = ECON[k] ? ` Here: +${econYield(st, R, k).toFixed(1)} ${ECON[k]} per second now.` : k === 'harbour' ? ` Here: ${perSec(harbourYield(R))} per second now.` : '';
           return `<button class="btn sm" data-act="build" data-kind="${k}" ${why ? 'aria-disabled="true"' : ''} data-title="${B.name} (${B.key})" data-tip="${B.desc}${adds}" ${why ? `data-why="${esc(why)}"` : ''}>${icon(k, 18)} ${B.name}<span class="costs">${costHtml(buildingCost(st, me, k))}</span></button>`;
         }).join('') + `</div>`;
       }
@@ -426,7 +432,7 @@ export class Hud {
       // the land in each owner's colour, one pixel a tile, then scaled up smoothly over the map
       const own = document.createElement('canvas'); own.width = m.w; own.height = m.h;
       const og = own.getContext('2d'), img = og.createImageData(m.w, m.h);
-      const water = [72, 132, 176], land = { 2: [236, 214, 150], 3: [146, 196, 108], 4: [98, 160, 84], 5: [184, 196, 118], 6: [160, 164, 170] };
+      const water = [74, 165, 226], land = { 2: [236, 214, 150], 3: [146, 196, 108], 4: [98, 160, 84], 5: [184, 196, 118], 6: [160, 164, 170] };
       for (let i = 0; i < m.w * m.h; i++) {
         const t = m.tiles[i], r = m.region[i], o = r >= 0 ? st.regions[r].owner : 0;
         if (plate) { if (o > 0 && t > 1) { const hex = NATION_COLORS[this.game.colorOf[o] ?? 0].base, n = parseInt(hex.slice(1), 16); img.data.set([(n >> 16) & 255, (n >> 8) & 255, n & 255, t === 6 ? 70 : 150], i * 4); } continue; }
@@ -494,14 +500,17 @@ export class Hud {
       const P = T.ai ? PERSONALITIES[T.ai.personality] : null;
       const mood = T.ai && T.ai.mood && T.ai.mood[me] ? T.ai.mood[me] : '';
       const acts = !T.alive ? '' : rel === 'war' ? `<button class="btn sm" data-act="dip" data-a="peace" data-n="${T.id}">${icon('peace', 16)} Offer peace</button>`
-        : rel === 'ally' ? `<button class="btn sm red" data-act="dip" data-a="war" data-n="${T.id}" data-title="Betray" data-tip="Breaking an alliance makes every nation trust you less.">${icon('war', 16)} Declare war</button>`
-        : `<button class="btn sm red" data-act="dip" data-a="war" data-n="${T.id}">${icon('war', 16)} Declare war</button><button class="btn sm" data-act="dip" data-a="ally" data-n="${T.id}">${icon('ally', 16)} Propose alliance</button>`;
-      return `<div class="nrow"><span class="sw" style="--c:${this.col(T.id).base}"></span><div class="nn"><b>${esc(T.name)}</b><small>${P ? P.label + ', ' : ''}${AGES[T.age].name} Age, ${plural((T.inc && T.inc.regions) || 0, 'region')}</small>${mood ? `<small class="mood">“${esc(mood)}”</small>` : ''}</div><span class="rel ${rel}">${rel === 'war' ? 'At war' : rel === 'ally' ? 'Allied' : rel === 'fallen' ? 'Fallen' : 'At peace'}</span><div class="acts">${acts}</div></div>`;
+        : rel === 'ally' ? `<button class="btn sm red" data-act="dip" data-a="war" data-n="${T.id}" data-title="Break the alliance" data-tip="You lose their trade, and your troops fight ${esc(T.name)} at ${BETRAY}% strength until you make peace or one of you falls. Every other nation trusts you less too.">${icon('war', 16)} Declare war</button>`
+        : `<button class="btn sm red" data-act="dip" data-a="war" data-n="${T.id}">${icon('war', 16)} Declare war</button><button class="btn sm" data-act="dip" data-a="ally" data-n="${T.id}" data-title="Propose alliance" data-tip="Allies trade: each one adds ${perSec(allyTrade(this.N))} a second to your income, more in later ages.">${icon('ally', 16)} Propose alliance</button>`;
+      const trade = allied(st, me, T.id) ? `<div class="trade-line">Trade ${tokens(allyTrade(this.N))} <small>a second</small></div>` : '';
+      const oath = !T.alive ? '' : this.N.broke && this.N.broke[T.id] !== undefined ? `<div class="oath">You broke your alliance: your troops fight them at ${BETRAY}% until you make peace.</div>`
+        : T.broke && T.broke[me] !== undefined ? `<div class="oath">They broke your alliance: their troops fight you at ${BETRAY}% until you make peace.</div>` : '';
+      return `<div class="nrow"><span class="sw" style="--c:${this.col(T.id).base}"></span><div class="nn"><b>${esc(T.name)}</b><small>${P ? P.label + ', ' : ''}${AGES[T.age].name} Age, ${plural((T.inc && T.inc.regions) || 0, 'region')}</small>${mood ? `<small class="mood">“${esc(mood)}”</small>` : ''}${trade}${oath}</div><span class="rel ${rel}">${rel === 'war' ? 'At war' : rel === 'ally' ? 'Allied' : rel === 'fallen' ? 'Fallen' : 'At peace'}</span><div class="acts">${acts}</div></div>`;
     }).join('');
     this.modal(`<h2>Nations</h2>${rows}<div class="col"><button class="btn" data-act="closemodal">Close</button></div>`);
   }
 }
 
 function cap(s) { return s[0].toUpperCase() + s.slice(1); }
-function plural(n, word) { return `${n} ${word}${n === 1 ? '' : 's'}`; }
+function plural(n, word, many = word + 's') { return `${n} ${n === 1 ? word : many}`; }
 function teamLabel(st, team) { return st.nations.filter(N => N.id > 0 && N.team === team).map(N => N.name).join(' & ') || 'Nobody'; }

@@ -2,8 +2,8 @@
 // Also provides the hooks the unit simulation calls into.
 import { TICK_RATE, DT, ROLES, RECRUIT, REINFORCE, AGES, DOCTRINES, START_RES, CAPITAL_INCOME, REGION_YIELD, RICH_MULT,
   LEVEL_MULT, LEVEL_UP_TIME, ECON, ECON_YIELD, OVEREXTEND_FREE, OVEREXTEND_GOLD, CLAIM, STARVE, BUILDINGS, FORT, KEEP, CAPTURE,
-  MILITIA, BANDITS, TOTAL_WAR, DOMINATION, MATCH_LIMIT, PROJECTILE_BY_AGE, PROJECTILE_SPEED, UNDERDOG_AGE_DISCOUNT, WALL_REPAIR, DEVELOP, NATION_SLOTS } from '../config.js';
-import { hostile, spawnSquad, addSoldier, orderSquads, countNear, nearestHostile, freeSlot, unitHp } from './units.js';
+  MILITIA, BANDITS, TOTAL_WAR, DOMINATION, MATCH_LIMIT, PROJECTILE_BY_AGE, PROJECTILE_SPEED, UNDERDOG_AGE_DISCOUNT, WALL_REPAIR, DEVELOP, NATION_SLOTS, HARBOUR_YIELD, ALLIANCE } from '../config.js';
+import { hostile, atWar, spawnSquad, addSoldier, orderSquads, countNear, nearestHostile, freeSlot, unitHp } from './units.js';
 
 export const hooks = {
   event(state, e) { state.events.push(e); },
@@ -39,8 +39,18 @@ export const hooks = {
     if (R && R.owner === t.n && R.hp > 0 && (R.capital || has(R, 'fort'))) return R.capital ? KEEP.defence : FORT.defence;
     return 1;
   },
+  // A nation that broke an alliance fights that nation at ALLIANCE.betrayal strength: it deals that share of its damage,
+  // and takes damage as if its troops had that share of their health.
+  oathMult(state, a, b) {
+    if (a <= 0 || b <= 0) return 1;
+    const A = state.nations[a], B = state.nations[b];
+    if (A && A.broke && A.broke[b]) return ALLIANCE.betrayal;
+    if (B && B.broke && B.broke[a]) return 1 / ALLIANCE.betrayal;
+    return 1;
+  },
   damageStructure(state, rid, dmg, n) {
     const R = state.regions[rid]; if (!R || R.hp <= 0 || !hostile(state, n, R.owner)) return;
+    const A = state.nations[n]; if (A && A.broke && A.broke[R.owner]) dmg *= ALLIANCE.betrayal;
     R.hp -= dmg; R.fight = state.tick;
     if (R.hp <= 0) {
       R.hp = 0;
@@ -163,7 +173,10 @@ export function incomeOf(state, n) {
     if (R.capital) for (const k in CAPITAL_INCOME) inc[k] += CAPITAL_INCOME[k];
     inc[M.type] += REGION_YIELD * LEVEL_MULT[R.level] * (M.rich ? RICH_MULT : 1);
     for (const b of R.buildings) if (ECON[b]) inc[ECON[b]] += econYield(state, R, b);
+    if (R.buildings.includes('harbour')) for (const k in HARBOUR_YIELD) inc[k] += HARBOUR_YIELD[k] * LEVEL_MULT[R.level];
   }
+  const trade = tradeOf(state, n);
+  for (const k in trade) inc[k] += trade[k];
   let mult = (N.ai ? N.ai.income : 1) * (state.totalWar ? TOTAL_WAR.incomeMult : 1);
   inc.food *= mult; inc.wood *= mult * (N.doctrines.includes('industry') ? 1.25 : 1); inc.gold *= mult * (N.doctrines.includes('industry') ? 1.25 : 1);
   let upkeep = 0; for (const s of state.soldiers) if (s.n === n) upkeep += s.militia ? 0 : RECRUIT[s.role].upkeep;
@@ -172,7 +185,29 @@ export function incomeOf(state, n) {
   inc.food -= upkeep;
   inc.gold -= OVEREXTEND_GOLD * Math.max(0, count - OVEREXTEND_FREE);
   inc.regions = count;
+  inc.allies = trade.allies;
   return inc;
+}
+
+// Allies trade: each living ally or teammate adds ALLIANCE.trade per second, more in later ages.
+export const allied = (state, a, b) => {
+  const A = state.nations[a], B = state.nations[b];
+  return !!(A && B && a !== b && a > 0 && b > 0 && B.alive && !atWar(state, a, b) && (A.rel[b] === 'ally' || A.team === B.team));
+};
+export function tradeOf(state, n) {
+  const N = state.nations[n], out = { food: 0, wood: 0, gold: 0, allies: 0 };
+  for (const B of state.nations) if (allied(state, n, B.id)) out.allies++;
+  const m = out.allies * (1 + ALLIANCE.perAge * (N ? N.age : 0));
+  for (const k in ALLIANCE.trade) out[k] = ALLIANCE.trade[k] * m;
+  return out;
+}
+// Declaring war on an ally: the betrayer fights that nation at ALLIANCE.betrayal strength until peace or a fall.
+export function markBetrayal(state, a, b) {
+  const A = state.nations[a]; A.broke = A.broke || {}; A.broke[b] = state.tick;
+  feed(state, a, `${A.name} broke its alliance with ${nameOf(state, b)}. Its troops fight at ${Math.round(ALLIANCE.betrayal * 100)}% against them until they make peace.`, 'war');
+}
+export function forgive(state, a, b) {
+  for (const [X, y] of [[state.nations[a], b], [state.nations[b], a]]) if (X && X.broke && X.broke[y] !== undefined) delete X.broke[y];
 }
 
 // ------------------------------------------------------------ setup
@@ -373,7 +408,8 @@ function transfer(state, R, by) {
 
 export function eliminate(state, n, by) {
   const N = state.nations[n]; if (!N || !N.alive) return;
-  N.alive = false; N.ageUp = null;
+  N.alive = false; N.ageUp = null; N.broke = {};
+  for (const X of state.nations) if (X.broke && X.broke[n] !== undefined) delete X.broke[n];
   for (const R of state.regions) {
     if (R.owner !== n) { if (R.claim && R.claim.by === n) R.claim = null; continue; }
     R.owner = 0; R.capital = false; R.buildings = []; R.build = null; R.queue = []; R.hp = R.mhp = 0; R.capture = null; R.level = 1;

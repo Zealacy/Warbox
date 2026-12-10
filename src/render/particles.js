@@ -91,7 +91,7 @@ export class Particles {
         case 'conf': g.save(); g.globalAlpha = 1 - u * u; g.translate(sx, sy); g.rotate(p.rot + u * 9); g.fillStyle = p.col; g.fillRect(-2.5, -1.5, 5, 3); g.restore(); break;
         case 'text': {
           g.globalAlpha = u > 0.7 ? 1 - (u - 0.7) / 0.3 : 1;
-          g.font = '700 14px Signika, "Trebuchet MS", system-ui, sans-serif'; g.textAlign = 'center'; g.lineJoin = 'round';
+          g.font = '400 15px "Titan One", "Trebuchet MS", system-ui, sans-serif'; g.textAlign = 'center'; g.lineJoin = 'round';
           const yy = sy - 18 - u * 22; g.lineWidth = 3; g.strokeStyle = 'rgba(20,18,26,0.75)'; g.strokeText(p.txt, sx, yy); g.fillStyle = p.col || '#fff'; g.fillText(p.txt, sx, yy);
           g.globalAlpha = 1; break;
         }

@@ -404,20 +404,27 @@ export class Renderer {
     for (const rid of [ui.hoverRegion, ui.region]) if (rid >= 0) this.outlineRegion(g, rid, rid === ui.region ? 'rgba(255,255,255,0.92)' : 'rgba(255,255,255,0.45)', rid === ui.region ? 2.5 : 1.8);
     if (ppt < 16) return;
     const fs = Math.round(Math.min(14, 10 + ppt * 0.1));
-    g.font = `600 ${fs}px Signika, "Trebuchet MS", system-ui, sans-serif`;
-    g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.font = `800 ${fs}px "Baloo 2", "Trebuchet MS", system-ui, sans-serif`;
+    g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round';
     for (const R of state.regions) {
       const M = this.map.regions[R.id];
       const [sx, sy0] = this.toScreen(M.cx, M.cy + 1.25);
       if (sx < -80 || sx > this.w + 80 || sy0 < -40 || sy0 > this.h + 40) continue;
-      const sy = Math.round(sy0), name = M.name, tw = g.measureText(name).width, h = fs + 9, w = Math.round(tw + h + 12 + (M.rich ? 12 : 0));
-      const own = R.owner > 0 ? NATION_COLORS[this.colorOf[R.owner] ?? 0] : null, x0 = Math.round(sx - w / 2), y0 = sy - h / 2;
-      // a flat plaque with a hard edge below, like the interface: the owner's colour, deepened, or sea blue for neutral land
-      g.fillStyle = 'rgba(11,22,34,0.85)'; g.fillRect(x0 - 1, y0 - 1, w + 2, h + 3);
-      g.fillStyle = own ? shade(own.base, -0.22) : '#172c40'; g.fillRect(x0, y0, w, h);
-      yieldIcon(g, M.type, x0 + h / 2 + 2, sy, h - 6);
-      g.fillStyle = '#ffffff'; g.fillText(name, x0 + h + 4, sy + 1);
-      if (M.rich) { g.fillStyle = '#e9b949'; star(g, x0 + w - 11, sy, 4.6); }
+      const sy = Math.round(sy0), name = M.name, tw = g.measureText(name).width, h = fs + 10, w = Math.round(tw + h + 13 + (M.rich ? 13 : 0));
+      const own = R.owner > 0 ? NATION_COLORS[this.colorOf[R.owner] ?? 0] : null, x0 = Math.round(sx - w / 2), y0 = sy - h / 2, rr = h / 2;
+      // a little plastic tag: ink rim with a hard lip below, the owner's colour (cream for land nobody holds), a glossy
+      // top edge, the yield token in a white button and the name in outlined lettering
+      g.fillStyle = INK; g.beginPath(); g.roundRect(x0 - 2, y0 - 2, w + 4, h + 6, rr + 2); g.fill();
+      g.fillStyle = own ? own.base : CREAM; g.beginPath(); g.roundRect(x0, y0, w, h, rr); g.fill();
+      g.fillStyle = own ? 'rgba(0,0,0,0.16)' : 'rgba(150,110,60,0.18)'; g.beginPath(); g.roundRect(x0, y0 + h - 4, w, 4, [0, 0, rr, rr]); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.roundRect(x0 + rr * 0.8, y0 + 2, w - rr * 1.6, 2.5, 1.25); g.fill();
+      g.fillStyle = '#fffaf0'; g.beginPath(); g.arc(x0 + rr + 1, sy, rr - 2.5, 0, 6.283); g.fill();
+      yieldIcon(g, M.type, x0 + rr + 1, sy, h - 7);
+      const tx = x0 + h + 5, ty = sy + 1.5;
+      if (own) { g.strokeStyle = shade(own.base, -0.55); g.lineWidth = 3.2; g.strokeText(name, tx, ty); g.fillStyle = '#ffffff'; }
+      else g.fillStyle = INK;
+      g.fillText(name, tx, ty);
+      if (M.rich) { g.fillStyle = '#ffd24a'; g.strokeStyle = INK; g.lineWidth = 1.5; star(g, x0 + w - 12, sy, 5); }
     }
   }
   outlineRegion(g, rid, col, lw) {
@@ -538,7 +545,7 @@ export class Renderer {
     g.fillStyle = '#3a3346'; g.beginPath(); g.roundRect(0.5, by + 1.5, w, 3, 1.5); g.fill();
     const hp = frac > 0.5 ? ['#a6f59a', '#4fc25a'] : frac > 0.25 ? ['#ffe48a', '#e8b021'] : ['#ffa595', '#e0443e'];
     g.fillStyle = grad(hp[1], () => { const c = g.createLinearGradient(0, by + 1.5, 0, by + 4.5); c.addColorStop(0, hp[0]); c.addColorStop(1, hp[1]); return c; }); g.beginPath(); g.roundRect(0.5, by + 1.5, Math.max(1.5, w * frac), 3, 1.5); g.fill();
-    if (sq.militia) { g.fillStyle = CREAM; g.strokeStyle = INK; g.lineWidth = 2.5; g.font = '700 9px Signika, system-ui, sans-serif'; g.strokeText('M', w - 7, top + 6); g.fillText('M', w - 7, top + 6); }
+    if (sq.militia) { g.fillStyle = CREAM; g.strokeStyle = INK; g.lineWidth = 2.5; g.font = '800 10px "Baloo 2", system-ui, sans-serif'; g.strokeText('M', w - 7, top + 6); g.fillText('M', w - 7, top + 6); }
     g.restore();
   }
 }
@@ -546,7 +553,7 @@ export class Renderer {
 function star(g, x, y, r) {
   g.beginPath();
   for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * 0.45 : r; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
-  g.closePath(); g.fill();
+  g.closePath(); g.fill(); if (g.lineWidth > 0 && g.strokeStyle === INK.toLowerCase()) g.stroke();
 }
 // the resource tokens from the interface, as images (vector shapes as a fallback until they have loaded)
 const TOKEN_IMG = {};

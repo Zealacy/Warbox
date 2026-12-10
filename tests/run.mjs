@@ -8,8 +8,8 @@ import { serialize, deserialize, checksum } from '../src/sim/state.js';
 import { mirrorsOf } from '../src/sim/mapgen.js';
 import { validate } from '../src/sim/commands.js';
 import { atWar, spawnSquad } from '../src/sim/units.js';
-import { TICK_RATE, ECON_YIELD, LEVEL_MULT } from '../src/config.js';
-import { incomeOf } from '../src/sim/world.js';
+import { TICK_RATE, ECON_YIELD, LEVEL_MULT, HARBOUR_YIELD, ALLIANCE } from '../src/config.js';
+import { incomeOf, hooks } from '../src/sim/world.js';
 import { NetSession } from '../src/net/client.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -108,6 +108,42 @@ await check('a few regions hold two or three buildings; farms, mills and markets
   const back = deserialize(JSON.stringify(old));
   assert(back.regions[one.id].buildings.join() === 'lumber' && back.regions.every(R => Array.isArray(R.buildings)), 'an older save lost its buildings');
   return `strongholds/two-slot regions per map: ${seen.join(' ')}`;
+});
+
+await check('harbours earn, allies trade, and a betrayer fights its old ally at 70%', () => {
+  const st = createMatch({ seed: 'oath', mode: 'sp', size: 'small', players: [{ name: 'Me', human: true, team: 1 }, ...ais(2).map((p, i) => ({ ...p, team: i + 2 }))] });
+  const N = st.nations[1], cap = st.regions[N.capital];
+  // a harbour adds gold and food, scaled by the town's level
+  const g0 = incomeOf(st, 1); cap.buildings.push('harbour'); const g1 = incomeOf(st, 1);
+  assert(Math.abs(g1.gold - g0.gold - HARBOUR_YIELD.gold * LEVEL_MULT[cap.level]) < 1e-9 && Math.abs(g1.food - g0.food - HARBOUR_YIELD.food * LEVEL_MULT[cap.level]) < 1e-9, `a harbour should add ${HARBOUR_YIELD.gold} gold and ${HARBOUR_YIELD.food} food a second (x town level)`);
+  cap.buildings.pop();
+  // an alliance adds trade income to both sides
+  const a0 = incomeOf(st, 1).gold, b0 = incomeOf(st, 2).gold;
+  run(st, 2, s => s.tick === st.tick ? [{ p: 1, type: 'diplo', target: 2, action: 'ally' }] : null);
+  run(st, 2, s => s.tick === st.tick ? [{ p: 2, type: 'diplo', target: 1, action: 'accept' }] : null);
+  assert(N.rel[2] === 'ally', 'the alliance did not form');
+  const a1 = incomeOf(st, 1), b1 = incomeOf(st, 2).gold;
+  assert(a1.allies === 1 && Math.abs(a1.gold - a0 - ALLIANCE.trade.gold) < 0.5 && b1 - b0 > ALLIANCE.trade.gold * 0.7, `allies should trade: gold ${a0.toFixed(2)} -> ${a1.gold.toFixed(2)}, theirs ${b0.toFixed(2)} -> ${b1.toFixed(2)}`);
+  // declaring war on that ally: 70% damage dealt, damage taken as if at 70% health
+  run(st, 2, s => s.tick === st.tick ? [{ p: 1, type: 'diplo', target: 2, action: 'war' }] : null);
+  assert(N.broke && N.broke[2] !== undefined && incomeOf(st, 1).allies === 0, 'the betrayal was not recorded, or trade went on in war');
+  assert(Math.abs(hooks.oathMult(st, 1, 2) - 0.7) < 1e-9 && Math.abs(hooks.oathMult(st, 2, 1) - 1 / 0.7) < 1e-9 && hooks.oathMult(st, 1, 3) === 1 && hooks.oathMult(st, 3, 1) === 1, 'betrayal should only weaken the betrayer against its old ally');
+  // a real fight: the same two squads trade blows, with and without the betrayal
+  const duel = broken => {
+    const s2 = deserialize(serialize(st)); if (!broken) s2.nations[1].broke = {};
+    const M = s2.map.regions[s2.nations[1].capital], x = M.cx + 3, y = M.cy + 3;
+    const mine = spawnSquad(s2, 1, 'line', x, y, {}), theirs = spawnSquad(s2, 2, 'line', x + 0.6, y, {});
+    run(s2, 4 * TICK_RATE);
+    const hp = n => s2.soldiers.filter(u => u.sq === (n === 1 ? mine.id : theirs.id)).reduce((a, u) => a + u.hp, 0);
+    return hp(1) - hp(2);
+  };
+  const fair = duel(false), betrayed = duel(true);
+  assert(betrayed < fair, `the betrayer should come off worse: health lead ${fair.toFixed(0)} fair vs ${betrayed.toFixed(0)} after betrayal`);
+  // peace lifts it
+  run(st, 2, s => s.tick === st.tick ? [{ p: 1, type: 'diplo', target: 2, action: 'peace' }] : null);
+  run(st, 2, s => s.tick === st.tick ? [{ p: 2, type: 'diplo', target: 1, action: 'accept' }] : null);
+  assert(!atWar(st, 1, 2) && hooks.oathMult(st, 1, 2) === 1, 'peace should end the betrayal penalty');
+  return `trade +${ALLIANCE.trade.gold} gold/s per ally; duel health lead ${fair.toFixed(0)} fair, ${betrayed.toFixed(0)} betrayed`;
 });
 
 await check('commands are validated with a reason', () => {

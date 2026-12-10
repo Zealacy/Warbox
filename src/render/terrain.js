@@ -4,7 +4,7 @@
 // the board at any scale: once into a plate for far views, and again into sharp chunks when zoomed in.
 // The territory layer (coloured fills and borders) is painted the same way.
 import { T, NATION_COLORS } from '../config.js';
-import { INK, LAND, WATER, TREE, TABLE, rgba, shade } from './palette.js';
+import { INK, LAND, WATER, TREE, TABLE, CHEST, rgba, shade } from './palette.js';
 import { lattice } from '../core/rng.js';
 
 export const TILE = 28;     // plate pixels per tile
@@ -16,7 +16,7 @@ const FACE = 9;             // height of the cliff under south-facing coasts
 const X = x => (x + MARGIN) * TILE, Y = y => (y + MARGIN) * TILE;
 const TAU = Math.PI * 2;
 
-const WATER_RAMP = ['#6eaad0', '#5e9cc6', '#528fbb', '#4884b0', '#3f79a5', '#386f9b', '#33668f', '#2f5e85', '#2b557a', '#274d6f', '#234664', '#203f5a'];
+const WATER_RAMP = ['#7fd0f2', '#6cc4ee', '#5db8ea', '#51ade6', '#47a2e0', '#3f98da', '#3a8fd4', '#3687cd', '#3380c6', '#317abf', '#2f75b9', '#2e71b4'];
 const GROUND = {
   [T.SAND]: '#f0d58f', [T.PLAINS]: '#8fd067', [T.FOREST]: '#62ad4e', [T.HILLS]: '#b7c66a', [T.MOUNTAIN]: '#a7ae8a',
 };
@@ -163,14 +163,14 @@ export function paintBoard(g, map, x0, y0, x1, y1) {
 
   g.drawImage(P.water, 0, 0, W, H);
   waves(g, P, tx0, ty0, tx1, ty1);
-  frame(g, W, H, x0, y0, x1, y1);
+  frame(g, P, W, H, x0, y0, x1, y1);
   if (tx0 > tx1 || ty0 > ty1) return;
 
   const { shape, cliff, outline, cliffLine, coast } = landPaths(P, tx0, ty0, tx1, ty1);
   // shadow of the land on the water, then surf along the shore
-  g.fillStyle = 'rgba(14,38,92,0.26)'; g.fill(coast);
-  g.strokeStyle = 'rgba(255,255,255,0.08)'; g.lineWidth = 13; g.stroke(outline);
-  g.strokeStyle = 'rgba(232,244,250,0.5)'; g.lineWidth = 5; g.stroke(outline);
+  g.fillStyle = 'rgba(16,48,120,0.24)'; g.fill(coast);
+  g.strokeStyle = 'rgba(255,255,255,0.16)'; g.lineWidth = 14; g.stroke(outline);
+  g.strokeStyle = 'rgba(244,252,255,0.75)'; g.lineWidth = 5.5; g.stroke(outline);
   // cliffs: earth with a darker foot
   g.fillStyle = LAND.cliff; g.fill(cliff);
   g.save(); g.clip(cliff); g.strokeStyle = LAND.cliffDark; g.lineWidth = 7; g.stroke(cliffLine);
@@ -181,7 +181,7 @@ export function paintBoard(g, map, x0, y0, x1, y1) {
   g.drawImage(P.ground, X(0), Y(0), w * TILE, h * TILE);
   groundDetail(g, P, tx0, ty0, tx1, ty1);
   g.restore();
-  g.strokeStyle = rgba(INK, 0.82); g.lineWidth = 2.2; g.stroke(outline);
+  g.strokeStyle = INK; g.lineWidth = 2.6; g.stroke(outline);
 
   // trees, hills, mountains and the rest, back to front
   const { items, ys } = P, lo = lower(ys, y0 - 0.6 * TILE), hiY = y1 + 2.7 * TILE, ax0 = x0 - 1.9 * TILE, ax1 = x1 + 1.9 * TILE;
@@ -251,30 +251,95 @@ function edges(out, cl, L, x, y, px, py, n, s, wv, e) {
   if (s && wv) { arc(out, px + r, py + T1 - r, Math.PI / 2, Math.PI); arc(cl, px + r, py + T1 - r + FACE, Math.PI / 2, Math.PI); cl.moveTo(px, py + T1 - r); cl.lineTo(px, py + T1 - r + FACE); }
 }
 
-// Round the map the sea runs on and fades into the dark of the table: no box, no frame.
-function frame(g, W, H, x0, y0, x1, y1) {
-  const m = MARGIN * TILE;
-  if (x0 >= m && y0 >= m && x1 <= W - m && y1 <= H - m) return;   // the window is all map
-  const f = m, edge = (gx0, gy0, gx1, gy1, x, y, w, h) => {
+// The toy chest round the map: a band of rug, then the chest's wooden rim with mitred corners and brass caps, then its
+// inner walls dropping down to the water (in shade along the top and left, lit along the bottom and right), and the
+// walls' shadow on the water inside.
+const FLOOR = 14, RIM = 44, SHADOW = 22;
+function frame(g, P, W, H, x0, y0, x1, y1) {
+  const m = MARGIN * TILE, o = FLOOR, r = FLOOR + RIM;
+  if (x0 >= m + SHADOW && y0 >= m + SHADOW && x1 <= W - m && y1 <= H - m) return;   // the window is all map
+  g.save();
+  // the chest's shadow on the water along the far walls
+  for (const [gx0, gy0, gx1, gy1, x, y, w, h] of [[0, m, 0, m + SHADOW, m, m, W - 2 * m, SHADOW], [m, 0, m + SHADOW, 0, m, m, SHADOW, H - 2 * m]]) {
     const gr = g.createLinearGradient(gx0, gy0, gx1, gy1);
-    gr.addColorStop(0, rgba(TABLE, 0)); gr.addColorStop(0.4, rgba(TABLE, 0.18)); gr.addColorStop(0.75, rgba(TABLE, 0.6)); gr.addColorStop(1, TABLE);
+    gr.addColorStop(0, 'rgba(20,30,80,0.34)'); gr.addColorStop(1, 'rgba(20,30,80,0)');
     g.fillStyle = gr; g.fillRect(x, y, w, h);
-  };
-  edge(0, f, 0, 0, 0, 0, W, f); edge(0, H - f, 0, H, 0, H - f, W, f);
-  edge(f, 0, 0, 0, 0, 0, f, H); edge(W - f, 0, W, 0, W - f, 0, f, H);
+  }
+  // the rug, and the chest's shadow on it down and to the right
+  const ring = (a, b) => { const p = new Path2D(); p.rect(a, a, W - 2 * a, H - 2 * a); p.rect(b, b, W - 2 * b, H - 2 * b); return p; };
+  g.fillStyle = TABLE; g.fill(ring(0, o), 'evenodd');
+  g.fillStyle = 'rgba(20,14,34,0.35)'; g.fillRect(o + 10, H - o, W - 2 * o, 7); g.fillRect(W - o, o + 10, 7, H - 2 * o);
+  // the inner walls, as four trapezoids meeting at the corners
+  const wall = (pts, fill) => { g.beginPath(); g.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]); g.closePath(); g.fillStyle = fill; g.fill(); };
+  wall([r, r, W - r, r, W - m, m, m, m], CHEST.wallShade);
+  wall([r, r, m, m, m, H - m, r, H - r], shade(CHEST.wallShade, 0.12));
+  wall([W - r, r, W - r, H - r, W - m, H - m, W - m, m], CHEST.wallLit);
+  wall([r, H - r, W - r, H - r, W - m, H - m, m, H - m], shade(CHEST.wallLit, 0.14));
+  g.strokeStyle = rgba(INK, 0.35); g.lineWidth = 1.5; g.beginPath();
+  for (const [ax, ay, bx, by] of [[r, r, m, m], [W - r, r, W - m, m], [r, H - r, m, H - m], [W - r, H - r, W - m, H - m]]) { g.moveTo(ax, ay); g.lineTo(bx, by); }
+  g.stroke();
+  // plank lines along the inner walls
+  g.strokeStyle = rgba(INK, 0.16); g.lineWidth = 1.4; g.beginPath();
+  g.moveTo(r + 8, r + 11); g.lineTo(W - r - 8, r + 11); g.moveTo(r + 11, r + 8); g.lineTo(r + 11, H - r - 8);
+  g.moveTo(r + 8, H - r - 11); g.lineTo(W - r - 8, H - r - 11); g.moveTo(W - r - 11, r + 8); g.lineTo(W - r - 11, H - r - 8);
+  g.stroke();
+  // the rim: four boards with long grain, mitred at the corners
+  g.fillStyle = CHEST.rim; g.fill(ring(o, r), 'evenodd');
+  g.save(); g.clip(ring(o, r), 'evenodd');
+  g.strokeStyle = CHEST.grain; g.lineWidth = 2; g.beginPath();
+  for (let k = 0; k < 120; k++) {
+    const t = o + 7 + P.rnd(k, 3, 9) * (RIM - 14), len = 70 + P.rnd(k, 2, 4) * 200, side = k % 4;
+    const along = P.rnd(k, 1, 4) * ((side < 2 ? W : H) - len);
+    const wob = (P.rnd(k, 7, 4) - 0.5) * 4;
+    if (side === 0) { g.moveTo(along, t); g.bezierCurveTo(along + len / 3, t + wob, along + 2 * len / 3, t - wob, along + len, t); }
+    else if (side === 1) { g.moveTo(along, H - t); g.bezierCurveTo(along + len / 3, H - t + wob, along + 2 * len / 3, H - t - wob, along + len, H - t); }
+    else if (side === 2) { g.moveTo(t, along); g.bezierCurveTo(t + wob, along + len / 3, t - wob, along + 2 * len / 3, t, along + len); }
+    else { g.moveTo(W - t, along); g.bezierCurveTo(W - t + wob, along + len / 3, W - t - wob, along + 2 * len / 3, W - t, along + len); }
+  }
+  g.stroke();
+  // knots here and there
+  g.fillStyle = CHEST.rimDark;
+  for (let k = 0; k < 14; k++) { const side = k % 4, a = 120 + P.rnd(k, 11, 4) * ((side < 2 ? W : H) - 240), t = o + 12 + P.rnd(k, 12, 4) * (RIM - 24);
+    const [kx, ky] = side === 0 ? [a, t] : side === 1 ? [a, H - t] : side === 2 ? [t, a] : [W - t, a];
+    g.beginPath(); g.ellipse(kx, ky, side < 2 ? 5 : 2.6, side < 2 ? 2.6 : 5, 0, 0, TAU); g.fill(); }
+  // light along the outer top and left edges, shade along the inner ones
+  g.fillStyle = rgba(CHEST.rimLight, 0.9); g.fillRect(o, o, W - 2 * o, 5); g.fillRect(o, o, 5, H - 2 * o);
+  g.fillStyle = rgba(CHEST.rimDark, 0.8); g.fillRect(o, H - o - 6, W - 2 * o, 6); g.fillRect(W - o - 6, o, 6, H - 2 * o);
+  g.restore();
+  g.strokeStyle = INK; g.lineWidth = 2; g.beginPath();
+  for (const [ax, ay, bx, by] of [[o, o, r, r], [W - o, o, W - r, r], [o, H - o, r, H - r], [W - o, H - o, W - r, H - r]]) { g.moveTo(ax, ay); g.lineTo(bx, by); }
+  g.stroke();
+  g.lineWidth = 4; g.strokeRect(o, o, W - 2 * o, H - 2 * o);
+  g.lineWidth = 3; g.strokeRect(r, r, W - 2 * r, H - 2 * r);
+  g.strokeRect(m, m, W - 2 * m, H - 2 * m);
+  // brass caps on the four corners, with rivets
+  for (const [cx, cy, sx, sy] of [[o, o, 1, 1], [W - o, o, -1, 1], [o, H - o, 1, -1], [W - o, H - o, -1, -1]]) {
+    const a = 62, b = 26;
+    g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + sx * a, cy); g.arcTo(cx + sx * a, cy + sy * b, cx + sx * (a - b), cy + sy * b, b / 2);
+    g.lineTo(cx + sx * b, cy + sy * b); g.lineTo(cx + sx * b, cy + sy * (a - b));
+    g.arcTo(cx + sx * b, cy + sy * a, cx, cy + sy * a, b / 2); g.lineTo(cx, cy + sy * a); g.closePath();
+    g.fillStyle = CHEST.brass; g.fill();
+    g.strokeStyle = INK; g.lineWidth = 3; g.stroke();
+    g.strokeStyle = rgba(CHEST.brassLight, 0.95); g.lineWidth = 2.5; g.beginPath(); g.moveTo(cx + sx * 6, cy + sy * 5); g.lineTo(cx + sx * (a - 12), cy + sy * 5); g.moveTo(cx + sx * 5, cy + sy * 6); g.lineTo(cx + sx * 5, cy + sy * (a - 12)); g.stroke();
+    for (const [rx, ry] of [[b / 2 + 2, b / 2 + 2], [a - 14, b / 2], [b / 2, a - 14]]) {
+      g.beginPath(); g.arc(cx + sx * rx, cy + sy * ry, 3.6, 0, TAU); g.fillStyle = CHEST.brassDark; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.5; g.stroke();
+      g.beginPath(); g.arc(cx + sx * rx - 1, cy + sy * ry - 1, 1.3, 0, TAU); g.fillStyle = CHEST.brassLight; g.fill();
+    }
+  }
+  g.restore();
 }
 
 function waves(g, P, tx0, ty0, tx1, ty1) {
   const { w, h, dist, rnd } = P;
-  g.lineWidth = 1.6; g.strokeStyle = rgba('#a6cbe4', 0.5);
+  g.lineWidth = 2.2; g.strokeStyle = rgba(WATER.wave, 0.8);
   g.beginPath();
   for (let y = Math.max(0, ty0); y <= Math.min(h - 1, ty1); y++) for (let x = Math.max(0, tx0); x <= Math.min(w - 1, tx1); x++) {
-    const i = y * w + x; if (dist[i] < 3 || rnd(x, y, 2) > 0.075) continue;
+    const i = y * w + x; if (dist[i] < 3 || rnd(x, y, 2) > 0.09) continue;
     const px = X(x) + rnd(x, y, 3) * TILE * 0.5, py = Y(y) + 6 + rnd(x, y, 4) * TILE * 0.7;
-    g.moveTo(px, py); g.quadraticCurveTo(px + 5, py - 2.2, px + 10, py); g.quadraticCurveTo(px + 15, py + 2.2, px + 20, py);
+    g.moveTo(px, py); g.quadraticCurveTo(px + 5, py - 3.2, px + 10, py); g.quadraticCurveTo(px + 15, py + 3.2, px + 20, py);
   }
   g.stroke();
-  g.fillStyle = 'rgba(255,255,255,0.2)';
+  g.fillStyle = 'rgba(255,255,255,0.32)';
   for (let y = Math.max(0, ty0); y <= Math.min(h - 1, ty1); y++) for (let x = Math.max(0, tx0); x <= Math.min(w - 1, tx1); x++) {
     const i = y * w + x; if (dist[i] < 2 || rnd(x, y, 5) > 0.08) continue;
     const px = X(x) + 4 + rnd(x, y, 6) * 20, py = Y(y) + 4 + rnd(x, y, 7) * 20;

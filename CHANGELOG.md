@@ -2,6 +2,24 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.8: back in the toy box (December 2026)
+
+Warbox is a war between toys, and now it looks like one again. The interface has been redrawn as toys from the same box as the soldiers, the map sits in a wooden toy chest, and harbours and alliances pay.
+
+- **Chunky toy buttons.** Every button is a thick plastic piece with a black outline and a heavy bottom edge that presses down when you click it: sunny yellow for the main action, white for the rest, red for war. An option you have picked stays pressed in and turns yellow.
+- **Toy lettering.** Titan One, fat and round like toy letters, for names, headings, buttons and numbers, and the round, friendly Baloo 2 for everything else.
+- **A logo made of alphabet blocks.** WARBOX is spelled out in wooden toy blocks, each letter painted in a nation colour and set down a little crooked. Point at one and it hops.
+- **A different yellow line under the logo each time,** bouncing like the ones in Minecraft. It changes every nine seconds, or straight away when you click it.
+- **The credit is written on a strip of tape:** "A game created by Colin Parish and Ben Barnhart". The two names swap places each time you open the game.
+- **Panels are plastic trays** in warm white with a thick outline and a moulded lip.
+- **The map sits in a wooden toy chest** with brass corners, standing on a rug. The sea is a brighter toy blue with more waves and whiter surf, and coasts have a firmer ink outline.
+- **Region labels are little plastic tags** in the owner's colour, or cream for unclaimed land, with the resource token in a white button.
+- **Redrawn resource tokens:** a wheat sheaf tied with a red band, a stack of three logs with a leaf, and a crowned gold coin on a pile of coins.
+- **Harbours earn money.** A harbour brings in 0.5 gold and 0.3 food a second at a level 1 town, more as the town grows.
+- **Allies trade.** Every ally (or teammate) adds 1.2 gold, 0.6 food and 0.6 wood a second to your income, 30% more for each age past the first. The Nations panel shows what each ally sends, and the resource tooltips show your total. Merchant AIs sometimes offer an alliance to trade.
+- **Breaking an alliance has a price.** Declare war on an ally and your troops fight that nation at 70% strength: they deal 70% of their damage to it and take damage as if they had 70% of their health, and the same goes for attacks on its towns. It lasts until you make peace or one of you falls. The AI pays the same price when it turns on its allies. The Nations panel warns you before you do it and shows who broke an alliance with whom.
+- **Movement fixes.** In a big army ordered somewhere, squads that had marched ahead of their place no longer walk back and forth; they wait for the others to catch up. In two-gun batteries the gun in front waits for the one behind.
+
 ## Warbox 2.7: menus that look like Warbox (December 2026)
 
 The 2.5 and 2.6 menus followed the look that AI-made apps share: a cream page, a serif title, dark rounded buttons, thin grey borders, soft shadows, little capital-letter labels, pill-shaped badges, blurred backgrounds and the Inter typeface. 2.7 replaces all of that with choices taken from the game itself.

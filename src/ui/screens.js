@@ -4,6 +4,8 @@ import { icon } from './icons.js';
 import { listSaves, deleteSave, exportSave, importSave } from '../client/save.js';
 import { profile, rankOf, unlocked, unlockRank, UNLOCK_NAMES } from '../client/profile.js';
 import { wearColour } from './theme.js';
+import { blockLogo } from './logo.js';
+import { nextSplash, splashSize, credit } from './splash.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 // The colours rivals get, in order: every nation colour but the player's.
@@ -13,7 +15,7 @@ const seg = (name, opts, cur) => `<div class="seg" data-seg="${name}">${opts.map
 
 // Little painted previews of each map type for the setup screen.
 function mapArt(k) {
-  const sea = '<rect width="120" height="68" fill="#3a6d96"/>', dark = '#4f8f4a', edge = 'rgba(11,22,34,.7)';
+  const sea = '<rect width="120" height="68" fill="#47a2e0"/>', dark = '#3e9a46', edge = '#231d2e';
   const defs = '';
   const hill = (x, y) => `<path d="M${x - 6} ${y}q6 -7 12 0z" fill="#b9cf8a" stroke="${edge}" stroke-width=".7"/>`;
   const tree = (x, y) => `<circle cx="${x}" cy="${y}" r="2.4" fill="${dark}" stroke="${edge}" stroke-width=".6"/>`;
@@ -37,8 +39,9 @@ function nextUnlock(p, level) {
 
 export class Screens {
   constructor(root, app) { this.root = root; this.app = app; this.setup = { size: 'medium', type: 'continent', rivals: 3, difficulty: 'normal', victory: 'conquest', color: 1, personalities: Array(7).fill('random'), seed: '' }; }
-  clear() { const t = document.getElementById('sTip'); if (t) t.classList.remove('on'); this.root.innerHTML = ''; this.root.className = ''; document.body.classList.remove('screen-open'); }
+  clear() { this.stopSplash(); const t = document.getElementById('sTip'); if (t) t.classList.remove('on'); this.root.innerHTML = ''; this.root.className = ''; document.body.classList.remove('screen-open'); }
   show(html, cls = '') {
+    this.stopSplash();
     const t = document.getElementById('sTip'); if (t) t.classList.remove('on');
     const g = this.app.game, inMatch = g && !g.options.attract && g.me > 0;   // over a match: that match's colour, else the one picked in setup
     wearColour(inMatch ? g.colorOf[g.me] : this.setup.color);
@@ -72,20 +75,30 @@ export class Screens {
     const next = nextUnlock(p, rank.level);
     this.show(`
       <div class="title-card">
-        <div class="logo"><h1>WARBOX</h1></div>
-        <div class="tagline">A war of nations fought in a toy box.<br>Swords to tanks in fifteen minutes.</div>
-        <div class="menu list">
+        <div class="brand">
+          <h1 class="logo" aria-label="Warbox">${blockLogo('WARBOX')}</h1>
+          <button class="splash" type="button" aria-live="polite" aria-label="Show another line"></button>
+        </div>
+        <div class="credit"><span>${credit()}</span></div>
+        <div class="menu">
           <button class="btn gold" data-go="setup">Single player</button>
           <button class="btn" data-go="mp">Multiplayer</button>
-          <button class="btn" data-go="tutorial">Tutorial <small>5 minutes</small></button>
+          <button class="btn" data-go="tutorial">Tutorial <small>5 min</small></button>
           <button class="btn" data-go="load" ${hasSave ? '' : 'aria-disabled="true" data-title="No saves yet" data-tip="Your games are saved automatically every minute and when you choose Save in the pause menu."'}>Load game${hasSave ? '' : ' <small>No saves yet</small>'}</button>
           <button class="btn" data-go="settings">Settings</button>
         </div>
-        <div class="rank" data-title="Commander rank" data-tip="You earn rank by playing matches; winning earns more. Ranks unlock new map types and larger maps. Nothing you unlock makes an army stronger.">
+        <div class="rank-wrap"><div class="card rank" data-title="Commander rank" data-tip="You earn rank by playing matches; winning earns more. Ranks unlock new map types and larger maps. Nothing you unlock makes an army stronger.">
           <b>${icon('crown', 18)} Rank ${rank.level}</b><span class="xpbar"><i style="width:${rank.frac * 100}%"></i></span>
-          <span>${p.wins} ${p.wins === 1 ? 'win' : 'wins'} from ${p.matches} ${p.matches === 1 ? 'match' : 'matches'}.${next ? ` Rank ${next.rank} unlocks ${next.names}.` : ''}</span></div>
+          <span>${p.wins} ${p.wins === 1 ? 'win' : 'wins'} from ${p.matches} ${p.matches === 1 ? 'match' : 'matches'}.${next ? ` Rank ${next.rank} unlocks ${next.names}.` : ''}</span></div></div>
       </div>`, 'title');
+    // the splash line: a new one every nine seconds, or straight away when clicked
+    const el = this.root.querySelector('.splash');
+    const put = fresh => { const t = nextSplash(); el.style.setProperty('--fs', splashSize(t) + 'px'); el.innerHTML = `<span>${esc(t)}</span>`; el.classList.toggle('fresh', fresh); };
+    put(false);
+    el.onclick = e => { e.stopPropagation(); this.app.audio.ui('tap'); put(true); clearInterval(this.splashTimer); this.splashTimer = setInterval(() => put(true), 9000); };
+    this.splashTimer = setInterval(() => put(true), 9000);
   }
+  stopSplash() { clearInterval(this.splashTimer); this.splashTimer = 0; }
 
   renderSetup() {
     const s = this.setup, p = profile();

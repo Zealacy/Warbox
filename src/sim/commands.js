@@ -3,7 +3,7 @@
 import { ROLES, BUILDINGS, RECRUIT, AGES, DOCTRINES, CLAIM, TICK_RATE, UNIT_NAMES, DIPLOMACY, TRADE } from '../config.js';
 import { orderSquads, hostile, atWar } from './units.js';
 import { claimCost, buildingCost, recruitCost, ageCost, developCost, canAfford, pay, shortfall, isAdjacentToOwned, acrossTheSea, enemyNearTown,
-  feed, nameOf, setWar, eliminate, has, freeSlots, slotsOf } from './world.js';
+  feed, nameOf, setWar, eliminate, has, freeSlots, slotsOf, markBetrayal, forgive } from './world.js';
 
 const MAX_QUEUE = 5, MAX_CLAIMS = 2;
 
@@ -151,6 +151,7 @@ function diplomacy(state, c, hooks) {
   if (c.action === 'war') {
     const betrayed = N.rel[c.target] === 'ally';
     setWar(state, c.p, c.target, true); N.rel[c.target] = T.rel[c.p] = 'war';
+    if (betrayed) markBetrayal(state, c.p, c.target);
     if (T.ai) { T.ai.warSince = T.ai.warSince || {}; T.ai.warSince[c.p] = state.tick; }
     T.grudges = T.grudges || {}; T.grudges[c.p] = (T.grudges[c.p] || 0) + (betrayed ? 5 : 2);
     feed(state, c.p, `${N.name} declared war on ${T.name}.`, 'war');
@@ -167,7 +168,7 @@ function diplomacy(state, c, hooks) {
   } else if (c.action === 'accept') {
     const kind = T.offer.kind; T.offer = null;
     if (kind === 'peace') {
-      setWar(state, c.p, c.target, false); N.rel[c.target] = T.rel[c.p] = 'peace'; feed(state, c.p, `${N.name} and ${T.name} made peace.`, 'peace');
+      setWar(state, c.p, c.target, false); N.rel[c.target] = T.rel[c.p] = 'peace'; forgive(state, c.p, c.target); feed(state, c.p, `${N.name} and ${T.name} made peace.`, 'peace');
       for (const [X, Y] of [[N, T], [T, N]]) if (X.ai) { X.ai.truce = X.ai.truce || {}; X.ai.truce[Y.id] = state.tick + DIPLOMACY.truce * TICK_RATE; }
     }
     else { N.rel[c.target] = T.rel[c.p] = 'ally'; feed(state, c.p, `${N.name} and ${T.name} are now allies.`, 'peace'); }

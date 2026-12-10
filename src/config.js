@@ -155,6 +155,12 @@ export const OVEREXTEND_GOLD = 0.12;
 export const CLAIM = { cost: { wood: 40, gold: 20 }, growth: 0.12, time: 7 };
 export const TRADE = { lot: 100, get: 50 };       // sell 100 of one resource for 50 of another, any time
 export const STARVE = { interval: 2, damage: 0.03 };   // with no food, every soldier loses 3% health every 2 s
+// Harbours earn from fishing boats and the docks: this much per second at a level 1 town, times the town's level multiplier.
+export const HARBOUR_YIELD = { gold: 0.5, food: 0.3 };
+// Allies trade with each other: every living ally (or teammate) adds `trade` per second, a share `perAge` more for each
+// age past the first. A nation that declares war on its ally fights that nation at `betrayal` strength: its troops deal
+// 70% damage to it and take damage as if they had 70% health, until the two make peace or one of them falls.
+export const ALLIANCE = { trade: { gold: 1.2, food: 0.6, wood: 0.6 }, perAge: 0.3, betrayal: 0.7, offerEvery: 180 };
 
 export const BUILDINGS = {
   barracks: { name: 'Barracks', key: 'B', cost: { wood: 70 },           time: 10, desc: 'Recruit squads here. Damaged squads refill here.' },
@@ -163,7 +169,7 @@ export const BUILDINGS = {
   lumber:   { name: 'Lumber Mill', key: 'L', cost: { wood: 30, gold: 45 }, time: 10, desc: 'Adds Wood: 0.9 per second at a level 1 town, more as the town grows, and half as much again in forest land.' },
   market:   { name: 'Market',   key: 'K', cost: { wood: 60, gold: 20 }, time: 10, desc: 'Adds Gold: 0.9 per second at a level 1 town, more as the town grows, and half as much again on gold land. Best deep inside your land, where towns grow.' },
   workshop: { name: 'Workshop', key: 'G', cost: { wood: 90, gold: 50 }, time: 14, desc: 'Builds Siege units, the only real answer to forts and capitals.' },
-  harbour:  { name: 'Harbour',  key: 'P', cost: { wood: 90, gold: 30 }, time: 12, coastal: true, desc: 'Your squads can cross water: they board here and land on any beach. Land across the sea becomes claimable. Coast only.' },
+  harbour:  { name: 'Harbour',  key: 'P', cost: { wood: 90, gold: 30 }, time: 12, coastal: true, desc: 'Your squads can cross water: they board here and land on any beach. Land across the sea becomes claimable. Also brings in 0.5 gold and 0.3 food per second at a level 1 town, more as the town grows. Coast only.' },
 };
 export const FORT = { hp: 1100, towers: 2, dmg: 12, range: 6.5, cd: 1.4, defence: 0.85 };
 export const KEEP = { hp: 3600, towers: 3, dmg: 14, range: 7.5, cd: 1.2, defence: 0.85 };
