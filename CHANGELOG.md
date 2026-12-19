@@ -2,6 +2,23 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.9: ages that change how you play (December 2026)
+
+Every new age now changes how your nation runs, not just how strong and how modern your troops look. Each age brings permanent bonuses for your economy, building, army and reach, and you choose one of three doctrines instead of two.
+
+- **Gunpowder Age.** Forts and keeps get cannon towers: they reach 35% further (past any archer), hit 50% harder, and walls are 20% stronger. Line and Ranged squads get 2 more soldiers, and squads you already have grow too. A trade brings back 65 instead of 50. You can hold 9 regions before over-extension costs gold (was 6). Boats sail 37% faster and board and land in 40% less time.
+- **Industrial Age.** Farms, Lumber Mills and Markets produce 30% more. Buildings go up and towns grow in 40% less time. Towns can grow to a new level 4. Damaged squads refill anywhere inside your own land, not only at a barracks. Your troops move 25% faster in your own land.
+- **Modern Age.** Level 4 towns get an extra building slot. You can claim land two regions from your border, past a free village, in 45% less time and three at a time. Squads train 30% faster and each town can queue 8. Siege guns outrange every tower. Soldiers eat 20% less, and you can hold 12 regions before over-extension costs gold.
+- **Three doctrines per age: attack, defence or economy.** Gunpowder: Conscription, Fortified Towns or Mercantilism. Industrial: Supply Lines, Trench Warfare or Heavy Industry. Modern: Blitzkrieg, Home Guard or Planned Economy. The effects are bigger than before, enough to change how you play. Railways and Barrage are gone (their old effects now come with the Industrial and Modern Ages).
+- **Being an age ahead matters less.** Troops and walls grow 25%, 20% and 17% stronger per age instead of 50%, 47% and 45%, and late-age recruits cost a little less. An age costs 20% less once another nation has reached it, and another 20% less if you hold fewer regions than the leader.
+- **The age card shows what the next age brings,** in a short list under the age button (tap the arrow to open it on a phone). Point at an item for the details.
+- **After an age-up, the doctrine dialog first lists what just changed,** then shows the three doctrines side by side.
+- **Tooltips show the new numbers:** squad sizes on the recruit buttons, yields on the building buttons, town levels, the claim time and reach, and the trade rate.
+- **Level 4 towns** show four stars, more houses and a wider square.
+- **The AI uses all of it** on every difficulty: it grows level 4 towns, fills their extra slot, claims land two regions out, and picks doctrines to suit its personality, switching to defence when it is losing.
+- **Fix: AI matches no longer stall** when every nation left is allied to the others. In Total War such an alliance breaks up.
+- Old saves load and carry on: troops, walls and squads are converted to the new numbers.
+
 ## Warbox 2.8.1: a cleaner title screen (December 2026)
 
 - The strip of tape with the creators' names is gone from the title screen. The menu sits a little lower under the logo instead.

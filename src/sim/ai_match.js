@@ -5,8 +5,10 @@ import { next } from '../core/rng.js';
 import { setMatchAI, issue } from './ai.js';
 import { validate } from './commands.js';
 import { hostile, atWar } from './units.js';
-import { incomeOf, ownedRegions, claimCost, recruitCost, ageCost, canAfford, feed, nameOf, setWar, enemyNearTown, towardCentre, isAdjacentToOwned, has as hasB, freeSlots, econYield, markBetrayal } from './world.js';
+import { incomeOf, ownedRegions, claimCost, recruitCost, ageCost, developCost, canAfford, feed, nameOf, setWar, enemyNearTown, towardCentre, claimDistance, has as hasB, freeSlots, econYield, markBetrayal } from './world.js';
+import { maxLevel, claimsAtOnce, queueSize, upkeepMult } from './ages.js';
 const m0 = state => state.map;
+const AI_HOARD_MAX = 2;   // a gold hoard at most doubles the army an AI is willing to keep
 
 const power = s => s.hp * ROLES[s.role].dmg / ROLES[s.role].cd / 100;
 
@@ -43,7 +45,7 @@ function tryCmd(state, N, cmd) { const c = { p: N.id, ...cmd }; return validate(
 export function matchAI(state, N, ai, D, P) {
   const ctx = analyze(state, N);
   ai.mood = ai.mood || {};
-  if (N.pending) chooseDoctrine(state, N, ai, P);
+  if (N.pending) chooseDoctrine(state, N, ai, ctx);
   if (state.mode === 'sp' && state.tick % (TICK_RATE * 6) < Math.round(D.think * TICK_RATE) + 1) diplomacy(state, N, ai, D, P, ctx);
   defend(state, N, ai, ctx);
   economy(state, N, ai, D, P, ctx);
@@ -51,14 +53,16 @@ export function matchAI(state, N, ai, D, P) {
 }
 
 // ------------------------------------------------------------ doctrines
+// Each personality has its way to play; any nation that is losing land under attack digs in instead.
 const DOCTRINE_PREF = {
-  warlord: ['conscription', 'railways', 'blitz'], architect: ['fortified', 'industry', 'barrage'],
-  merchant: ['fortified', 'industry', 'barrage'], opportunist: ['conscription', 'railways', 'blitz'],
+  warlord: ['conscription', 'supply', 'blitz'], architect: ['fortified', 'trenches', 'homeguard'],
+  merchant: ['mercantile', 'industry', 'planned'], opportunist: ['conscription', 'industry', 'blitz'],
 };
-function chooseDoctrine(state, N, ai) {
-  const opts = DOCTRINES[N.pending].map(d => d.id), pref = DOCTRINE_PREF[ai.personality] || [];
-  const id = opts.find(o => pref.includes(o)) || opts[next(state.rng) < 0.5 ? 0 : 1];
-  tryCmd(state, N, { type: 'doctrine', id });
+function chooseDoctrine(state, N, ai, ctx) {
+  const opts = DOCTRINES[N.pending], pref = DOCTRINE_PREF[ai.personality] || [];
+  const losing = ctx.threats.length > 0 && ctx.own.length < (N.stats.peak || 0) * 0.7;
+  const pick = (losing && opts.find(d => d.kind === 'defence')) || opts.find(d => pref.includes(d.id)) || opts[Math.floor(next(state.rng) * opts.length)];
+  tryCmd(state, N, { type: 'doctrine', id: pick.id });
 }
 
 // ------------------------------------------------------------ defence
@@ -89,7 +93,7 @@ function economy(state, N, ai, D, P, ctx) {
   // 1. claim land
   const claiming = state.regions.filter(R => R.claim && R.claim.by === N.id).length;
   const want = Math.round((6 + state.tick / (TICK_RATE * 40)) * P.expand * D.expand);
-  if (claiming < 2 && own.length < want) {
+  if (claiming < claimsAtOnce(state, N.id) && own.length < want) {
     // favour the kind of land whose income lags behind the others
     const gross = { food: inc.food + (inc.upkeep || 0), wood: inc.wood, gold: inc.gold }, tot = Math.max(0.1, gross.food + gross.wood + gross.gold);
     const need = {}; for (const k of K) need[k] = (0.34 - gross[k] / tot) * 12 + (k === 'food' && inc.food < 1 ? 2 : 0);
@@ -97,9 +101,10 @@ function economy(state, N, ai, D, P, ctx) {
     for (const R of state.regions) {
       if (R.owner !== 0 || R.camp || R.claim) continue;
       const M = m.regions[R.id];
-      if (!isAdjacentToOwned(state, R.id, N.id)) continue;
+      const dist = claimDistance(state, R.id, N.id);   // 2: a region beyond a free one, from the Modern Age
+      if (!dist) continue;
       const cap = m.regions[N.capital];
-      let score = 10 - Math.sqrt((M.cx - cap.cx) ** 2 + (M.cy - cap.cy) ** 2) * 0.12 + (M.rich ? 4 : 0);
+      let score = 10 - Math.sqrt((M.cx - cap.cx) ** 2 + (M.cy - cap.cy) ** 2) * 0.12 + (M.rich ? 4 : 0) - (dist - 1) * 2;
       score += need[M.type] || 0;
       if (enemyNearTown(state, R, N.id, 5)) score -= 20;
       cands.push({ R, score });
@@ -159,24 +164,28 @@ function economy(state, N, ai, D, P, ctx) {
       if (R && !ECON[kind]) break;   // a military building has a place but not the money yet: save for it, not a cheaper mill
     }
   }
-  // 4. a rich nation develops its towns (prefer food when the army is hungry)
-  if (N.res.food > 260 && N.res.wood > 120) {
-    const dev = own.filter(R => R.level < 3).sort((a, b) => (m.regions[b.id].type === 'food') - (m.regions[a.id].type === 'food') || b.level - a.level || a.id - b.id)[0];
-    if (dev) tryCmd(state, N, { type: 'develop', region: dev.id });
+  // 4. a rich nation develops its towns (prefer food when the army is hungry, then the biggest towns: a level 4 town
+  // earns most, and in the Modern Age it gains a building slot)
+  const top = maxLevel(state, N.id);
+  const dev = own.filter(R => R.level < top).sort((a, b) => (m.regions[b.id].type === 'food') - (m.regions[a.id].type === 'food') || b.level - a.level || a.id - b.id)[0];
+  if (dev) {
+    const c = developCost(state, N.id, dev);
+    if (N.res.food > c.food + 150 && N.res.wood > c.wood + 80) tryCmd(state, N, { type: 'develop', region: dev.id });
   }
   // 5. recruit up to what food can feed
-  const upkeepPer = 0.03;
+  const upkeepPer = 0.03 * upkeepMult(state, N.id);
   // a food stockpile feeds extra soldiers for a while; a gold hoard raises the army we are willing to keep
   const sustainable = Math.max(10, (inc.food + (inc.upkeep || 0) + N.res.food / 300) / upkeepPer * 0.85);
   // save for the next age once the army is decent (tech-minded nations save sooner)
   const minArmy = (28 + N.age * 22) / P.tech;
   const saving = !ai.noAge && !N.ageUp && !N.pending && N.age < 3 && soldiers >= minArmy && !threatened && state.tick > TICK_RATE * 120;
   const reserveForAge = saving ? (ageCost(state, N.id) || {}).gold || 0 : 0;
-  const hoard = 1 + Math.max(0, N.res.gold - reserveForAge - 1000) / 2000;
+  const hoard = Math.min(AI_HOARD_MAX, 1 + Math.max(0, N.res.gold - reserveForAge - 1000) / 2000);
   const cap = Math.min(sustainable, (20 + state.tick / (TICK_RATE * 4)) * P.aggression * (threatened ? 1.5 : 1) * hoard, ai.maxArmy || Infinity);
   if (soldiers < cap && N.res.food > 5) {
     const role = chooseRole(state, N, ai, D, P, ctx);
-    const spots = own.filter(R => (role === 'siege' ? hasB(R, 'workshop') : R.capital || hasB(R, 'barracks')) && R.queue.length < 2);
+    const deep = queueSize(state, N.id) > 5 ? 3 : 2;   // longer queues in the Modern Age
+    const spots = own.filter(R => (role === 'siege' ? hasB(R, 'workshop') : R.capital || hasB(R, 'barracks')) && R.queue.length < deep);
     const near = targetRegion || (ctx.threats[0] && ctx.threats[0].M);
     spots.sort((a, b) => distTo(a, near) - distTo(b, near) || a.id - b.id);
     for (const R of spots) {
@@ -256,7 +265,7 @@ function military(state, N, ai, D, P, ctx) {
   const ratio = myPower / Math.max(1, T.def);
   const attacking = ctx.squads.filter(sq => sq.order.kind === 'move' && sq.order.attack && (sq.order.rx - T.M.cx) ** 2 + (sq.order.ry - T.M.cy) ** 2 < 9);
   const soldiers = state.soldiers.filter(s => s.n === N.id).length;
-  const sustainable = ((N.inc.food || 0) + (N.inc.upkeep || 0)) / 0.03 * 0.85;
+  const sustainable = ((N.inc.food || 0) + (N.inc.upkeep || 0)) / (0.03 * upkeepMult(state, N.id)) * 0.85;
   const committed = state.totalWar || soldiers >= sustainable * 0.85 || N.res.gold > 2000;
   if (ratio >= (committed ? 0.85 : D.attackRatio / P.aggression) && !wallsBlock) {
     const go = ready.filter(sq => !attacking.includes(sq));
@@ -302,6 +311,8 @@ function diplomacy(state, N, ai, D, P, ctx) {
   }
   const aliveCount = state.nations.filter(o => o.id > 0 && o.alive).length;
   const finale = state.totalWar || aliveCount <= 2;
+  // in the finale an alliance holds only while someone outside it is left to fight
+  const blocOnly = state.nations.every(o => o.id <= 0 || !o.alive || o.id === N.id || N.rel[o.id] === 'ally');
   for (const T of state.nations) {
     if (T.id <= 0 || T.id === N.id || !T.alive) continue;
     const theirPow = armyPower(state, T.id) + 1, ratio = myPow / theirPow;
@@ -318,7 +329,7 @@ function diplomacy(state, N, ai, D, P, ctx) {
       }
       continue;
     }
-    if (ally && !(finale && aliveCount <= 2)) continue;
+    if (ally && !(finale && (aliveCount <= 2 || blocOnly))) continue;
     if (state.tick < minWarTick || (!finale && ((ai.truce && ai.truce[T.id] > state.tick) || (T.ai && T.ai.truce && T.ai.truce[N.id] > state.tick)))) continue;
     let reason = null;
     const otherWar = state.nations.some(E => E.id > 0 && E.alive && E.id !== N.id && atWar(state, T.id, E.id));

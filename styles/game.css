@@ -85,6 +85,14 @@ kbd { display: inline-block; min-width: 21px; text-align: center; font: 400 12px
 .age-name { font: 400 19px/1 var(--head); color: var(--text); }
 .age-card small { color: var(--text-2); font-size: 12.5px; }
 .age-card .btn.sm { padding: 5px 10px 8px; font-size: 13px; }
+/* what the next age brings: a small toggle and a short list under the age button */
+.age-tog { display: inline-flex; align-items: center; gap: 4px; margin: 0; padding: 0 4px; background: none; border: 0; cursor: pointer; font: 700 12.5px/1.2 var(--font); color: var(--text-2); }
+.age-tog .ico { transition: transform .15s; } .age-tog[aria-expanded="true"] .ico { transform: rotate(90deg); }
+.age-tog:hover { color: var(--text); } .age-tog:focus-visible { outline: 2.5px solid var(--ink); outline-offset: 2px; border-radius: 6px; }
+.age-next { list-style: none; margin: -2px 0 0; padding: 0; display: grid; gap: 1px; text-align: left; align-self: stretch; }
+.age-next li { display: flex; align-items: center; gap: 6px; font: 600 12.5px/1.25 var(--font); color: var(--text-2); padding: 1px 2px; border-radius: 6px; cursor: default; }
+.age-next li:hover { background: var(--tray-2); color: var(--text); }
+.age-next .ico { flex: none; }
 .prog, .bar2 { position: relative; width: 100%; height: 13px; background: var(--tray-3); border: 2.5px solid var(--ink); border-radius: 8px; overflow: hidden; }
 .prog i, .bar2 i { position: absolute; inset: 0 auto 0 0; background: var(--sun); box-shadow: inset 0 3px 0 var(--sun-hi), inset 0 -3px 0 var(--sun-lip); }
 .bar2 { height: 20px; margin: 8px 0; } .bar2 i { background: #ff8b7a; box-shadow: inset 0 3px 0 #ffb4a8, inset 0 -3px 0 #e0574a; }
@@ -183,6 +191,15 @@ kbd { display: inline-block; min-width: 21px; text-align: center; font: 400 12px
 .btn.doc { flex-direction: column; align-items: flex-start; white-space: normal; text-align: left; gap: 4px; padding: 12px 16px 16px; }
 .btn.doc b { font: 400 21px/1.05 var(--head); font-weight: 400; } .btn.doc span { font: 600 14.5px/1.35 var(--font); color: var(--text-2); }
 .btn.doc:hover { --face: #fff6d6; }
+/* the doctrine dialog: what the new age changed, then three doctrines side by side */
+.dlg.wide { width: min(780px, 100%); }
+.dlg h3 { margin: 18px 0 4px; font: 400 22px/1.1 var(--head); }
+.changes { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 6px; }
+.changes li { display: flex; align-items: flex-start; gap: 9px; font: 600 14.5px/1.35 var(--font); color: var(--text); }
+.changes .ico { flex: none; margin-top: 1px; }
+.cards.three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.cards.three .btn.doc { justify-content: flex-start; }
+.btn.doc .kind { display: inline-flex; align-items: center; gap: 5px; font: 800 12.5px/1 var(--font); color: var(--text-2); }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 8px 0 14px; }
 .stats div { display: flex; flex-direction: column; gap: 2px; padding: 8px 11px 10px; background: #fff; border: 2.5px solid var(--ink); border-radius: 12px; box-shadow: inset 0 -4px 0 var(--white-lip); }
 .stats b { font: 400 22px/1 var(--head); } .stats small { font-size: 12.5px; color: var(--text-2); font-weight: 700; }
@@ -340,6 +357,8 @@ kbd { display: inline-block; min-width: 21px; text-align: center; font: 400 12px
   .grid2 { grid-template-columns: 1fr; gap: 6px; } .grid2 label { margin-top: 6px; }
   .title-card { padding: 26px 18px 18px; }
   .dlg { padding: 18px 16px 18px; }
+  .cards.three { grid-template-columns: 1fr; gap: 9px; }
+  .changes li { font-size: 13.5px; } .dlg h3 { margin-top: 14px; font-size: 19px; }
 }
 
 /* phones: the top bar packs into three short rows and every panel shrinks, so the map keeps most of the screen */
@@ -352,6 +371,10 @@ kbd { display: inline-block; min-width: 21px; text-align: center; font: 400 12px
   .age-card { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: center; min-width: 0; padding: 4px 5px 8px 10px; gap: 8px; }
   .age-name { font-size: 15px; white-space: nowrap; } .age-card small { display: none; } .age-card .prog { flex: 1; }
   .age-card .btn.sm { padding: 4px 8px 7px; font-size: 12px; }
+  .age-card { flex-wrap: wrap; gap: 4px; } .age-card .wide-only { display: none; }
+  .age-card .btn.sm { order: 2; margin-left: auto; } .age-card .btn.sm > .ico:first-child { display: none; }
+  .age-tog { order: 1; font-size: 0; gap: 0; padding: 6px 3px; } .age-tog .ico { width: 14px; height: 14px; }
+  .age-next { order: 4; flex-basis: 100%; margin: 0; } .age-next li { font-size: 12px; }
   .clock-card { padding: 4px 10px 8px; max-width: none; flex-wrap: nowrap; gap: 5px; align-items: center; }
   .clock-card b { font-size: 18px; } .clock-card small { flex-basis: auto; white-space: nowrap; font-size: 11.5px; }
   .top-btns { gap: 5px; } .btn.icon { width: 38px; height: 38px; border-radius: 11px; } .top-btns .ico { width: 18px; height: 18px; }

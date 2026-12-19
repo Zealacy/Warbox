@@ -5,9 +5,9 @@ import { hashNumbers } from '../core/util.js';
 import { generateMap } from './mapgen.js';
 import { Pathing } from './pathing.js';
 import { rebuildIndex } from './units.js';
-import { NATION_SLOTS } from '../config.js';
+import { NATION_SLOTS, AGES, AGE_PERKS, DOCTRINE, ROLES } from '../config.js';
 
-export const STATE_VERSION = 4;
+export const STATE_VERSION = 5;
 
 export function blankState({ seed, map: mapOpts, mode, settings }) {
   const map = generateMap(mapOpts);
@@ -58,6 +58,18 @@ function migrate(s) {
   if (s.version === 3) {   // v4: a region may hold several buildings
     for (const R of s.regions) { R.buildings = R.building ? [R.building] : []; delete R.building; }
     s.version = 4;
+  }
+  if (s.version === 4) {   // v5 (2.9): smaller stat steps between ages, bigger squads and stronger walls from the Gunpowder Age
+    const OLD_STAT = [1, 1.5, 2.2, 3.2], OLD_BLITZ = 1.25;
+    const age = n => (s.nations[n] ? s.nations[n].age : 0), docs = n => (s.nations[n] && s.nations[n].doctrines) || [];
+    for (const u of s.soldiers) {
+      let r = AGES[age(u.n)].stat / OLD_STAT[age(u.n)];
+      if (u.role === 'shock' && docs(u.n).includes('blitz')) r *= DOCTRINE.blitz.hp / OLD_BLITZ;
+      u.hp *= r; u.mhp *= r;
+    }
+    for (const R of s.regions) if (R.mhp > 0) { const a = age(R.owner), r = AGES[a].stat * AGE_PERKS.walls[a] / OLD_STAT[a]; R.hp *= r; R.mhp *= r; }
+    for (const q of s.squads) if (!q.militia && !q.bandit && (q.role === 'line' || q.role === 'ranged') && q.size === ROLES[q.role].size) q.size += AGE_PERKS.squadExtra[age(q.n)];
+    s.version = 5;
   }
   for (const u of s.soldiers) { u.stc = u.stc || 0; u.gh = u.gh || 0; }   // 2.5.1: soldiers can slip through friendly troops
   for (const q of s.squads) { q.hitT = q.hitT ?? -999; q.fT = q.fT || 0; q.calm = q.calm || 0; q.foe = q.foe ?? -1; }   // 2.5.1: squads never stand in a fight for ever

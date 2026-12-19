@@ -1,12 +1,14 @@
 // In-match interface: resources, age, clock, context panel (squads or region), feed, banners, minimap,
 // tooltips and the pause / end / doctrine dialogs. Every disabled button explains why.
 import { ROLES, ROLE_ORDER, ROLE_INFO, UNIT_NAMES, BUILDINGS, AGES, DOCTRINES, NATION_COLORS, TICK_RATE, REGION_YIELD,
-  LEVEL_MULT, RICH_MULT, ECON, DOMINATION, TOTAL_WAR, PERSONALITIES, CAPITAL_INCOME, TRADE, HARBOUR_YIELD, ALLIANCE } from '../config.js';
+  LEVEL_MULT, RICH_MULT, ECON, ECON_YIELD, DOMINATION, TOTAL_WAR, PERSONALITIES, CAPITAL_INCOME, TRADE, HARBOUR_YIELD, ALLIANCE, AGE_DISCOUNT, REINFORCE, OLD_DOCTRINES } from '../config.js';
 import { icon } from './icons.js';
 import { MARGIN } from '../render/terrain.js';
 import { validate } from '../sim/commands.js';
 import { atWar } from '../sim/units.js';
-import { claimCost, buildingCost, recruitCost, ageCost, developCost, nameOf, dominationShare, dominationHold, has, slotsOf, freeSlots, econYield, allied } from '../sim/world.js';
+import { claimCost, buildingCost, recruitCost, ageCost, ageDiscounts, developCost, nameOf, dominationShare, dominationHold, has, slotsOf, freeSlots, econYield, harbourYield, bigTownSlot, allied } from '../sim/world.js';
+import { squadSize, maxLevel, perk, tradeGet, claimTicks, buildingYieldMult } from '../sim/ages.js';
+import { ageChanges } from './ageinfo.js';
 import { fmtTime } from '../core/util.js';
 import { UNLOCK_NAMES } from '../client/profile.js';
 import { touch } from './device.js';
@@ -18,8 +20,7 @@ const RES_TIP = {
   wood: 'Wood pays for claiming land, buildings, archers and siege. Forests and lumber mills produce it, and allies send some.',
   gold: 'Gold recruits squads and buys new ages. Hills, markets, harbours and your capital produce it, and allies send some.',
 };
-// What a harbour brings in at this town, and what one ally sends a nation in its current age.
-const harbourYield = R => Object.fromEntries(Object.entries(HARBOUR_YIELD).map(([k, v]) => [k, v * LEVEL_MULT[R.level]]));
+// What one ally sends a nation in its current age.
 const allyTrade = N => Object.fromEntries(Object.entries(ALLIANCE.trade).map(([k, v]) => [k, v * (1 + ALLIANCE.perAge * N.age)]));
 const perSec = y => Object.entries(y).map(([k, v]) => `+${v.toFixed(1)} ${k}`).join(', ');
 const tokens = y => Object.entries(y).map(([k, v]) => `<span class="cost">${icon(k, 14)}+${v.toFixed(1)}</span>`).join('');
@@ -28,6 +29,12 @@ const fmt = v => (Math.abs(v) >= 1000 ? (v / 1000).toFixed(1) + 'k' : Math.floor
 const costHtml = c => Object.entries(c).map(([k, v]) => `<span class="cost">${icon(k, 14)}${v}</span>`).join('');
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 const kbd = keys => keys.split(' ').map(x => `<kbd>${x}</kbd>`).join(' ');
+const docName = id => { for (const a in DOCTRINES) for (const d of DOCTRINES[a]) if (d.id === id) return d.name; return OLD_DOCTRINES[id] || id; };
+const DOC_KIND = { attack: ['Attack', 'attack'], defence: ['Defence', 'fort'], economy: ['Economy', 'gold'] };
+// The age card's list of what the next age brings starts open on wide screens and closed on phones; the choice is remembered.
+const AGE_LIST_KEY = 'warbox.ageList';
+function ageListOpen() { try { const v = localStorage.getItem(AGE_LIST_KEY); if (v !== null) return v === '1'; } catch (e) { /* storage blocked */ } return !touch(); }
+function rememberAgeList(open) { try { localStorage.setItem(AGE_LIST_KEY, open ? '1' : '0'); } catch (e) { /* storage blocked */ } }
 const KEYS = [['Q', 'army'], ['H', 'hold'], ['1–4', 'recruit'], ['C', 'claim'], ['E', 'develop'], ['B F K G P O L', 'build'], ['T', 'next age'], ['R', 'rally flag'], ['N', 'nations'], ['Space', 'pause'], ['M', 'sound']];
 
 export class Hud {
@@ -121,9 +128,9 @@ export class Hud {
     if (!k || this.st.mode === 'battle') { this.set('hTrade', ''); return; }
     const opts = RES.filter(o => o !== k).map(o => {
       const why = validate(this.st, { p: this.me, type: 'trade', give: k, get: o });
-      return `<button class="btn sm" data-act="trade" data-give="${k}" data-get="${o}" ${why ? `aria-disabled="true" data-why="${esc(why)}"` : ''}>${icon(k, 16, 'r-' + k)}${TRADE.lot} ${icon('arrow', 14)} ${icon(o, 16, 'r-' + o)}${TRADE.get}</button>`;
+      return `<button class="btn sm" data-act="trade" data-give="${k}" data-get="${o}" ${why ? `aria-disabled="true" data-why="${esc(why)}"` : ''}>${icon(k, 16, 'r-' + k)}${TRADE.lot} ${icon('arrow', 14)} ${icon(o, 16, 'r-' + o)}${tradeGet(this.st, this.me)}</button>`;
     }).join('');
-    this.set('hTrade', `<b>Trade ${k}</b>${opts}<small>You get half the value. Land of the right kind is always better.</small>`);
+    this.set('hTrade', `<b>Trade ${k}</b>${opts}<small>You get ${tradeGet(this.st, this.me)} for every ${TRADE.lot}. Land of the right kind is always better.</small>`);
   }
 
   renderTop() {
@@ -141,13 +148,21 @@ export class Hud {
       const v = inc[k] || 0, low = k === 'food' && v < 0;
       return `<div class="res tradeable ${low ? 'bad' : ''} ${this.tradeOpen === k ? 'on' : ''}" data-act="tradeopen" data-k="${k}" data-title="${k[0].toUpperCase() + k.slice(1)}" data-tip="${RES_TIP[k]}${k === 'food' ? ` Your army eats ${(inc.upkeep || 0).toFixed(1)} per second.` : ''}${inc.allies ? ` Trade with ${plural(inc.allies, 'ally', 'allies')} brings ${(allyTrade(N)[k] * inc.allies).toFixed(1)} per second.` : ''} Click to trade it away.">${icon(k, 22, 'r-' + k)}<b>${fmt(N.res[k])}</b><small class="${v < 0 ? 'neg' : 'pos'}">${v >= 0 ? '+' : ''}${v.toFixed(1)}</small></div>`;
     }).join('') + `<div class="res army tradeable" data-act="selall" data-title="Army" data-tip="Soldiers in your army; the food income shown already pays for them. ${touch() ? 'Tap' : 'Click (or press Q)'} to select every squad.">${icon('people', 22)}<b>${soldiers}</b></div>`);
-    // age
-    let age = `<div class="age-name">${AGES[N.age].name} Age</div>`;
+    // age, and what the next one brings
+    let age = `<div class="age-name">${AGES[N.age].name}<span class="wide-only"> Age</span></div>`;
     if (N.ageUp) { const f = 1 - N.ageUp.left / N.ageUp.total; age += `<div class="prog"><i style="width:${(f * 100).toFixed(1)}%"></i></div><small>Advancing to the ${AGES[N.age + 1].name} Age</small>`; }
     else if (N.age < 3) {
-      const why = validate(st, { p: this.me, type: 'age' }), cost = ageCost(st, this.me);
-      age += `<button class="btn gold sm" data-act="age" ${why ? 'aria-disabled="true"' : ''} data-title="Advance to the ${AGES[N.age + 1].name} Age (T)" data-tip="Every unit and building grows stronger and changes look, and you choose a doctrine. Takes ${AGES[N.age + 1].time} seconds." ${why ? `data-why="${esc(why)}"` : ''}>${icon('age', 16)} ${AGES[N.age + 1].name} ${costHtml(cost)}</button>`;
+      const why = validate(st, { p: this.me, type: 'age' }), cost = ageCost(st, this.me), d = ageDiscounts(st, this.me);
+      const off = Math.round((1 - (d.smaller ? 1 - AGE_DISCOUNT.smaller : 1) * (d.known ? 1 - AGE_DISCOUNT.known : 1)) * 100);
+      const deal = off ? ` ${off}% off: ${[d.smaller ? 'you hold fewer regions than the leader' : '', d.known ? 'another nation already reached it' : ''].filter(Boolean).join(', and ')}.` : '';
+      age += `<button class="btn gold sm" data-act="age" ${why ? 'aria-disabled="true"' : ''} data-title="Advance to the ${AGES[N.age + 1].name} Age (T)" data-tip="Takes ${AGES[N.age + 1].time} seconds. Then you choose a doctrine.${deal}" ${why ? `data-why="${esc(why)}"` : ''}>${icon('age', 16)} ${AGES[N.age + 1].name} ${costHtml(cost)}</button>`;
     } else age += `<small>Top age reached</small>`;
+    if (N.age < 3) {
+      if (this.ageList === undefined) this.ageList = ageListOpen();
+      const next = AGES[N.age + 1].name, items = ageChanges(N.age + 1).filter(c => !c.extra);
+      age += `<button class="age-tog" data-act="ageList" aria-expanded="${this.ageList}" data-title="The ${next} Age" data-tip="${this.ageList ? 'Hide' : 'Show'} what it brings.">${next} brings ${icon('arrow', 12)}</button>`;
+      if (this.ageList) age += `<ul class="age-next">${items.map(c => `<li data-title="${esc(c.short)}" data-tip="${esc(c.long)}">${icon(c.icon, 15)}<span>${c.short}</span></li>`).join('')}</ul>`;
+    }
     this.set('hAge', age);
     // clock and goal
     let goal = '';
@@ -201,19 +216,28 @@ export class Hud {
       <div class="tiny">${touch() ? 'Tap the map to send them. They fight anything hostile on the way.' : 'Right-click the map to attack-move there. Ctrl+right-click marches without stopping to fight.'}</div>`;
   }
 
+  // A building's description with this nation's numbers filled in (they rise with the Industrial Age and Mercantilism).
+  buildingTip(kind, n) {
+    const st = this.st, m = buildingYieldMult(st, n, kind);
+    let t = BUILDINGS[kind].desc.replace('{rate}', (ECON_YIELD.base * m).toFixed(1)).replace('{gold}', (HARBOUR_YIELD.gold * m).toFixed(1)).replace('{food}', (HARBOUR_YIELD.food * m).toFixed(1));
+    if (kind === 'barracks' && perk(st, n, 'fieldRefill')) t += ` In your own land they also refill anywhere, one soldier every ${REINFORCE.field} seconds.`;
+    return t;
+  }
+
   regionPanel(rid) {
     const st = this.st, R = st.regions[rid], M = st.map.regions[rid], me = this.me, N = this.N;
     const own = R.owner === me, neutral = R.owner === 0;
-    const yieldNow = REGION_YIELD * LEVEL_MULT[R.level] * (M.rich ? RICH_MULT : 1);
+    const yieldNow = REGION_YIELD * LEVEL_MULT[R.level] * (M.rich ? RICH_MULT : 1), top = Math.max(R.level, maxLevel(st, R.owner > 0 ? R.owner : me));
     const ownerName = neutral ? (R.camp ? 'Bandit camp' : 'Unclaimed village') : own ? 'Your land' : nameOf(st, R.owner);
     let html = `<div class="ctx-h"><b>${esc(M.name)}</b><span class="tag" style="--c:${neutral ? '#b9ad97' : this.col(R.owner).base}">${esc(ownerName)}</span>${this.closeBtn()}</div>
-      <div class="facts"><span data-title="${cap(M.type)}" data-tip="This region produces ${M.type}. Towns grow from level 1 to 3 in peace time, raising the yield.">${icon(M.type, 18)} +${yieldNow.toFixed(1)}/s ${M.rich ? '<b class="rich">Rich</b>' : ''}</span>
-      <span data-title="Town level" data-tip="Towns grow while no fighting happens nearby. Higher levels produce more and raise militia when attacked.">${('<i class="star on">' + icon('star', 14) + '</i>').repeat(R.level)}${('<i class="star">' + icon('star', 14) + '</i>').repeat(3 - R.level)}</span>
+      <div class="facts"><span data-title="${cap(M.type)}" data-tip="This region produces ${M.type}. Towns grow from level 1 to ${top} in peace time, raising the yield.${top < 4 ? ` Level 4 comes with the ${AGES[2].name} Age.` : ''}">${icon(M.type, 18)} +${yieldNow.toFixed(1)}/s ${M.rich ? '<b class="rich">Rich</b>' : ''}</span>
+      <span data-title="Town level ${R.level} of ${top}" data-tip="Towns grow while no fighting happens nearby. Higher levels produce more and raise militia when attacked.">${('<i class="star on">' + icon('star', 14) + '</i>').repeat(R.level)}${('<i class="star">' + icon('star', 14) + '</i>').repeat(top - R.level)}</span>
       ${R.capital ? `<span>${icon('crown', 16)} Capital</span>` : ''}</div>`;
-    const slots = slotsOf(st, R);
-    if (slots > 1) html += `<div class="slotnote ${slots === 3 ? 'gold' : ''}" data-title="${slots === 3 ? 'Bandit stronghold' : 'Contested ground'}" data-tip="${slots === 3 ? 'The richest prize on the map: this region holds three buildings instead of one. Clear the bandits to claim it.' : 'Land between nations worth fighting over: this region holds two buildings instead of one.'}">${icon('build', 14)} ${slots === 3 ? 'Stronghold' : 'Contested'}: ${slots} building slots</div>`;
+    const slots = slotsOf(st, R), extra = bigTownSlot(st, R), base = slots - extra;
+    if (base > 1) html += `<div class="slotnote ${base === 3 ? 'gold' : ''}" data-title="${base === 3 ? 'Bandit stronghold' : 'Contested ground'}" data-tip="${base === 3 ? 'The richest prize on the map: this region holds three buildings instead of one. Clear the bandits to claim it.' : 'Land between nations worth fighting over: this region holds two buildings instead of one.'}">${icon('barracks', 14)} ${base === 3 ? 'Stronghold' : 'Contested'}: ${base} building slots</div>`;
+    if (extra && !R.capital) html += `<div class="slotnote" data-title="Level 4 town" data-tip="In the ${AGES[3].name} Age a level 4 town holds one more building.">${icon('barracks', 14)} Level 4 town: +${extra} building slot</div>`;
     if (!R.capital && (R.buildings.length || slots > 1)) {
-      html += `<div class="blist">` + R.buildings.map(b => `<span data-title="${BUILDINGS[b].name}" data-tip="${BUILDINGS[b].desc}">${icon(b, 16)} ${BUILDINGS[b].name}${ECON[b] ? ` <small>+${econYield(st, R, b).toFixed(1)} ${ECON[b]}/s</small>` : b === 'harbour' ? ` <small>${perSec(harbourYield(R))}/s</small>` : ''}</span>`).join('')
+      html += `<div class="blist">` + R.buildings.map(b => `<span data-title="${BUILDINGS[b].name}" data-tip="${esc(this.buildingTip(b, R.owner))}">${icon(b, 16)} ${BUILDINGS[b].name}${ECON[b] ? ` <small>+${econYield(st, R, b).toFixed(1)} ${ECON[b]}/s</small>` : b === 'harbour' ? ` <small>${perSec(harbourYield(st, R))}/s</small>` : ''}</span>`).join('')
         + (R.build ? '' : '<span class="empty">' + '<i></i>'.repeat(Math.max(0, slots - R.buildings.length)) + '</span>') + `</div>`;
     }
     if (R.hp > 0 && R.mhp > 0) html += `<div class="bar2" data-title="Walls" data-tip="While the walls stand the town cannot be captured. Siege units wreck walls fastest."><i style="width:${(R.hp / R.mhp * 100).toFixed(0)}%"></i><span>${Math.ceil(R.hp)} / ${Math.ceil(R.mhp)}</span></div>`;
@@ -221,9 +245,9 @@ export class Hud {
     if (R.build) html += `<div class="bar2 gold"><i style="width:${((1 - R.build.left / R.build.total) * 100).toFixed(0)}%"></i><span>Building ${BUILDINGS[R.build.kind].name}…</span></div>`;
     if (neutral) {
       const why = validate(st, { p: me, type: 'claim', region: rid });
-      html += `<div class="row"><button class="btn gold" data-act="claim" ${why ? 'aria-disabled="true"' : ''} data-title="Claim ${esc(M.name)} (C)" data-tip="Your builders raise your flag over the village in ${7} seconds. Its ${M.type} joins your income." ${why ? `data-why="${esc(why)}"` : ''}>${icon('claim', 18)} Claim ${costHtml(claimCost(st, me))}</button></div>`;
+      html += `<div class="row"><button class="btn gold" data-act="claim" ${why ? 'aria-disabled="true"' : ''} data-title="Claim ${esc(M.name)} (C)" data-tip="Your builders raise your flag over the village in ${Math.round(claimTicks(st, me, TICK_RATE) / TICK_RATE * 10) / 10} seconds. Its ${M.type} joins your income.${perk(st, me, 'claimReach') >= 2 ? ' You can claim up to two regions from your border.' : ''}" ${why ? `data-why="${esc(why)}"` : ''}>${icon('claim', 18)} Claim ${costHtml(claimCost(st, me))}</button></div>`;
     } else if (own) {
-      if (R.level < 3) {
+      if (R.level < LEVEL_MULT.length - 1) {   // at the top level for this age the button stays, saying when the town can grow on
         const why = validate(st, { p: me, type: 'develop', region: rid }), gain = Math.round((LEVEL_MULT[R.level + 1] / LEVEL_MULT[R.level] - 1) * 100);
         const econ = R.buildings.filter(b => ECON[b]).map(b => BUILDINGS[b].name);
         html += `<div class="row"><button class="btn sm" data-act="develop" ${why ? 'aria-disabled="true"' : ''} data-title="Develop to level ${R.level + 1} (E)" data-tip="Feed the town to grow it now: +${gain}% yield${econ.length ? ' (its ' + econ.join(' and ') + ' too)' : ', and from any Farm, Lumber Mill or Market here'} and a bigger militia. Towns also grow by themselves in peace time." ${why ? `data-why="${esc(why)}"` : ''}>${icon('star', 16)} Develop<span class="costs">${costHtml(developCost(st, me, R))}</span></button></div>`;
@@ -233,8 +257,8 @@ export class Hud {
         const head = slots === 1 ? 'Build (one per region)' : `Build (${free} of ${slots} slots free)`;
         html += `<div class="sub">${head}</div><div class="row wrap">` + Object.entries(BUILDINGS).filter(([k, B]) => (!B.coastal || M.pier >= 0) && !has(R, k)).map(([k, B]) => {
           const why = validate(st, { p: me, type: 'build', region: rid, kind: k });
-          const adds = ECON[k] ? ` Here: +${econYield(st, R, k).toFixed(1)} ${ECON[k]} per second now.` : k === 'harbour' ? ` Here: ${perSec(harbourYield(R))} per second now.` : '';
-          return `<button class="btn sm" data-act="build" data-kind="${k}" ${why ? 'aria-disabled="true"' : ''} data-title="${B.name} (${B.key})" data-tip="${B.desc}${adds}" ${why ? `data-why="${esc(why)}"` : ''}>${icon(k, 18)} ${B.name}<span class="costs">${costHtml(buildingCost(st, me, k))}</span></button>`;
+          const adds = ECON[k] ? ` Here: +${econYield(st, R, k).toFixed(1)} ${ECON[k]} per second now.` : k === 'harbour' ? ` Here: ${perSec(harbourYield(st, R))} per second now.` : '';
+          return `<button class="btn sm" data-act="build" data-kind="${k}" ${why ? 'aria-disabled="true"' : ''} data-title="${B.name} (${B.key})" data-tip="${esc(this.buildingTip(k, me))}${adds}" ${why ? `data-why="${esc(why)}"` : ''}>${icon(k, 18)} ${B.name}<span class="costs">${costHtml(buildingCost(st, me, k))}</span></button>`;
         }).join('') + `</div>`;
       }
       const canRecruit = R.capital || has(R, 'barracks') || has(R, 'workshop');
@@ -242,7 +266,7 @@ export class Hud {
         const roles = [...(R.capital || has(R, 'barracks') ? ['line', 'ranged', 'shock'] : []), ...(has(R, 'workshop') ? ['siege'] : [])];
         html += `<div class="sub">Recruit</div><div class="row wrap">` + roles.map(role => {
           const why = validate(st, { p: me, type: 'recruit', region: rid, role }), info = ROLE_INFO[role];
-          return `<button class="btn sm unit" data-act="recruit" data-role="${role}" ${why ? 'aria-disabled="true"' : ''} data-title="${UNIT_NAMES[role][N.age]} (${info.key})" data-tip="${info.blurb} Strong against ${info.strong}; weak against ${info.weak}. Squad of ${ROLES[role].size}." ${why ? `data-why="${esc(why)}"` : ''}><span class="role r-${role}">${icon(role, 18)}</span>${UNIT_NAMES[role][N.age]}<span class="costs">${costHtml(recruitCost(st, me, role))}</span></button>`;
+          return `<button class="btn sm unit" data-act="recruit" data-role="${role}" ${why ? 'aria-disabled="true"' : ''} data-title="${UNIT_NAMES[role][N.age]} (${info.key})" data-tip="${info.blurb} Strong against ${info.strong}; weak against ${info.weak}. Squad of ${squadSize(st, me, role)}." ${why ? `data-why="${esc(why)}"` : ''}><span class="role r-${role}">${icon(role, 18)}</span>${UNIT_NAMES[role][N.age]}<span class="costs">${costHtml(recruitCost(st, me, role))}</span></button>`;
         }).join('') + `</div>`;
         if (R.queue.length) html += `<div class="queue">${R.queue.map((q, i) => `<span class="qi r-${q.role}" title="${UNIT_NAMES[q.role][N.age]}">${icon(q.role, 16)}${i === 0 ? `<i style="width:${((1 - q.left / q.total) * 100).toFixed(0)}%"></i>` : ''}</span>`).join('')}</div>`;
         const rally = N.rally;
@@ -291,6 +315,7 @@ export class Hud {
       case 'sound': if (g.audio) { g.audio.toggle(); this.$('hSound').innerHTML = icon(g.audio.muted ? 'mute' : 'sound', 22); } break;
       case 'menu': this.openMenu(); break;
       case 'diplo': this.openDiplomacy(); break;
+      case 'ageList': this.ageList = !this.ageList; rememberAgeList(this.ageList); break;
       case 'doctrine': g.send({ type: 'doctrine', id: b.dataset.id }); this.closeModal(); this.doctrineShown = false; this.doctrineDone = this.N.age; break;
       case 'resume': this.closeModal(); g.session.paused = false; this.pauseChanged(); break;
       case 'quit': this.closeModal(); g.onExit && g.onExit('menu'); break;
@@ -367,7 +392,7 @@ export class Hud {
     for (const e of list) {
       if (e.type === 'feed') this.pushFeed(e.text, e.kind, e.n);
       else if (e.type === 'refused' && e.p === me) this.toast(e.why, 'bad');
-      else if (e.type === 'age' && e.n === me) this.announce(`${AGES[e.age].name.toUpperCase()} AGE`, 'Your army and towns transform. Choose a doctrine.');
+      else if (e.type === 'age' && e.n === me) this.announce(`${AGES[e.age].name.toUpperCase()} AGE`, 'New powers for your nation. Choose a doctrine.');
       else if (e.type === 'age' && e.n !== me) this.announce(`${nameOf(st, e.n)} reaches the ${AGES[e.age].name} Age`, '', 'small');
       else if (e.type === 'totalWar') this.announce('TOTAL WAR', 'Incomes +50%. Every wall is weakened.');
       else if (e.type === 'lastStand') this.announce('LAST STAND', `Walls crumble and cannot be repaired. Hold ${Math.round(dominationShare(st) * 100)}% of the map to win.`, 'red');
@@ -460,7 +485,7 @@ export class Hud {
   }
 
   // ---------------------------------------------------------------- dialogs
-  modal(html, closable = true) { this.modalOpen = true; document.body.classList.add('modal-open'); this.modalClosable = closable; this.set('hModal', `<div class="card dlg">${html}</div>`); this.$('hModal').classList.add('on'); this.hideTip(); }
+  modal(html, closable = true, kind = '') { this.modalOpen = true; document.body.classList.add('modal-open'); this.modalClosable = closable; this.set('hModal', `<div class="card dlg ${kind}">${html}</div>`); this.$('hModal').classList.add('on'); this.hideTip(); }
   closeModal() { this.modalOpen = false; document.body.classList.remove('modal-open'); this.$('hModal').classList.remove('on'); this.set('hModal', ''); }
   openMenu() {
     const g = this.game, sp = g.session.canPause;
@@ -476,9 +501,11 @@ export class Hud {
   showDoctrine() {
     const N = this.N; if (this.doctrineDone === N.age) return;
     this.doctrineShown = true;
-    const opts = DOCTRINES[N.pending];
-    this.modal(`<h2>${AGES[N.age].name} Age doctrine</h2><p class="lead">Choose how your nation fights in this age. You keep it for the rest of the match.</p>
-      <div class="cards">${opts.map(d => `<button class="btn doc" data-act="doctrine" data-id="${d.id}"><b>${d.name}</b><span>${d.desc}</span></button>`).join('')}</div>`, false);
+    const opts = DOCTRINES[N.pending], changes = ageChanges(N.pending);
+    this.modal(`<h2>${AGES[N.pending].name} Age</h2>${changes.length ? `<p class="lead">What changed:</p>
+      <ul class="changes">${changes.map(c => `<li>${icon(c.icon, 18)}<span>${c.long}</span></li>`).join('')}</ul>` : ''}
+      <h3>Choose a doctrine</h3><p class="lead">One for attack, one for defence, one for the economy. You keep it for the rest of the match.</p>
+      <div class="cards three">${opts.map(d => `<button class="btn doc k-${d.kind}" data-act="doctrine" data-id="${d.id}"><small class="kind">${icon(DOC_KIND[d.kind][1], 15)} ${DOC_KIND[d.kind][0]}</small><b>${d.name}</b><span>${d.desc}</span></button>`).join('')}</div>`, false, 'wide');
   }
   showEnd() {
     const st = this.st, N = this.N, won = st.winner === N.team && st.winner !== -1;
@@ -505,7 +532,7 @@ export class Hud {
       const trade = allied(st, me, T.id) ? `<div class="trade-line">Trade ${tokens(allyTrade(this.N))} <small>a second</small></div>` : '';
       const oath = !T.alive ? '' : this.N.broke && this.N.broke[T.id] !== undefined ? `<div class="oath">You broke your alliance: your troops fight them at ${BETRAY}% until you make peace.</div>`
         : T.broke && T.broke[me] !== undefined ? `<div class="oath">They broke your alliance: their troops fight you at ${BETRAY}% until you make peace.</div>` : '';
-      return `<div class="nrow"><span class="sw" style="--c:${this.col(T.id).base}"></span><div class="nn"><b>${esc(T.name)}</b><small>${P ? P.label + ', ' : ''}${AGES[T.age].name} Age, ${plural((T.inc && T.inc.regions) || 0, 'region')}</small>${mood ? `<small class="mood">“${esc(mood)}”</small>` : ''}${trade}${oath}</div><span class="rel ${rel}">${rel === 'war' ? 'At war' : rel === 'ally' ? 'Allied' : rel === 'fallen' ? 'Fallen' : 'At peace'}</span><div class="acts">${acts}</div></div>`;
+      return `<div class="nrow"><span class="sw" style="--c:${this.col(T.id).base}"></span><div class="nn"><b>${esc(T.name)}</b><small>${P ? P.label + ', ' : ''}${AGES[T.age].name} Age, ${plural((T.inc && T.inc.regions) || 0, 'region')}</small>${T.doctrines && T.doctrines.length ? `<small>${T.doctrines.map(docName).join(', ')}</small>` : ''}${mood ? `<small class="mood">“${esc(mood)}”</small>` : ''}${trade}${oath}</div><span class="rel ${rel}">${rel === 'war' ? 'At war' : rel === 'ally' ? 'Allied' : rel === 'fallen' ? 'Fallen' : 'At peace'}</span><div class="acts">${acts}</div></div>`;
     }).join('');
     this.modal(`<h2>Nations</h2>${rows}<div class="col"><button class="btn" data-act="closemodal">Close</button></div>`);
   }

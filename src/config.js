@@ -55,8 +55,8 @@ export const ISLANDS = { grid: { small: [3, 2], medium: [4, 2], large: [5, 3], d
 // ---------------------------------------------------------------- boats
 // A Harbour lets a nation's squads cross water. Squads board at a harbour's pier and land on any beach.
 export const BOATS = {
-  speed: [1.9, 2.3, 2.7, 3.2],   // tiles per second, by age
-  board: 2.5,                     // seconds to board at the pier
+  speed: [1.9, 2.6, 2.9, 3.3],   // tiles per second, by age (bigger, faster boats from the Gunpowder Age)
+  board: 2.5,                     // seconds to board at the pier (AGE_PERKS.boatLoad shortens boarding and landing)
   beach: 7,                       // seconds to board off a beach, for troops on ground with none of their harbours (boats come to fetch them)
   land: 1.8,                      // seconds to land on a beach
   seaCost: 7,                     // sea step cost in path fields (a plains step on foot costs 10)
@@ -110,38 +110,93 @@ export const RECRUIT = {
   shock:  { cost: { gold: 90 },           time: 11, upkeep: 0.08 },
   siege:  { cost: { gold: 70, wood: 80 }, time: 14, upkeep: 0.16 },
 };
-export const REINFORCE = { interval: 2.5, costShare: 0.9 };  // a squad at a friendly barracks regains a soldier every 2.5 s for 90% of its share of the price
+// A squad at a friendly barracks or the capital regains a soldier every `interval` s for 90% of its share of the price.
+// From the Industrial Age a squad anywhere in its own land (and with Supply Lines, anywhere outside a fight) regains one every `field` s.
+export const REINFORCE = { interval: 2.5, costShare: 0.9, field: 5 };
 
 // ---------------------------------------------------------------- ages
+// Each age makes troops and walls stronger (stat), raises recruiting costs (costMult) and changes how a nation runs
+// (AGE_PERKS). The stat steps are small, so an age ahead helps without deciding a war on its own.
 export const AGES = [
-  { name: 'Medieval',   stat: 1.0, speed: 1.0,  costMult: 1.0,  cost: null,                     time: 0 },
-  { name: 'Gunpowder',  stat: 1.5, speed: 1.0,  costMult: 1.6, cost: { gold: 300, wood: 180, food: 120 },  time: 22 },
-  { name: 'Industrial', stat: 2.2, speed: 1.12, costMult: 2.3, cost: { gold: 640, wood: 380, food: 260 },  time: 26 },
-  { name: 'Modern',     stat: 3.2, speed: 1.25, costMult: 3.2, cost: { gold: 1100, wood: 620, food: 420 }, time: 30 },
+  { name: 'Medieval',   stat: 1.0,  speed: 1.0,  costMult: 1.0,  cost: null,                     time: 0 },
+  { name: 'Gunpowder',  stat: 1.25, speed: 1.0,  costMult: 1.5,  cost: { gold: 300, wood: 180, food: 120 },  time: 22 },
+  { name: 'Industrial', stat: 1.5,  speed: 1.12, costMult: 2.1,  cost: { gold: 640, wood: 380, food: 260 },  time: 26 },
+  { name: 'Modern',     stat: 1.75, speed: 1.25, costMult: 2.8,  cost: { gold: 1100, wood: 620, food: 420 }, time: 30 },
 ];
-export const UNDERDOG_AGE_DISCOUNT = 0.25;   // ages cost 25% less for a nation holding fewer regions than the leader
+// What each age changes, by age (index 0 = Medieval). Every value holds from the age where it first changes.
+export const AGE_PERKS = {
+  // Gunpowder: cannon towers, bigger squads, better trades, more land before over-extension, bigger and faster boats
+  towerDmg:    [1, 1.5, 1.5, 1.5],      // forts and keeps: tower damage...
+  towerRange:  [1, 1.35, 1.35, 1.35],   // ...tower range (a fort then reaches 8.8 tiles, past any archer; a siege gun's 10 still outranges it)...
+  walls:       [1, 1.2, 1.2, 1.2],      // ...and wall strength, on top of the age's stat
+  squadExtra:  [0, 2, 2, 2],            // extra soldiers in Line and Ranged squads
+  tradeGet:    [50, 65, 65, 65],        // a trade of TRADE.lot brings back this much
+  freeRegions: [6, 9, 9, 12],           // regions held before each extra one costs OVEREXTEND_GOLD
+  boatLoad:    [1, 0.6, 0.6, 0.6],      // time to board and land
+  // Industrial: busier buildings, faster building and growth, level 4 towns, refills in your own land, faster at home
+  econ:        [1, 1, 1.3, 1.3],        // Farm, Lumber Mill and Market output
+  buildTime:   [1, 1, 0.6, 0.6],
+  growTime:    [1, 1, 0.6, 0.6],        // peace time a town needs to grow a level
+  maxLevel:    [3, 3, 4, 4],
+  fieldRefill: [0, 0, 1, 1],            // damaged squads refill anywhere in your own land (REINFORCE.field)
+  homeSpeed:   [1, 1, 1.25, 1.25],      // movement inside your own land
+  // Modern: an extra building slot in level 4 towns, claims two regions out and quicker, faster recruiting and longer
+  // queues, siege that outranges every tower, lighter upkeep
+  bigTownSlot: [0, 0, 0, 1],
+  claimReach:  [1, 1, 1, 2],            // 2: a region next to an unclaimed region next to your land
+  claimTime:   [1, 1, 1, 0.55],
+  claims:      [2, 2, 2, 3],            // claims running at once
+  recruitTime: [1, 1, 1, 0.7],
+  queue:       [5, 5, 5, 8],            // squads waiting in one town's queue
+  siegeRange:  [1, 1, 1, 1.35],         // 13.5 tiles, past every tower (a keep's reach 10.1)
+  upkeep:      [1, 1, 1, 0.8],          // food each soldier eats
+};
+// Ages cost less for nations that are behind: `smaller` off for holding fewer regions than the leader, and `known` off
+// an age another nation has already reached. Both together: 0.8 x 0.8, so 36% off.
+export const AGE_DISCOUNT = { smaller: 0.2, known: 0.2 };
+// The numbers behind each doctrine.
+export const DOCTRINE = {
+  conscription: { cost: 0.75, time: 0.7 },             // Line and Ranged squads: price and training time
+  fortified:    { cost: 0.6, walls: 1.6, towers: 1.3 }, // forts: price, wall strength, tower damage
+  mercantile:   { yield: 1.4, trade: 75 },             // Markets and Harbours; what a trade brings back
+  supply:       { speed: 1.15 },                       // movement everywhere (and squads refill outside your land)
+  trenches:     { defence: 0.75 },                     // damage taken inside your own land
+  industry:     { income: 1.2 },                       // all income before upkeep
+  blitz:        { hp: 1.3, dmg: 1.3, capture: 2 },     // Shock units; how fast they take towns
+  homeguard:    { size: 2, cooldown: 0.5, hp: 1 },     // militia size, time between risings, health (normally MILITIA.hpMult)
+  planned:      { upkeep: 0.6 },                       // food each soldier eats (and no over-extension cost)
+  barrage:      { range: 1.4, splash: 1.4 },           // only in saves from before 2.9: Siege range and splash
+};
+const pct = m => Math.round(Math.abs(1 - m) * 100) + '%', D = DOCTRINE;
+// One doctrine per age, picked when the age arrives: one for attack, one for defence, one for the economy.
 export const DOCTRINES = {
   1: [
-    { id: 'conscription', name: 'Conscription', desc: 'Line and Ranged squads cost 20% less.' },
-    { id: 'fortified', name: 'Fortified Towns', desc: 'Forts cost 30% less and have 60% more strength.' },
+    { id: 'conscription', kind: 'attack', name: 'Conscription', desc: `Line and Ranged squads cost ${pct(D.conscription.cost)} less and train ${pct(D.conscription.time)} faster.` },
+    { id: 'fortified', kind: 'defence', name: 'Fortified Towns', desc: `Forts cost ${pct(D.fortified.cost)} less, with ${pct(D.fortified.walls)} stronger walls and towers that hit ${pct(D.fortified.towers)} harder.` },
+    { id: 'mercantile', kind: 'economy', name: 'Mercantilism', desc: `Markets and Harbours earn ${pct(D.mercantile.yield)} more, and a trade brings back ${D.mercantile.trade} instead of ${AGE_PERKS.tradeGet[1]}.` },
   ],
   2: [
-    { id: 'railways', name: 'Railways', desc: 'All your units move 25% faster inside your territory.' },
-    { id: 'industry', name: 'Heavy Industry', desc: '+25% Wood and Gold income.' },
+    { id: 'supply', kind: 'attack', name: 'Supply Lines', desc: `Damaged squads refill anywhere outside a fight, even in enemy land, and your troops march ${pct(D.supply.speed)} faster everywhere.` },
+    { id: 'trenches', kind: 'defence', name: 'Trench Warfare', desc: `Your troops take ${pct(D.trenches.defence)} less damage inside your own land.` },
+    { id: 'industry', kind: 'economy', name: 'Heavy Industry', desc: `+${pct(D.industry.income)} Food, Wood and Gold income.` },
   ],
   3: [
-    { id: 'blitz', name: 'Blitzkrieg', desc: 'Shock units get +25% health and damage.' },
-    { id: 'barrage', name: 'Barrage', desc: 'Siege units get +40% range and splash.' },
+    { id: 'blitz', kind: 'attack', name: 'Blitzkrieg', desc: `Shock units get ${pct(D.blitz.hp)} more health and damage, and take towns twice as fast.` },
+    { id: 'homeguard', kind: 'defence', name: 'Home Guard', desc: 'Towns raise militia twice as big and twice as often, and the militia fight at full strength.' },
+    { id: 'planned', kind: 'economy', name: 'Planned Economy', desc: `Soldiers eat ${pct(D.planned.upkeep)} less food, and holding many regions costs no gold.` },
   ],
 };
+// Doctrines from saves made before 2.9, still honoured.
+export const OLD_DOCTRINES = { railways: 'Railways', barrage: 'Barrage' };
 
 // ---------------------------------------------------------------- economy
 export const START_RES = { food: 100, wood: 130, gold: 170 };
 export const CAPITAL_INCOME = { food: 1.2, wood: 1.3, gold: 1.7 };
 export const REGION_YIELD = 1.0;                  // per second at town level 1
 export const RICH_MULT = 1.6;
-export const LEVEL_MULT = [0, 1, 1.6, 2.3];       // index = town level
-export const LEVEL_UP_TIME = [0, 40, 100];        // seconds of peace a town needs to reach level 2 and 3
+export const LEVEL_MULT = [0, 1, 1.6, 2.3, 2.8];  // index = town level (level 4 from the Industrial Age)
+export const LEVEL_UP_TIME = [0, 40, 100, 160];   // seconds of peace a town needs to reach level 2, 3 and 4 (times AGE_PERKS.growTime)
+// Building descriptions fill {rate}, {gold} and {food} with the owner's current numbers.
 // Farms, Lumber Mills and Markets each add their resource: `base` per second times the town's level multiplier
 // (so developing a town raises its building too), and `match` times more on land that already yields that resource.
 export const ECON = { farm: 'food', lumber: 'wood', market: 'gold' };
@@ -149,11 +204,10 @@ export const ECON_YIELD = { base: 0.9, match: 1.5 };
 // Building slots: one per region. A few contested regions between nations hold two, and the bandit stronghold
 // (the most central bandit camp) holds three. Counts are per map size; multiplayer maps get mirrored sets.
 export const SLOTS = { contested: { small: 3, medium: 3, large: 4 }, strongholds: { small: 1, medium: 1, large: 2 } };
-export const DEVELOP = { cost: { food: 110, wood: 40 }, perLevel: 1.6 };  // feed a town to raise it one level now (level 2 costs x1, level 3 x1.6)
-export const OVEREXTEND_FREE = 6;                 // regions you can hold before each extra one costs gold
-export const OVEREXTEND_GOLD = 0.12;
-export const CLAIM = { cost: { wood: 40, gold: 20 }, growth: 0.12, time: 7 };
-export const TRADE = { lot: 100, get: 50 };       // sell 100 of one resource for 50 of another, any time
+export const DEVELOP = { cost: { food: 110, wood: 40 }, mult: [0, 0, 1, 1.6, 2.4] };  // feed a town to raise it one level now: price times mult[new level]
+export const OVEREXTEND_GOLD = 0.12;              // gold per second for each region past AGE_PERKS.freeRegions
+export const CLAIM = { cost: { wood: 40, gold: 20 }, growth: 0.12, time: 7 };   // time times AGE_PERKS.claimTime
+export const TRADE = { lot: 100 };                // sell 100 of one resource for AGE_PERKS.tradeGet of another, any time
 export const STARVE = { interval: 2, damage: 0.03 };   // with no food, every soldier loses 3% health every 2 s
 // Harbours earn from fishing boats and the docks: this much per second at a level 1 town, times the town's level multiplier.
 export const HARBOUR_YIELD = { gold: 0.5, food: 0.3 };
@@ -163,13 +217,13 @@ export const HARBOUR_YIELD = { gold: 0.5, food: 0.3 };
 export const ALLIANCE = { trade: { gold: 1.2, food: 0.6, wood: 0.6 }, perAge: 0.3, betrayal: 0.7, offerEvery: 180 };
 
 export const BUILDINGS = {
-  barracks: { name: 'Barracks', key: 'B', cost: { wood: 70 },           time: 10, desc: 'Recruit squads here. Damaged squads refill here.' },
+  barracks: { name: 'Barracks', key: 'B', cost: { wood: 70 },           time: 10, desc: 'Recruit squads here. Damaged squads refill here, fastest.' },
   fort:     { name: 'Fort',     key: 'F', cost: { wood: 80, gold: 40 }, time: 14, desc: 'Towers shoot invaders, defenders take less damage, and the town cannot be captured until it falls.' },
-  farm:     { name: 'Farm',     key: 'O', cost: { wood: 55, gold: 15 }, time: 10, desc: 'Adds Food: 0.9 per second at a level 1 town, more as the town grows, and half as much again on farmland.' },
-  lumber:   { name: 'Lumber Mill', key: 'L', cost: { wood: 30, gold: 45 }, time: 10, desc: 'Adds Wood: 0.9 per second at a level 1 town, more as the town grows, and half as much again in forest land.' },
-  market:   { name: 'Market',   key: 'K', cost: { wood: 60, gold: 20 }, time: 10, desc: 'Adds Gold: 0.9 per second at a level 1 town, more as the town grows, and half as much again on gold land. Best deep inside your land, where towns grow.' },
+  farm:     { name: 'Farm',     key: 'O', cost: { wood: 55, gold: 15 }, time: 10, desc: 'Adds Food: {rate} per second at a level 1 town, more as the town grows, and half as much again on farmland.' },
+  lumber:   { name: 'Lumber Mill', key: 'L', cost: { wood: 30, gold: 45 }, time: 10, desc: 'Adds Wood: {rate} per second at a level 1 town, more as the town grows, and half as much again in forest land.' },
+  market:   { name: 'Market',   key: 'K', cost: { wood: 60, gold: 20 }, time: 10, desc: 'Adds Gold: {rate} per second at a level 1 town, more as the town grows, and half as much again on gold land. Best deep inside your land, where towns grow.' },
   workshop: { name: 'Workshop', key: 'G', cost: { wood: 90, gold: 50 }, time: 14, desc: 'Builds Siege units, the only real answer to forts and capitals.' },
-  harbour:  { name: 'Harbour',  key: 'P', cost: { wood: 90, gold: 30 }, time: 12, coastal: true, desc: 'Your squads can cross water: they board here and land on any beach. Land across the sea becomes claimable. Also brings in 0.5 gold and 0.3 food per second at a level 1 town, more as the town grows. Coast only.' },
+  harbour:  { name: 'Harbour',  key: 'P', cost: { wood: 90, gold: 30 }, time: 12, coastal: true, desc: 'Your squads can cross water: they board here and land on any beach. Land across the sea becomes claimable. Also brings in {gold} gold and {food} food per second at a level 1 town, more as the town grows. Coast only.' },
 };
 export const FORT = { hp: 1100, towers: 2, dmg: 12, range: 6.5, cd: 1.4, defence: 0.85 };
 export const KEEP = { hp: 3600, towers: 3, dmg: 14, range: 7.5, cd: 1.2, defence: 0.85 };

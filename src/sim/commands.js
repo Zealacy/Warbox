@@ -1,11 +1,10 @@
 // Every player and AI action is a command: validated, then applied inside the simulation tick.
 // validate() returns null when allowed, or a sentence saying why not (shown on disabled buttons).
-import { ROLES, BUILDINGS, RECRUIT, AGES, DOCTRINES, CLAIM, TICK_RATE, UNIT_NAMES, DIPLOMACY, TRADE } from '../config.js';
+import { ROLES, BUILDINGS, AGES, DOCTRINES, TICK_RATE, UNIT_NAMES, DIPLOMACY, TRADE } from '../config.js';
 import { orderSquads, hostile, atWar } from './units.js';
-import { claimCost, buildingCost, recruitCost, ageCost, developCost, canAfford, pay, shortfall, isAdjacentToOwned, acrossTheSea, enemyNearTown,
-  feed, nameOf, setWar, eliminate, has, freeSlots, slotsOf, markBetrayal, forgive } from './world.js';
-
-const MAX_QUEUE = 5, MAX_CLAIMS = 2;
+import { claimCost, buildingCost, recruitCost, ageCost, developCost, canAfford, pay, shortfall, claimDistance, acrossTheSea, enemyNearTown,
+  feed, nameOf, setWar, eliminate, has, freeSlots, slotsOf, markBetrayal, forgive, strengthen } from './world.js';
+import { perk, maxLevel, claimsAtOnce, queueSize, claimTicks, buildTicks, recruitTicks, tradeGet } from './ages.js';
 
 export function validate(state, c) {
   const N = state.nations[c.p];
@@ -22,8 +21,10 @@ export function validate(state, c) {
       if (R.owner > 0) return 'Another nation owns this region. Capture its town with an army.';
       if (R.camp) return 'Bandits camp here. Defeat them first.';
       if (R.claim) return R.claim.by === c.p ? 'Already being claimed.' : `${nameOf(state, R.claim.by)} is already claiming it.`;
-      if (!isAdjacentToOwned(state, c.region, c.p)) return acrossTheSea(state, c.region, c.p) ? 'Build a Harbour to claim land across the water.' : 'You can only claim regions next to your land.';
-      if (state.regions.filter(x => x.claim && x.claim.by === c.p).length >= MAX_CLAIMS) return `You can claim ${MAX_CLAIMS} regions at a time.`;
+      if (!claimDistance(state, c.region, c.p)) return acrossTheSea(state, c.region, c.p) ? 'Build a Harbour to claim land across the water.'
+        : perk(state, c.p, 'claimReach') >= 2 ? 'You can only claim regions up to two away from your land.' : 'You can only claim regions next to your land.';
+      const k = claimsAtOnce(state, c.p);
+      if (state.regions.filter(x => x.claim && x.claim.by === c.p).length >= k) return `You can claim ${k} regions at a time.`;
       if (enemyNearTown(state, R, c.p, 4)) return 'Enemy troops stand at this village.';
       return shortfall(N, claimCost(state, c.p));
     }
@@ -40,7 +41,7 @@ export function validate(state, c) {
     case 'develop': {
       const R = state.regions[c.region]; if (!R) return 'Unknown region.';
       if (R.owner !== c.p) return 'You can only develop your own towns.';
-      if (R.level >= 3) return 'This town is fully grown.';
+      if (R.level >= maxLevel(state, c.p)) return R.level < 4 ? `This town is fully grown until the ${AGES[2].name} Age.` : 'This town is fully grown.';
       if (enemyNearTown(state, R, c.p, 6)) return 'Not while enemies are at the town.';
       return shortfall(N, developCost(state, c.p, R));
     }
@@ -49,7 +50,7 @@ export function validate(state, c) {
       if (R.owner !== c.p) return 'Recruit in your own towns.';
       if (c.role === 'siege') { if (!has(R, 'workshop')) return 'Siege units are built at a Workshop.'; }
       else if (!R.capital && !has(R, 'barracks')) return 'Squads are recruited at your capital or a Barracks.';
-      if (R.queue.length >= MAX_QUEUE) return 'This queue is full (5).';
+      if (R.queue.length >= queueSize(state, c.p)) return `This queue is full (${queueSize(state, c.p)}).`;
       return shortfall(N, recruitCost(state, c.p, c.role));
     }
     case 'age': {
@@ -100,13 +101,13 @@ export function applyCommand(state, c, hooks) {
     }
     case 'claim': {
       const cost = claimCost(state, c.p); pay(N, cost);
-      const t = Math.round(CLAIM.time * TICK_RATE);
+      const t = claimTicks(state, c.p, TICK_RATE);
       state.regions[c.region].claim = { by: c.p, left: t, total: t };
       break;
     }
     case 'build': {
       const cost = buildingCost(state, c.p, c.kind); pay(N, cost);
-      const t = Math.round(BUILDINGS[c.kind].time * TICK_RATE);
+      const t = buildTicks(state, c.p, c.kind, TICK_RATE);
       state.regions[c.region].build = { kind: c.kind, left: t, total: t };
       break;
     }
@@ -117,7 +118,7 @@ export function applyCommand(state, c, hooks) {
     }
     case 'recruit': {
       const cost = recruitCost(state, c.p, c.role); pay(N, cost);
-      const t = Math.round(RECRUIT[c.role].time * TICK_RATE);
+      const t = recruitTicks(state, c.p, c.role, TICK_RATE);
       state.regions[c.region].queue.push({ role: c.role, left: t, total: t });
       hooks.event(state, { type: 'queued', n: c.p, role: c.role, region: c.region });
       break;
@@ -130,12 +131,11 @@ export function applyCommand(state, c, hooks) {
       break;
     }
     case 'doctrine': {
-      N.doctrines.push(c.id); N.pending = null;
-      for (const s of state.soldiers) if (s.n === c.p && s.role === 'shock' && c.id === 'blitz') { s.mhp *= 1.25; s.hp *= 1.25; }
-      for (const R of state.regions) if (R.owner === c.p && has(R, 'fort') && c.id === 'fortified') { R.mhp *= 1.6; R.hp *= 1.6; }
+      strengthen(state, N, () => { N.doctrines.push(c.id); N.pending = null; });
+      hooks.event(state, { type: 'doctrine', n: c.p, id: c.id });
       break;
     }
-    case 'trade': N.res[c.give] -= TRADE.lot; N.res[c.get] += TRADE.get; hooks.event(state, { type: 'trade', n: c.p, give: c.give, get: c.get }); break;
+    case 'trade': N.res[c.give] -= TRADE.lot; N.res[c.get] += tradeGet(state, c.p); hooks.event(state, { type: 'trade', n: c.p, give: c.give, get: c.get }); break;
     case 'rally': N.rally = c.x === null || c.x === undefined ? null : { x: +c.x, y: +c.y }; break;
     case 'diplo': diplomacy(state, c, hooks); break;
     case 'surrender': N.surrendered = c.reason === 'left' ? 'left' : true; state.surrenderTick = state.tick; eliminate(state, c.p, -1); break;

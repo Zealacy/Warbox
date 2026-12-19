@@ -1,6 +1,6 @@
-# Warbox 2.8 text review
+# Warbox text review
 
-Fill in the right-hand column for any line you want changed and leave the rest blank. Words in {curly brackets} are filled in by the game (a number, a nation, a region), so keep them somewhere in your version. Button names, error messages and your splash lines are not in this list.
+Fill in the right-hand column for any line you want changed and leave the rest blank. Words in {curly brackets} are filled in by the game (a number, a nation, a region), so keep them somewhere in your version. Button names and your splash lines are not in this list. Lines changed or added in 2.9 (the ages update) are updated in place or listed at the end, from 121 on.
 
 ## Title screen
 
@@ -49,7 +49,7 @@ Fill in the right-hand column for any line you want changed and leave the rest b
 | 26 | Wood: Wood pays for claiming land, buildings, archers and siege. Forests and lumber mills produce it, and allies send some. | |
 | 27 | Gold: Gold recruits squads and buys new ages. Hills, markets, harbours and your capital produce it, and allies send some. | |
 | 28 | Army: Soldiers in your army; the food income shown already pays for them. Click (or press Q) to select every squad. | |
-| 29 | Next age: Every unit and building grows stronger and changes look, and you choose a doctrine. Takes {n} seconds. | |
+| 29 | Next age: Takes {n} seconds. Then you choose a doctrine. {n}% off: you hold fewer regions than the leader, and another nation already reached it. | |
 | 30 | Total War (coming): At this time incomes rise by half and all walls weaken. Matches always reach a finish. | |
 | 31 | Total War (started): Incomes are up by half and walls are weaker. Next: the Last Stand, when walls crumble for good. | |
 | 32 | Last Stand: Walls cannot be repaired, and holding {x}% of the map for {n} s wins. | |
@@ -57,7 +57,7 @@ Fill in the right-hand column for any line you want changed and leave the rest b
 | 34 | Pause: Pause or resume the game. | |
 | 35 | Sound: Music and sound on or off. | |
 | 36 | Menu: Pause menu: save, load, settings, quit. | |
-| 37 | Trading resources: You get half the value. Land of the right kind is always better. | |
+| 37 | Trading resources: You get {n} for every 100. Land of the right kind is always better. | |
 
 ## Soldiers
 
@@ -75,12 +75,12 @@ Fill in the right-hand column for any line you want changed and leave the rest b
 
 | # | Current text | Your version |
 |---|---|---|
-| 45 | This region produces {food/wood/gold}. Towns grow from level 1 to 3 in peace time, raising the yield. | |
+| 45 | This region produces {food/wood/gold}. Towns grow from level 1 to {3 or 4} in peace time, raising the yield. Level 4 comes with the Industrial Age. | |
 | 46 | Towns grow while no fighting happens nearby. Higher levels produce more and raise militia when attacked. | |
 | 47 | The richest prize on the map: this region holds three buildings instead of one. Clear the bandits to claim it. | |
 | 48 | Land between nations worth fighting over: this region holds two buildings instead of one. | |
 | 49 | While the walls stand the town cannot be captured. Siege units wreck walls fastest. | |
-| 50 | Claim: Your builders raise your flag over the village in 7 seconds. Its {food/wood/gold} joins your income. | |
+| 50 | Claim: Your builders raise your flag over the village in {n} seconds. Its {food/wood/gold} joins your income. You can claim up to two regions from your border. | |
 | 51 | Develop: Feed the town to grow it now: +{n}% yield, and from any Farm, Lumber Mill or Market here and a bigger militia. Towns also grow by themselves in peace time. | |
 | 52 | New squads wait at the town. / New squads march to your rally flag. | |
 | 53 | At war. Send an army: select squads, then right-click this town. Walls must fall before it can be taken. | |
@@ -90,25 +90,25 @@ Fill in the right-hand column for any line you want changed and leave the rest b
 
 | # | Current text | Your version |
 |---|---|---|
-| 55 | Barracks: Recruit squads here. Damaged squads refill here. | |
+| 55 | Barracks: Recruit squads here. Damaged squads refill here, fastest. In your own land they also refill anywhere, one soldier every {n} seconds. | |
 | 56 | Fort: Towers shoot invaders, defenders take less damage, and the town cannot be captured until it falls. | |
-| 57 | Farm: Adds Food: 0.9 per second at a level 1 town, more as the town grows, and half as much again on farmland. | |
-| 58 | Lumber Mill: Adds Wood: 0.9 per second at a level 1 town, more as the town grows, and half as much again in forest land. | |
-| 59 | Market: Adds Gold: 0.9 per second at a level 1 town, more as the town grows, and half as much again on gold land. Best deep inside your land, where towns grow. | |
+| 57 | Farm: Adds Food: {n} per second at a level 1 town, more as the town grows, and half as much again on farmland. | |
+| 58 | Lumber Mill: Adds Wood: {n} per second at a level 1 town, more as the town grows, and half as much again in forest land. | |
+| 59 | Market: Adds Gold: {n} per second at a level 1 town, more as the town grows, and half as much again on gold land. Best deep inside your land, where towns grow. | |
 | 60 | Workshop: Builds Siege units, the only real answer to forts and capitals. | |
-| 61 | Harbour: Your squads can cross water: they board here and land on any beach. Land across the sea becomes claimable. Also brings in 0.5 gold and 0.3 food per second at a level 1 town, more as the town grows. Coast only. | |
+| 61 | Harbour: Your squads can cross water: they board here and land on any beach. Land across the sea becomes claimable. Also brings in {n} gold and {n} food per second at a level 1 town, more as the town grows. Coast only. | |
 
-## Doctrines (the choice at each new age)
+## Doctrines (the choice at each new age; the new ones are 142 to 146)
 
 | # | Current text | Your version |
 |---|---|---|
-| 62 | Choose how your nation fights in this age. You keep it for the rest of the match. | |
-| 63 | Conscription: Line and Ranged squads cost 20% less. | |
-| 64 | Fortified Towns: Forts cost 30% less and have 60% more strength. | |
-| 65 | Railways: All your units move 25% faster inside your territory. | |
-| 66 | Heavy Industry: +25% Wood and Gold income. | |
-| 67 | Blitzkrieg: Shock units get +25% health and damage. | |
-| 68 | Barrage: Siege units get +40% range and splash. | |
+| 62 | Choose a doctrine: One for attack, one for defence, one for the economy. You keep it for the rest of the match. | |
+| 63 | Conscription (Gunpowder, attack): Line and Ranged squads cost 25% less and train 30% faster. | |
+| 64 | Fortified Towns (Gunpowder, defence): Forts cost 40% less, with 60% stronger walls and towers that hit 30% harder. | |
+| 65 | (Railways was removed in 2.9; old saves still show its name.) | |
+| 66 | Heavy Industry (Industrial, economy): +20% Food, Wood and Gold income. | |
+| 67 | Blitzkrieg (Modern, attack): Shock units get 30% more health and damage, and take towns twice as fast. | |
+| 68 | (Barrage was removed in 2.9; old saves still show its name.) | |
 
 ## Nations panel
 
@@ -190,7 +190,7 @@ Fill in the right-hand column for any line you want changed and leave the rest b
 | 112 | Build a Barracks: Click {region} again and press Barracks (or B). Most regions hold one building (contested land holds two, bandit strongholds three); barracks train troops near the front. | |
 | 113 | Raise an army: Recruit two squads: press 1 for {unit} and 3 for {unit}. Spears beat horses, horses beat archers, archers beat spears. | |
 | 114 | Clear the bandits: Bandits hold {region}. When your new squads are out, press Q and right-click the camp. Camps pay loot when they fall. | |
-| 115 | A new age: Press T or the {age} button at the top. Every soldier grows stronger and changes look, and you choose a doctrine. | |
+| 115 | A new age: Press T or the {age} button at the top. Each age changes how your nation works: this one brings cannon towers, bigger squads and better trades. The list under the button shows what is next. Then you choose a doctrine. | |
 | 116 | Take their capital: Kesh's capital is marked. Declare war, then send your army. Break the walls, then hold the town until the capture bar fills. Workshops (G) build siege units that wreck walls. | |
 | 117 | Tutorial complete: You claimed land, built, recruited, cleared bandits, advanced an age and took a capital. That is the whole game; the rest is strategy. | |
 | 118 | Not this time: Your capital fell. Try again: keep your army together and recruit counters to what you face. | |
@@ -201,3 +201,62 @@ Fill in the right-hand column for any line you want changed and leave the rest b
 | # | Current text | Your version |
 |---|---|---|
 | 120 | Page description (shows in search results and link previews): Warbox: a war of nations fought in a toy box. Swords to tanks in fifteen minutes. | |
+
+## Age card (top bar) (new in 2.9)
+
+| # | Current text | Your version |
+|---|---|---|
+| 121 | {Next age} brings  (the button that opens the list of what the next age unlocks) | |
+| 122 | Show what it brings. / Hide what it brings. | |
+
+## What each age unlocks (short line on the age card, then the long line shown in its tooltip and in the doctrine dialog) (new in 2.9)
+
+| # | Current text | Your version |
+|---|---|---|
+| 123 | Gunpowder: Cannon towers on forts and keeps / Forts and keeps get cannon towers: they shoot {n} tiles (keeps {n}), further than Ranged squads shoot ({n}), and hit 50% harder. Walls are 20% stronger. | |
+| 124 | Gunpowder: Line and Ranged squads +2 / Line and Ranged squads have 2 more soldiers ({n} and {n}). Squads you already have grow too, and fill up at a barracks. | |
+| 125 | Gunpowder: Trades bring back 65 / A trade of 100 brings back 65 instead of 50. | |
+| 126 | Gunpowder: Bigger, faster boats / Boats sail 37% faster and board and land in 40% less time. | |
+| 127 | Gunpowder: 9 regions before over-extension / You can hold 9 regions before each extra one costs {n} gold per second, up from 6. | |
+| 128 | Industrial: Farms, mills and markets +30% / Farms, Lumber Mills and Markets produce 30% more. | |
+| 129 | Industrial: Faster building and town growth / Buildings go up in 40% less time, and towns grow in 40% less peace time. | |
+| 130 | Industrial: Towns grow to level 4 / Towns can grow to level 4, where they produce 22% more than at level 3. | |
+| 131 | Industrial: Squads refill in your own land / Damaged squads refill anywhere inside your land, one soldier every {n} seconds, not only at a barracks. | |
+| 132 | Industrial: 25% faster in your own land / Your troops move 25% faster inside your own land. | |
+| 133 | Modern: Level 4 towns: one more building / Level 4 towns get an extra building slot (your capital keeps its keep and barracks). | |
+| 134 | Modern: Claim land two regions out / Claim land up to two regions from your border, past a free village. Claims take {n} seconds instead of {n}, 3 at a time. | |
+| 135 | Modern: Faster recruiting, queues of 8 / Squads train in 30% less time, and each town can queue 8 of them. | |
+| 136 | Modern: Siege outranges every tower / Siege units shoot {n} tiles, further than any fort's or keep's towers ({n}). | |
+| 137 | Modern: Soldiers eat 20% less / Each soldier eats 20% less food. | |
+| 138 | Modern: 12 regions before over-extension / You can hold 12 regions before each extra one costs {n} gold per second, up from 9. | |
+| 139 | Every age (doctrine dialog only): Troops and walls are {n}% stronger, troops march {n}% faster, and every unit takes on its {age} look. | |
+
+## Doctrine dialog and the new doctrines (new in 2.9)
+
+| # | Current text | Your version |
+|---|---|---|
+| 140 | What changed:  (heading above the list of what the new age brought) | |
+| 141 | Attack / Defence / Economy  (the label on each doctrine card) | |
+| 142 | Mercantilism (Gunpowder, economy): Markets and Harbours earn 40% more, and a trade brings back 75 instead of 65. | |
+| 143 | Supply Lines (Industrial, attack): Damaged squads refill anywhere outside a fight, even in enemy land, and your troops march 15% faster everywhere. | |
+| 144 | Trench Warfare (Industrial, defence): Your troops take 25% less damage inside your own land. | |
+| 145 | Home Guard (Modern, defence): Towns raise militia twice as big and twice as often, and the militia fight at full strength. | |
+| 146 | Planned Economy (Modern, economy): Soldiers eat 40% less food, and holding many regions costs no gold. | |
+| 147 | New powers for your nation. Choose a doctrine.  (the banner when a new age arrives) | |
+
+## Tooltips and the region panel (new in 2.9)
+
+| # | Current text | Your version |
+|---|---|---|
+| 148 | Recruit buttons, added at the end: Squad of {n}. | |
+| 149 | Town level {n} of {n}  (title of the town level stars) | |
+| 150 | Level 4 town: +1 building slot / In the Modern Age a level 4 town holds one more building. | |
+
+## Messages when an order cannot be given (new in 2.9)
+
+| # | Current text | Your version |
+|---|---|---|
+| 151 | You can only claim regions up to two away from your land. | |
+| 152 | You can claim {n} regions at a time. | |
+| 153 | This town is fully grown until the Industrial Age. | |
+| 154 | This queue is full ({n}). | |

@@ -670,7 +670,7 @@ export class TownSprites {
 }
 
 const PLAZA = ['rgba(168,128,80,0.2)', 'rgba(170,150,112,0.22)', 'rgba(128,112,100,0.22)', 'rgba(104,110,122,0.24)'];
-const BUILD_SPOTS = [[0, -0.05], [-1.35, 0.35], [1.35, 0.4]];
+const BUILD_SPOTS = [[0, -0.05], [-1.35, 0.35], [1.35, 0.4], [0.05, 1.05]];   // the fourth: a level 4 town's extra slot
 const HOUSE_SPOTS = [[-1.0, -0.55], [0.95, -0.6], [-1.25, 0.45], [1.25, 0.5], [-0.15, -1.15], [0.2, 1.0], [-2.0, -0.1], [2.05, 0.0]];
 
 export function drawTown(g, r, state, R, M, ppt, time) {
@@ -688,9 +688,10 @@ export function drawTown(g, r, state, R, M, ppt, time) {
     const [cx, cy] = r.toScreen(M.cx, M.cy + 0.1), lv = owner > 0 ? R.level : 0.5, rx = (0.95 + 0.42 * lv) * ppt, ry = rx * 0.58;
     g.fillStyle = PLAZA[owner > 0 ? age : 0]; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, 6.283); g.fill();
     g.beginPath(); g.ellipse(cx, cy, rx * 0.72, ry * 0.72, 0, 0, 6.283); g.fill();
+    if (owner > 0 && R.level >= 4) { g.beginPath(); g.ellipse(cx, cy, rx * 0.46, ry * 0.46, 0, 0, 6.283); g.fill(); }   // a level 4 town's paved square
   }
   // houses fill the yards back to front, so nearer ones overlap those behind
-  const houses = owner > 0 ? [0, 2, 4, 6][R.level] || 2 : (M.camp && R.camp ? 0 : 2);
+  const houses = owner > 0 ? [0, 2, 4, 6, 8][R.level] || 2 : (M.camp && R.camp ? 0 : 2);
   // with two or three buildings, houses keep clear of the yards the buildings stand in
   const nb = R.capital ? 1 : R.buildings.length + (R.build ? 1 : 0), clear = nb > 1 ? BUILD_SPOTS.slice(0, nb) : [];
   const yards = HOUSE_SPOTS.filter(([x, y]) => clear.every(([bx, by]) => (x - bx) * (x - bx) + (y - by) * (y - by) > 0.7));

@@ -110,7 +110,7 @@ class Tutorial {
       { title: 'Clear the bandits', text: `Bandits hold <b>${esc(this.name(sp.camp))}</b>. When your new squads are out, ${T ? 'tap the army count, then tap the camp' : 'press <b>Q</b> and right-click the camp'}. Camps pay loot when they fall.`,
         region: sp.camp, skipIf: () => sp.camp < 0,
         done: () => !this.st.squads.some(q => q.n === 0 && q.camp === sp.camp) },
-      { title: 'A new age', text: `${T ? 'Tap' : 'Press <b>T</b> or'} the <b>${AGES[1].name}</b> button at the top. Every soldier grows stronger and changes look, and you choose a doctrine.`,
+      { title: 'A new age', text: `${T ? 'Tap' : 'Press <b>T</b> or'} the <b>${AGES[1].name}</b> button at the top. Each age changes how your nation works: this one brings cannon towers, bigger squads and better trades. The list under the button shows what is next. Then you choose a doctrine.`,
         highlight: '[data-act="age"]',
         enter: () => this.ensure(ageCost(this.st, me)),
         done: () => this.N.age >= 1 || !!this.N.ageUp },

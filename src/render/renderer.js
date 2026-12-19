@@ -8,6 +8,7 @@ import { Particles } from './particles.js';
 import { drawTown, TownSprites } from './towns.js';
 import { BoatSprites, drawBoat, drawJetty } from './boats.js';
 import { TOKEN_SVG } from '../ui/icons.js';
+import { perk } from '../sim/ages.js';
 
 export class Renderer {
   constructor(canvas) {
@@ -448,7 +449,7 @@ export class Renderer {
       const S = sq.order.sea;
       if (sq.st === 'board' && S && S.h < 0 && sq._m.length) {   // an empty boat rowing in to fetch troops off a beach
         const w = this.map.w, bx = (S.dock % w) + 0.5, by = Math.floor(S.dock / w) + 0.5, ax = bx - sq.order.gx, ay = by - sq.order.gy;
-        const u = Math.max(0, Math.min(1, 1 - (sq.stT - alpha) / (BOATS.beach * TICK_RATE))), e = (1 - u) * (1 - u) * 4;
+        const u = Math.max(0, Math.min(1, 1 - (sq.stT - alpha) / (BOATS.beach * perk(state, sq.n, 'boatLoad') * TICK_RATE))), e = (1 - u) * (1 - u) * 4;
         const x = bx + ax * e, y = by + ay * e;
         if (x > wx0 - 1 && x < wx1 + 1 && y > wy0 && y < wy1 + 1) list.push({ y, x, fetch: sq, u, ax, ay });
       }

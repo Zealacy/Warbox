@@ -1,15 +1,16 @@
 // npm test: the checks that must always hold. Takes about ten seconds.
-//   determinism · save/load · fair mirrored maps · command validation · AI matches · network playout · multiplayer server
+//   determinism · save/load · fair mirrored maps · command validation · ages and doctrines · AI matches · network playout · multiplayer server
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createMatch, step } from '../src/sim/sim.js';
-import { serialize, deserialize, checksum } from '../src/sim/state.js';
+import { serialize, deserialize, checksum, STATE_VERSION } from '../src/sim/state.js';
 import { mirrorsOf } from '../src/sim/mapgen.js';
 import { validate } from '../src/sim/commands.js';
-import { atWar, spawnSquad } from '../src/sim/units.js';
-import { TICK_RATE, ECON_YIELD, LEVEL_MULT, HARBOUR_YIELD, ALLIANCE } from '../src/config.js';
-import { incomeOf, hooks } from '../src/sim/world.js';
+import { atWar, spawnSquad, unitHp } from '../src/sim/units.js';
+import { TICK_RATE, ECON_YIELD, LEVEL_MULT, HARBOUR_YIELD, ALLIANCE, AGES, AGE_PERKS, DOCTRINES, DOCTRINE, ROLES, KEEP, BUILDINGS, CLAIM, RECRUIT } from '../src/config.js';
+import { incomeOf, hooks, econYield, harbourYield, slotsOf, freeSlots, claimDistance, completeAge, recruitCost, buildingCost, setWar } from '../src/sim/world.js';
+import { perk, squadSize, towerOf, wallScale, tradeGet, recruitTicks, moveMult, militiaSize, militiaCooldown, freeRegions } from '../src/sim/ages.js';
 import { NetSession } from '../src/net/client.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -160,6 +161,252 @@ await check('commands are validated with a reason', () => {
   N.res.wood = 250; const wood = N.res.wood, gold = N.res.gold;
   run(st, 1, s => s.tick === st.tick ? [{ p: 1, type: 'trade', give: 'wood', get: 'gold' }] : null);
   assert(N.res.wood < wood - 95 && N.res.gold > gold + 45, `a trade should turn 100 wood into 50 gold: ${wood}/${gold} -> ${N.res.wood}/${N.res.gold}`);
+});
+
+// ---------------------------------------------------------------- ages and doctrines (2.9)
+// A nation driven by hand through the ages: grant what the next age costs, ask for it, wait, then pick a doctrine.
+function advance(st, n, doctrine) {
+  const N = st.nations[n], to = N.age + 1;
+  for (const k of ['food', 'wood', 'gold']) N.res[k] += 3000;
+  run(st, 1, s => s.tick === st.tick ? [{ p: n, type: 'age' }] : null);
+  for (let t = 0; t < 40 * TICK_RATE && N.age < to; t++) step(st, null);
+  assert(N.age === to, `the ${AGES[to].name} Age did not arrive`);
+  const id = doctrine || DOCTRINES[to][0].id;
+  run(st, 1, s => s.tick === st.tick ? [{ p: n, type: 'doctrine', id }] : null);
+  assert(N.doctrines.includes(id) && !N.pending, `the doctrine ${id} was not taken`);
+}
+const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps * Math.max(1, Math.abs(b));
+const handPlayed = seed => {
+  const st = createMatch({ seed, mode: 'sp', size: 'small', players: [{ name: 'Me', human: true, team: 1, color: 1 }, ...ais(2).map((p, i) => ({ ...p, team: i + 2, color: i + 2 }))] });
+  for (const N of st.nations.slice(2)) N.ai.noAge = true;   // rivals stay in the Medieval Age, so no age is cheaper for being known
+  return run(st, 1);
+};
+
+await check('each age brings its bonuses when it arrives', () => {
+  const st = handPlayed('perks'), N = st.nations[1], m = st.map, cap = st.regions[N.capital];
+  const give = () => { for (const k of ['food', 'wood', 'gold']) N.res[k] += 3000; };
+  const cmd = c => { const why = validate(st, { p: 1, ...c }); if (!why) run(st, 1, s => s.tick === st.tick ? [{ p: 1, ...c }] : null); return why; };
+  // claim the nearest free village for a town of our own, and grow it to level 3
+  give();
+  const town = st.regions[m.regions[N.capital].adj.find(a => st.regions[a].owner === 0 && !st.regions[a].camp)];
+  assert(!cmd({ type: 'claim', region: town.id }), 'could not claim a village');
+  run(st, 8 * TICK_RATE);
+  assert(town.owner === 1, 'the claim did not finish');
+  cmd({ type: 'develop', region: town.id }); cmd({ type: 'develop', region: town.id });
+  assert(town.level === 3 && /fully grown until the Industrial Age/.test(cmd({ type: 'develop', region: town.id }) || ''), 'a Medieval town should stop at level 3');
+  const guard = st.squads.find(q => q.n === 1 && q.role === 'line'), guardHp = guard._m[0].mhp;
+  assert(guard.size === ROLES.line.size, 'the starting guard is not a normal squad');
+  // Gunpowder: cannon towers, bigger squads, better trades, more land before over-extension, quicker boats
+  const keep0 = cap.mhp;
+  advance(st, 1, 'fortified');
+  assert(squadSize(st, 1, 'line') === ROLES.line.size + 2 && squadSize(st, 1, 'ranged') === ROLES.ranged.size + 2 && squadSize(st, 1, 'shock') === ROLES.shock.size, 'Line and Ranged squads should grow by 2');
+  assert(guard.size === ROLES.line.size + 2, 'a squad from before the age did not grow');
+  assert(near(guard._m[0].mhp, guardHp * AGES[1].stat), 'soldiers should be 25% stronger');
+  const keep = towerOf(st, 1, true);
+  assert(near(keep.range, KEEP.range * AGE_PERKS.towerRange[1]) && keep.range > ROLES.siege.range && near(keep.dmg, KEEP.dmg * AGES[1].stat * AGE_PERKS.towerDmg[1]), 'the keep did not get cannon towers');
+  assert(near(cap.mhp, keep0 * AGES[1].stat * AGE_PERKS.walls[1]), `the keep's walls should be ${AGES[1].stat * AGE_PERKS.walls[1]}x: ${keep0} -> ${cap.mhp}`);
+  N.res.wood = 500; const g0 = N.res.gold; cmd({ type: 'trade', give: 'wood', get: 'gold' });
+  assert(Math.round(N.res.gold - g0) === AGE_PERKS.tradeGet[1], `a trade should bring back ${AGE_PERKS.tradeGet[1]}`);
+  assert(perk(st, 1, 'freeRegions') === 9 && perk(st, 1, 'boatLoad') < 1, 'over-extension and boats did not change');
+  // a squad standing in our town away from any barracks does not refill yet
+  const M = m.regions[town.id], hurt = spawnSquad(st, 1, 'line', M.cx, M.cy + 1, { count: 6 });
+  run(st, 12 * TICK_RATE);
+  assert(hurt._m.filter(s => s.hp > 0).length === 6, 'a squad refilled away from a barracks before the Industrial Age');
+  // Industrial: busier buildings, faster building, level 4 towns, refills in our own land
+  const y0 = econYield(st, town, 'market');
+  advance(st, 1, 'trenches');
+  assert(near(econYield(st, town, 'market'), y0 * AGE_PERKS.econ[2]), 'markets should produce 40% more');
+  give(); cmd({ type: 'build', region: town.id, kind: 'market' });
+  assert(town.build && town.build.total === Math.round(BUILDINGS.market.time * AGE_PERKS.buildTime[2] * TICK_RATE), 'building should take 40% less time');
+  run(st, 10 * TICK_RATE);
+  give(); assert(!cmd({ type: 'develop', region: town.id }) && town.level === 4, 'a town could not reach level 4 in the Industrial Age');
+  assert(slotsOf(st, town) === (m.regions[town.id].slots || 1), 'a level 4 town has an extra slot before the Modern Age');
+  run(st, 12 * TICK_RATE);
+  assert(hurt._m.filter(s => s.hp > 0).length >= 8, `a squad in our own land should refill: ${hurt._m.filter(s => s.hp > 0).length} of ${hurt.size}`);
+  // Modern: an extra slot in level 4 towns, claims two regions out, faster recruiting and longer queues, long-range siege, lighter upkeep
+  // a village two regions out (past a free one); villages the rivals took are handed back for the check
+  let far = null;
+  for (const o of st.regions.filter(R => R.owner === 1)) for (const a of m.regions[o.id].adj) for (const b of m.regions[a].adj)
+    if (!far && !st.regions[a].capital && st.regions[a].owner !== 1 && !st.regions[b].capital && !st.regions[b].camp && st.regions[b].owner !== 1 && !m.regions[b].adj.some(x => st.regions[x].owner === 1)) far = { a, b };
+  assert(far, 'no village two regions out on this map');
+  const free = () => { for (const r of [far.a, far.b]) Object.assign(st.regions[r], { owner: 0, buildings: [], build: null, queue: [], hp: 0, mhp: 0, claim: null, capture: null, level: 1 }); st.terrVer++; };
+  free(); give();
+  assert(/next to your land/.test(cmd({ type: 'claim', region: far.b }) || ''), 'a region two away could be claimed before the Modern Age');
+  advance(st, 1, 'homeguard');
+  const eat = st.soldiers.filter(s => s.n === 1).reduce((a, s) => a + RECRUIT[s.role].upkeep, 0) - st.squads.filter(q => q.n === 1 && q.militia).reduce((a, q) => a + RECRUIT.line.upkeep * q._m.length, 0);
+  assert(near(incomeOf(st, 1).upkeep, eat * AGE_PERKS.upkeep[3]), 'soldiers should eat 25% less');
+  assert(slotsOf(st, town) === (m.regions[town.id].slots || 1) + 1 && freeSlots(st, town) === slotsOf(st, town) - town.buildings.length, 'a level 4 town should gain a building slot');
+  give(); assert(!cmd({ type: 'build', region: town.id, kind: 'barracks' }), 'the extra slot could not be built on');
+  free(); give();
+  assert(claimDistance(st, far.b, 1) === 2 && !cmd({ type: 'claim', region: far.b }), 'a region two away could not be claimed');
+  assert(st.regions[far.b].claim.total === Math.round(CLAIM.time * AGE_PERKS.claimTime[3] * TICK_RATE), 'claims should be faster');
+  give();
+  for (let k = 0; k < AGE_PERKS.queue[3]; k++) assert(!cmd({ type: 'recruit', region: N.capital, role: 'line' }), `squad ${k + 1} did not fit in the queue`);
+  assert(/queue is full \(8\)/.test(cmd({ type: 'recruit', region: N.capital, role: 'line' }) || ''), 'the queue should hold 8');
+  assert(cap.queue[0].total === Math.round(RECRUIT.line.time * AGE_PERKS.recruitTime[3] * TICK_RATE), 'recruiting should be faster');
+  assert(near(hooks.rangeMult(st, { role: 'siege', n: 1 }), AGE_PERKS.siegeRange[3]) && ROLES.siege.range * AGE_PERKS.siegeRange[3] > KEEP.range * AGE_PERKS.towerRange[3], 'siege should outrange every tower');
+  return `squads ${guard.size}, keep range ${keep.range.toFixed(1)}, town level ${town.level} with an extra slot, claimed two regions out`;
+});
+
+await check('saves made in each age replay identically, and older saves load', () => {
+  const st = createMatch({ seed: 'agesave', mode: 'sp', size: 'small', players: ais(3) }), N = st.nations[1];
+  N.ai.personality = 'architect';   // races through the ages
+  const ages = [];
+  for (let age = 0; age <= 3; age++) {
+    if (age > 0) {   // a rich nation's AI takes itself to the next age and picks its own doctrine
+      for (let t = 0; t < 90 * TICK_RATE && (N.age < age || N.pending); t++) { if (t % TICK_RATE === 0 && N.res.gold < 3000) for (const k of ['food', 'wood', 'gold']) N.res[k] += 1500; step(st, null); }
+      assert(N.age === age && !N.pending, `the AI did not reach the ${AGES[age].name} Age`);
+    }
+    const copy = deserialize(serialize(st));
+    assert(checksum(copy) === checksum(st), `checksum changed on load in the ${AGES[age].name} Age`);
+    run(st, 20 * TICK_RATE); run(copy, 20 * TICK_RATE);
+    assert(checksum(copy) === checksum(st), `a save from the ${AGES[age].name} Age diverged after loading`);
+    ages.push(AGES[age].name);
+  }
+  // a save from before 2.9 (state version 4): old stat steps and 12-strong lines are brought up to date
+  const OLD = [1, 1.5, 2.2, 3.2], raw = JSON.parse(serialize(st)); raw.version = 4;
+  const ageOfN = n => raw.nations[n] ? raw.nations[n].age : 0;
+  for (const u of raw.soldiers) { const r = OLD[ageOfN(u.n)] / AGES[ageOfN(u.n)].stat * (u.role === 'shock' && raw.nations[u.n].doctrines.includes('blitz') ? 1.25 / 1.3 : 1); u.hp *= r; u.mhp *= r; }
+  for (const R of raw.regions) if (R.mhp > 0) { const a = ageOfN(R.owner), r = OLD[a] / (AGES[a].stat * AGE_PERKS.walls[a]); R.hp *= r; R.mhp *= r; }
+  for (const q of raw.squads) if (!q.militia && !q.bandit && (q.role === 'line' || q.role === 'ranged') && q.size === ROLES[q.role].size + AGE_PERKS.squadExtra[ageOfN(q.n)]) q.size = ROLES[q.role].size;
+  raw.nations[1].doctrines.push('railways');   // a doctrine that no longer exists
+  const back = deserialize(JSON.stringify(raw));
+  assert(back.version === STATE_VERSION, 'an old save was not brought up to date');
+  for (let i = 0; i < st.soldiers.length; i++) assert(near(back.soldiers[i].mhp, st.soldiers[i].mhp, 1e-9), 'an old save loaded with the wrong soldier health');
+  assert(back.squads.every((q, i) => q.size === st.squads[i].size), 'an old save kept its old squad sizes');
+  run(back, 10 * TICK_RATE);
+  return `saved and replayed in ${ages.join(', ')}; a version 4 save loads`;
+});
+
+await check('the AI reaches the late ages and picks the new doctrines', () => {
+  const st = createMatch({ seed: 'late', mode: 'sp', size: 'small', players: ais(4), victory: 'endless' });
+  let top = 0;
+  for (let t = 0; t < 11 * 60 * TICK_RATE; t++) { step(st, null); if (t % TICK_RATE === 0) for (const R of st.regions) top = Math.max(top, R.owner > 0 ? R.level : 0); }
+  const ages = st.nations.slice(1).map(N => N.age), docs = st.nations.slice(1).flatMap(N => N.doctrines);
+  const all = Object.values(DOCTRINES).flat(), kinds = new Set(docs.map(id => all.find(d => d.id === id).kind));
+  assert(ages.filter(a => a === 3).length >= 2, 'fewer than two AIs reached the Modern Age: ' + ages.join(','));
+  assert(top >= 4, 'no AI grew a town to level 4');
+  assert(docs.every(id => all.some(d => d.id === id)) && kinds.size === 3, 'the AIs did not use attack, defence and economy doctrines: ' + docs.join(','));
+  return `ages ${ages.join(', ')} · doctrines ${[...new Set(docs)].length} different · top town level ${top}`;
+});
+
+await check('on every difficulty the AI claims two regions out, grows level 4 towns and fills their extra slot', () => {
+  const notes = [];
+  for (const difficulty of ['easy', 'normal', 'hard']) {
+    const st = createMatch({ seed: 'modern-' + difficulty, mode: 'sp', size: 'small', players: [{ name: 'AI', team: 1, color: 1, ai: { personality: 'merchant', difficulty } }, { name: 'Far', team: 2, color: 2, human: true }] });
+    const N = st.nations[1], m = st.map;
+    for (let age = 1; age <= 3; age++) { completeAge(st, N); for (let t = 0; t < 10 * TICK_RATE && N.pending; t++) step(st, null); assert(!N.pending, `the ${difficulty} AI did not pick a doctrine`); }
+    // every free village next to its land is a bandit ruin, so the only land it can claim is two regions out
+    for (const R of st.regions) if (R.owner === 0 && !R.camp && m.regions[R.id].adj.some(a => st.regions[a].owner === 1)) R.camp = true;
+    let far = 0, slot = false; const seen = new WeakSet();
+    for (let t = 0; t < 150 * TICK_RATE; t++) {
+      if (t % TICK_RATE === 0) for (const k of ['food', 'wood', 'gold']) N.res[k] = Math.max(N.res[k], 4000);
+      step(st, null);
+      for (const R of st.regions) {
+        if (R.claim && R.claim.by === 1 && !seen.has(R.claim)) { seen.add(R.claim); if (claimDistance(st, R.id, 1) === 2) far++; }
+        if (R.owner === 1 && !R.capital && R.level >= 4 && R.buildings.length > (m.regions[R.id].slots || 1)) slot = true;
+      }
+    }
+    const lvl4 = st.regions.filter(R => R.owner === 1 && R.level >= 4).length;
+    assert(far > 0, `the ${difficulty} AI never claimed land two regions out`);
+    assert(lvl4 > 0, `the ${difficulty} AI grew no level 4 town`);
+    assert(slot, `the ${difficulty} AI never built in a level 4 town's extra slot`);
+    notes.push(`${difficulty}: ${far} far claims, ${lvl4} level 4 towns`);
+  }
+  return notes.join(' · ');
+});
+
+await check('every doctrine does what it says', () => {
+  const fresh = () => handPlayed('docs');
+  const take = (st, id) => { const age = +Object.keys(DOCTRINES).find(a => DOCTRINES[a].some(d => d.id === id)), N = st.nations[1]; N.pending = age; run(st, 1, s => s.tick === st.tick ? [{ p: 1, type: 'doctrine', id }] : null); assert(N.doctrines.includes(id), id + ' was not taken'); };
+  const out = [];
+  { // Conscription: cheaper and quicker Line and Ranged
+    const st = fresh(), c0 = recruitCost(st, 1, 'line').gold, t0 = recruitTicks(st, 1, 'ranged', TICK_RATE), s0 = recruitCost(st, 1, 'shock').gold;
+    take(st, 'conscription');
+    assert(near(recruitCost(st, 1, 'line').gold, Math.round(c0 * DOCTRINE.conscription.cost), 0.02) && recruitCost(st, 1, 'shock').gold === s0 && recruitTicks(st, 1, 'ranged', TICK_RATE) === Math.round(t0 * DOCTRINE.conscription.time), 'Conscription');
+    out.push('conscription');
+  }
+  { // Fortified Towns: cheap forts with strong walls and towers
+    const st = fresh(), N = st.nations[1], f0 = buildingCost(st, 1, 'fort').wood, w0 = wallScale(st, 1, false), d0 = towerOf(st, 1, false).dmg;
+    take(st, 'fortified');
+    assert(buildingCost(st, 1, 'fort').wood === Math.round(f0 * DOCTRINE.fortified.cost) && near(wallScale(st, 1, false), w0 * DOCTRINE.fortified.walls) && near(towerOf(st, 1, false).dmg, d0 * DOCTRINE.fortified.towers) && near(wallScale(st, 1, true), AGES[N.age].stat * AGE_PERKS.walls[N.age]), 'Fortified Towns');
+    out.push('fortified');
+  }
+  { // Mercantilism: richer markets and harbours, better trades
+    const st = fresh(), cap = st.regions[st.nations[1].capital];
+    const mk0 = econYield(st, cap, 'market'), fm0 = econYield(st, cap, 'farm'), h0 = harbourYield(st, cap).gold;
+    take(st, 'mercantile');
+    assert(near(econYield(st, cap, 'market'), mk0 * DOCTRINE.mercantile.yield) && near(econYield(st, cap, 'farm'), fm0) && near(harbourYield(st, cap).gold, h0 * DOCTRINE.mercantile.yield) && tradeGet(st, 1) === DOCTRINE.mercantile.trade, 'Mercantilism');
+    out.push('mercantile');
+  }
+  { // Supply Lines: faster everywhere, refills outside our land
+    const st = fresh(), m0 = moveMult(st, 1, false);
+    const quiet = R => st.squads.every(q => q.n !== 0 || (q.x - st.map.regions[R.id].cx) ** 2 + (q.y - st.map.regions[R.id].cy) ** 2 > 100);
+    const other = st.regions.find(R => R.owner === 0 && !R.camp && quiet(R)), M = st.map.regions[other.id];
+    take(st, 'supply'); st.nations[1].age = 2;
+    assert(near(moveMult(st, 1, false), m0 * AGES[2].speed * DOCTRINE.supply.speed), 'Supply Lines speed');
+    const sq = spawnSquad(st, 1, 'line', M.cx, M.cy, { count: 5 }); st.nations[1].res.gold = st.nations[1].res.wood = 2000;
+    run(st, 12 * TICK_RATE);
+    assert(sq._m.filter(s => s.hp > 0).length >= 6, `Supply Lines: a squad outside our land should refill (${sq._m.filter(s => s.hp > 0).length})`);
+    out.push('supply');
+  }
+  { // Trench Warfare: less damage taken in our own land
+    const st = fresh(), M = st.map.regions[st.nations[1].capital], other = st.regions.find(R => R.owner === 0), O = st.map.regions[other.id];
+    const at = (x, y) => hooks.defenceMult(st, { n: 1, x, y });
+    const home0 = at(M.cx, M.cy);
+    take(st, 'trenches');
+    assert(near(at(M.cx, M.cy), home0 * DOCTRINE.trenches.defence) && at(O.cx, O.cy) === 1, 'Trench Warfare');
+    out.push('trenches');
+  }
+  { // Heavy Industry: more of every income
+    const st = fresh(), i0 = incomeOf(st, 1);
+    take(st, 'industry');
+    const i1 = incomeOf(st, 1);
+    assert(near(i1.gold, i0.gold * DOCTRINE.industry.income, 0.01) && near(i1.wood, i0.wood * DOCTRINE.industry.income, 0.01), 'Heavy Industry');
+    out.push('industry');
+  }
+  { // Blitzkrieg: tougher, harder-hitting Shock that takes towns twice as fast
+    const st = fresh(), h0 = unitHp(st, 1, 'shock'), l0 = unitHp(st, 1, 'line');
+    take(st, 'blitz');
+    assert(near(unitHp(st, 1, 'shock'), h0 * DOCTRINE.blitz.hp) && near(unitHp(st, 1, 'line'), l0) && near(hooks.damageMult(st, { role: 'shock', n: 1 }), DOCTRINE.blitz.dmg), 'Blitzkrieg strength');
+    const prog = blitz => {   // two nations' shock troops each stand alone in an undefended village of the other side
+      const s2 = fresh(); if (blitz) take(s2, 'blitz');
+      const R = s2.regions.find(X => X.owner === 0 && !X.camp), M = s2.map.regions[R.id];
+      R.owner = 2; R.level = 1; s2.terrVer++; setWar(s2, 1, 2, true); s2.nations[1].rel[2] = s2.nations[2].rel[1] = 'war';
+      spawnSquad(s2, 1, 'shock', M.cx, M.cy, {});
+      run(s2, 3 * TICK_RATE);
+      return R.capture ? R.capture.prog : R.owner === 1 ? 1 : 0;
+    };
+    const slow = prog(false), fast = prog(true);
+    assert(fast > slow * 1.6, `Blitzkrieg capture: ${slow.toFixed(3)} without, ${fast.toFixed(3)} with`);
+    out.push('blitz');
+  }
+  { // Home Guard: twice the militia, twice as often, at full strength
+    const st = fresh(), s0 = militiaSize(st, 1, false), c0 = militiaCooldown(st, 1, true), h0 = unitHp(st, 1, 'line', true);
+    take(st, 'homeguard');
+    assert(militiaSize(st, 1, false) === s0 * 2 && near(militiaCooldown(st, 1, true), c0 / 2) && near(unitHp(st, 1, 'line', true), unitHp(st, 1, 'line', false)) && h0 < unitHp(st, 1, 'line', true), 'Home Guard');
+    out.push('homeguard');
+  }
+  { // Planned Economy: half the upkeep, no over-extension cost
+    const st = fresh(), u0 = incomeOf(st, 1).upkeep;
+    take(st, 'planned');
+    assert(near(incomeOf(st, 1).upkeep, u0 * DOCTRINE.planned.upkeep) && freeRegions(st, 1) === Infinity, 'Planned Economy');
+    out.push('planned');
+  }
+  return out.length + ' doctrines';
+});
+
+await check('in Total War an alliance of every nation left breaks up, so the match can end', () => {
+  // three AIs all allied to each other would otherwise never fight again
+  const st = createMatch({ seed: 'bloc', mode: 'sp', size: 'small', players: ais(3) }), N = st.nations.slice(1);
+  run(st, 270 * TICK_RATE);   // past the time before which AIs never declare war
+  for (const A of N) for (const B of N) if (A !== B) { setWar(st, A.id, B.id, false); A.rel[B.id] = 'ally'; }
+  st.settings.totalWarAt = st.tick + 1;
+  let at = -1;
+  for (let t = 0; t < 60 * TICK_RATE && at < 0; t++) { step(st, null); if (N.some(A => N.some(B => A !== B && atWar(st, A.id, B.id)))) at = t; }
+  assert(st.totalWar, 'Total War did not start');
+  assert(at >= 0, 'the alliance held through a minute of Total War');
+  return `first war ${(at / TICK_RATE).toFixed(1)} s into Total War`;
 });
 
 await check('four AIs play a single-player match without errors', () => {

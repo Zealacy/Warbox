@@ -3,6 +3,8 @@
 import { ROLES, COUNTER, AGES, TICK_RATE, DT, TERRAIN_SPEED, TERRAIN_DEFENCE, HILL_RANGE_BONUS, T,
   PROJECTILE_SPEED, PROJECTILE_BY_AGE, DAMAGE_JITTER, LEASH, ROUT_AT, ROUT_SPEED, REFORM_TIME, FORT, KEEP, BANDITS, PATHING, NATION_SLOTS, BOATS } from '../config.js';
 import { next } from '../core/rng.js';
+import { DOCTRINE } from '../config.js';
+import { hasDoc, militiaHp, squadSize, moveMult, perk } from './ages.js';
 
 const CELL = 2;
 // bandits guard their own camp and ignore anyone outside it, unless that someone just hit them
@@ -31,9 +33,8 @@ export function statMult(state, n) { return AGES[nationAge(state, n)].stat; }
 
 export function unitHp(state, n, role, militia) {
   let hp = ROLES[role].hp * statMult(state, n);
-  const N = state.nations[n];
-  if (N && role === 'shock' && N.doctrines.includes('blitz')) hp *= 1.25;
-  if (militia) hp *= 0.65;
+  if (role === 'shock' && hasDoc(state, n, 'blitz')) hp *= DOCTRINE.blitz.hp;
+  if (militia) hp *= militiaHp(state, n);
   if (n === 0) hp *= 0.85;   // bandits are rabble
   return hp;
 }
@@ -50,7 +51,7 @@ export function spawnSquad(state, n, role, x, y, opts = {}) {
   const sq = {
     id: state.nextId++, n, role, x, y, px: x, py: y, fx: opts.fx ?? 1, fy: opts.fy ?? 0,
     order: { kind: 'idle', gx: x, gy: y, goal: -1, attack: true, fx: opts.fx ?? 1, fy: opts.fy ?? 0 },
-    st: 'idle', stT: 0, size: opts.size ?? R.size, home: opts.home ?? -1, engT: (state.nextId % 4), pend: null, still: 0,
+    st: 'idle', stT: 0, size: opts.size ?? squadSize(state, n, role), home: opts.home ?? -1, engT: (state.nextId % 4), pend: null, still: 0,
     seen: -999, hitT: -999, fT: 0, calm: 0, foe: -1, militia: !!opts.militia, bandit: !!opts.bandit, camp: opts.camp ?? -1, idleT: 0, reinT: 0, _m: [],
   };
   state.squads.push(sq);
@@ -438,13 +439,8 @@ function moveToward(state, o, tx, ty, maxStep) {
 }
 
 function squadSpeed(state, sq) {
-  const N = state.nations[sq.n];
-  let v = ROLES[sq.role].speed * AGES[N ? N.age : 0].speed;
-  if (N && N.doctrines.includes('railways') && state.regions) {
-    const r = state.map.region[Math.floor(sq.y) * state.map.w + Math.floor(sq.x)];
-    if (r >= 0 && state.regions[r].owner === sq.n) v *= 1.25;
-  }
-  return v;
+  const r = state.map.region[Math.floor(sq.y) * state.map.w + Math.floor(sq.x)];
+  return ROLES[sq.role].speed * moveMult(state, sq.n, sq.n > 0 && r >= 0 && state.regions[r].owner === sq.n);
 }
 
 // Where a soldier should walk next to reach (gx, gy). Straight there when nothing is in the way; otherwise via
@@ -625,7 +621,7 @@ export function updateSquads(state, hooks) {
     // moving or routing
     const o = sq.order;
     const dgx = o.gx - sq.x, dgy = o.gy - sq.y, dg = Math.sqrt(dgx * dgx + dgy * dgy);
-    if (o.sea && o.sea.leg === 0 && dg < 0.6 && sq.st === 'move') { sq.st = 'board'; sq.stT = Math.round((o.sea.h >= 0 ? BOATS.board : BOATS.beach) * TICK_RATE); continue; }
+    if (o.sea && o.sea.leg === 0 && dg < 0.6 && sq.st === 'move') { sq.st = 'board'; sq.stT = Math.round((o.sea.h >= 0 ? BOATS.board : BOATS.beach) * perk(state, sq.n, 'boatLoad') * TICK_RATE); continue; }
     if (dg < 0.35) {
       if (sq.st === 'rout') { sq.st = 'reform'; sq.stT = REFORM_TIME * TICK_RATE; hooks.event(state, { type: 'rally', n: sq.n, sq: sq.id, x: sq.x, y: sq.y }); }
       else sq.st = 'idle';
@@ -742,7 +738,7 @@ function seaTick(state, sq, hooks) {
   // sailing
   const F = P.seaField(o.sea.goal), step = P.seaStep(F, sq.x, sq.y, PATHING.look);
   if (!step) { sq.st = 'idle'; sq.order = { ...o, kind: 'idle', sea: null, fx: sq.fx, fy: sq.fy }; return; }   // no way on: wait afloat
-  if (step.land >= 0) { sq.st = 'land'; sq.stT = Math.round(BOATS.land * TICK_RATE); o.sea.land = step.land; return; }
+  if (step.land >= 0) { sq.st = 'land'; sq.stT = Math.round(BOATS.land * perk(state, sq.n, 'boatLoad') * TICK_RATE); o.sea.land = step.land; return; }
   const v = BOATS.speed[nationAge(state, sq.n)] * DT;
   const dx = step.x - sq.x, dy = step.y - sq.y, d = Math.sqrt(dx * dx + dy * dy);
   if (d > 1e-6) {

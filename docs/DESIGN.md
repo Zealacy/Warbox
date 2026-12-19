@@ -13,10 +13,10 @@ The world is a hand-made diorama in a wooden box, and your nation is an army of 
    - **Food** keeps armies alive. Every soldier eats, so farmland sets how big your army can be.
    - **Wood** buys expansion, buildings and siege.
    - **Gold** recruits soldiers and buys the next age.
-   - A surplus can be **traded** at half value (100 for 50), so lopsided land is never a dead end, but the right land is always better.
+   - A surplus can be **traded** (100 for 50, for 65 from the Gunpowder Age), so lopsided land is never a dead end, but the right land is always better.
 3. **Build** one structure per region (two on a few contested regions, three on bandit strongholds): a **Barracks** (recruit here), a **Fort** (towers, blocks capture), a **Farm**, **Lumber Mill** or **Market** (food, wood or gold, growing with the town and half as much again on matching land), a **Workshop** (siege) or a **Harbour** (on the coast: squads sail from it to any beach, boats fetch squads off the beaches of islands without one, and land across a strait becomes claimable). Where you put each one is the strategy.
-4. **Fight** with squads of 2 to 12 toys in four roles: Line beats Shock, Shock beats Ranged and Siege, Ranged beats Line, and Siege breaks forts and capitals. Right-click a place to send them; they fight on their own. Beaten squads run home, and barracks refill them.
-5. **Advance** an age (Medieval → Gunpowder → Industrial → Modern). Units grow stronger and change look, and you pick one of two doctrines.
+4. **Fight** with squads of 2 to 14 toys in four roles: Line beats Shock, Shock beats Ranged and Siege, Ranged beats Line, and Siege breaks forts and capitals. Right-click a place to send them; they fight on their own. Beaten squads run home, and barracks refill them (from the Industrial Age, anywhere in your own land).
+5. **Advance** an age (Medieval → Gunpowder → Industrial → Modern). Each age changes how your nation runs (see Ages below), units grow a little stronger and change look, and you pick one of three doctrines: one for attack, one for defence, one for the economy.
 6. **Win** by taking every rival capital (Conquest) or holding 65% of the map for 45 seconds (Domination). Late in a match the pressure rises, so stalemates break and every match ends.
 
 ## A match, minute by minute
@@ -25,6 +25,28 @@ The world is a hand-made diorama in a wooden box, and your nation is an army of 
 - **Minute 5.** Borders meet. You have a barracks on the front and a fort on the pass, and you face a choice: save 250 gold for the Gunpowder Age or spend it on knights to punish your rival's archers. The first real battle happens over a gold hill; the losers break and run home to refill.
 - **Minute 8.** Total War (at minute 15 in single player): incomes rise by half and every wall weakens, so sitting behind forts stops paying.
 - **Minute 12.** The Last Stand: walls crumble and can't be repaired, and Domination needs only 55% of the map for 30 seconds. Industrial artillery shells a fort while armoured cars sweep the flanks. One push breaks through and the enemy capital's keep falls. The toy box shakes, the defeated toys topple, and the rematch button is one click away. If nobody breaks through, a multiplayer match ends at minute 15 and the highest score wins.
+
+## Ages (since 2.9)
+
+An age-up is a change in how you play, not only bigger numbers. Every perk is permanent and stacks with the ages after it; the numbers live in `AGE_PERKS` in `src/config.js`, and the age card and doctrine dialog build their text from them (`src/ui/ageinfo.js`), so the words always match the game. `src/sim/ages.js` is the one place the simulation asks what an age or doctrine gives a nation.
+
+| Age | Economy | Building | Army | Reach |
+|---|---|---|---|---|
+| Gunpowder | Trades bring back 65 instead of 50; 9 regions before over-extension costs gold (was 6) | Forts and keeps get cannon towers: 35% more reach (8.8 tiles, past any archer), 50% more damage, 20% stronger walls | Line and Ranged squads +2 soldiers (existing squads grow too) | Boats 37% faster, boarding and landing 40% quicker |
+| Industrial | Farms, mills and markets +30%; towns grow 40% faster in peace | Buildings go up 40% faster; towns grow to level 4 | Damaged squads refill anywhere in your own land, one soldier every 5 s | 25% faster movement in your own land |
+| Modern | Soldiers eat 20% less; 12 regions before over-extension | Level 4 towns get an extra building slot | Recruiting 30% faster, queues of 8; siege reaches 13.5 tiles, past every tower | Claim land two regions out (past a free village), in 45% less time, 3 claims at a time |
+
+The stat jump per age is smaller than before 2.9 (troops and walls ×1.25, ×1.5, ×1.75 instead of ×1.5, ×2.2, ×3.2) and late-age recruits cost a little less (×1.5, ×2.1, ×2.8 instead of ×1.6, ×2.3, ×3.2), so being an age ahead helps without deciding the match: over 24 four-AI matches the first nation to reach the Modern Age won 9 times (16 before 2.9). An age costs 20% less if another nation already reached it and 20% less if you hold fewer regions than the leader (both together: 36% off; before 2.9 only the second, at 25%).
+
+**Doctrines**, one per age from three, each a different way to play:
+
+| Age | Attack | Defence | Economy |
+|---|---|---|---|
+| Gunpowder | Conscription: Line and Ranged 25% cheaper, train 30% faster | Fortified Towns: forts 40% cheaper, walls +60%, towers +30% | Mercantilism: markets and harbours +40%, trades bring back 75 |
+| Industrial | Supply Lines: refill anywhere out of a fight, even in enemy land; +15% speed everywhere | Trench Warfare: 25% less damage taken in your own land | Heavy Industry: +20% food, wood and gold |
+| Modern | Blitzkrieg: Shock +30% health and damage, captures twice as fast | Home Guard: militia twice as big, twice as often, at full strength | Planned Economy: soldiers eat 40% less, no over-extension cost |
+
+In saves from before 2.9, Barrage keeps working. Railways (25% faster in your own land) is now what every Industrial nation gets, so it adds nothing on top.
 
 ## Art direction: "Painted Toy Diorama"
 
