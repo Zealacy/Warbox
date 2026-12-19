@@ -282,9 +282,9 @@ export const DIFFICULTY = {
 };
 export const DIPLOMACY = { truce: 120, minWar: 60, declareChance: 0.35 };   // seconds of truce after peace; seconds before peace talks
 export const PERSONALITIES = {
-  warlord:     { label: 'Warlord',     blurb: 'Builds armies early and attacks the weakest neighbour.', aggression: 1.5, expand: 0.85, tech: 0.7, forts: 0.3, markets: 0.6, favour: 'shock', warRatio: 1.05, peaceRatio: 0.35, allyBias: 0.3 },
-  architect:   { label: 'Architect',   blurb: 'Expands, fortifies and races through the ages.',        aggression: 0.7, expand: 1.25, tech: 1.5, forts: 1.2, markets: 1.0, favour: 'siege', warRatio: 1.7, peaceRatio: 0.6, allyBias: 0.6 },
-  merchant:    { label: 'Merchant',    blurb: 'Grows rich, seeks allies, fights when provoked.',        aggression: 0.55, expand: 1.05, tech: 1.0, forts: 0.6, markets: 1.8, favour: 'ranged', warRatio: 2.0, peaceRatio: 0.8, allyBias: 1.5 },
+  warlord:     { label: 'Warlord',     blurb: 'Builds armies early and attacks the weakest neighbour.', aggression: 1.35, expand: 0.85, tech: 0.7, forts: 0.3, markets: 0.6, favour: 'shock', warRatio: 1.3, peaceRatio: 0.35, allyBias: 0.3 },
+  architect:   { label: 'Architect',   blurb: 'Expands, fortifies and races through the ages.',        aggression: 0.9, expand: 1.25, tech: 1.5, forts: 1.2, markets: 1.0, favour: 'siege', warRatio: 1.7, peaceRatio: 0.6, allyBias: 0.6 },
+  merchant:    { label: 'Merchant',    blurb: 'Grows rich, seeks allies, fights when provoked.',        aggression: 0.85, expand: 1.05, tech: 1.0, forts: 0.6, markets: 1.8, favour: 'ranged', warRatio: 2.0, peaceRatio: 0.8, allyBias: 1.5 },
   opportunist: { label: 'Opportunist', blurb: 'Strikes whoever is already at war or left undefended.',   aggression: 1.05, expand: 1.0, tech: 1.0, forts: 0.5, markets: 0.9, favour: 'line', warRatio: 1.25, peaceRatio: 0.5, allyBias: 0.8 },
 };
 // Nation ids index war and relation tables; bandits are 0 and a match has at most 8 nations besides.

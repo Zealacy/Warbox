@@ -54,6 +54,26 @@ The numbers and the branching table (`DOCTRINE`, `DOCTRINES`, `DOCTRINE_NEXT`) l
 
 In saves from before 2.9, Barrage keeps working. Railways (25% faster in your own land) is now what every Industrial nation gets, so it adds nothing on top.
 
+## AI rivals (since 2.10.1)
+
+Each AI has a personality and a difficulty. The difficulty sets how fast it thinks, how well it counters your troops and how much it earns; the personality (`PERSONALITIES` in `src/config.js`) sets how it plays: how big an army it keeps, how far it expands, how keen it is on new ages, forts and markets, which troops it favours, how much stronger than a neighbour it must be before it declares war, when it asks for peace, and how readily it makes allies.
+
+| Personality | Plays | Weak spot |
+|---|---|---|
+| Warlord | Large army from the start, attack doctrines, the first war of most matches | Thin economy, slow through the ages |
+| Architect | Expands widely, builds forts, takes each age as soon as it can pay | Spreads its army over a lot of land |
+| Merchant | Markets and trade doctrines, offers trade alliances | Slow to go to war |
+| Opportunist | Balanced; also strikes a nation already at war | Strong at nothing in particular |
+
+The personalities should win about equally often. The test is four Normal AIs on Medium, one of each personality, over 96 matches: 24 maps, each played four times with the personalities rotated through the starting seats, so a seat's advantage cancels out. In 2.10 the Opportunist won 55 of 96. Two experiments showed that its balanced numbers did it: removing its "strike a nation already at war" rule or giving it the Warlord's doctrines changed nothing, while giving the Warlord the Opportunist's numbers raised the Warlord's wins from 13% to 31%. So 2.10.1 removed the other personalities' weak spots rather than adding one to the Opportunist:
+
+- Every AI fights one war at a time; the Warlord used to fight two and bled in both. It also wants a 30% edge before it declares war, not 5%.
+- Architects and Merchants keep 90% and 85% of the usual army, not 70% and 55%, and an Architect no longer stops recruiting at a smaller army than anyone else to save for an age.
+- An AI that is crushing a neighbour (stronger by 1.3 times the edge it needs to declare war) turns down peace. Before, a winning AI made peace whenever it held no grudge, which let wars stop short of a result.
+- An alliance of every nation left no longer holds; its members treat each other like any other nation. Before, nations that had allied against a common enemy sat at peace from that enemy's fall until Total War, for up to ten minutes.
+
+Result: wins 22, 18, 29 and 27 (Warlord, Architect, Merchant, Opportunist), and a median match of 8.5 minutes instead of 10.5. Tuning by numbers alone made matches longer: evenly matched AIs fought to a draw and made peace, so a match waited for Total War. Finishing wars and breaking up blocs brought the length back down.
+
 ## Art direction: "Painted Toy Diorama"
 
 - **The board** sits in a wooden toy chest (honey wood with mitred corners and brass caps, inner walls shaded on the far sides) standing on a plum-coloured rug. Land is a raised plate with rounded coasts, a visible cliff edge, white surf and an ink outline. Plains are felt green with tufts and flowers; trees are shaded clustered canopies, hills are lit domes and mountains are faceted grey with snow caps. Food regions show crop fields, wood regions log piles and gold regions ore. Water deepens from bright toy-blue shallows to a mid blue, with painted white wave strokes. Squads at sea ride in a boat of their age (longship, galleon, steamer, landing craft) with the soldiers seated aboard; boats bob, leave a wake, and cannot fight.

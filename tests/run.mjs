@@ -644,17 +644,48 @@ await check('the AI follows its doctrine path on every difficulty, and digs in w
   return notes.filter(n => !/losing/.test(n)).join(' · ') + ' · losing: ' + notes.find(n => /losing/.test(n)).split(': ')[1];
 });
 
-await check('in Total War an alliance of every nation left breaks up, so the match can end', () => {
-  // three AIs all allied to each other would otherwise never fight again
-  const st = createMatch({ seed: 'bloc', mode: 'sp', size: 'small', players: ais(3) }), N = st.nations.slice(1);
-  run(st, 270 * TICK_RATE);   // past the time before which AIs never declare war
-  for (const A of N) for (const B of N) if (A !== B) { setWar(st, A.id, B.id, false); A.rel[B.id] = 'ally'; }
-  st.settings.totalWarAt = st.tick + 1;
-  let at = -1;
-  for (let t = 0; t < 60 * TICK_RATE && at < 0; t++) { step(st, null); if (N.some(A => N.some(B => A !== B && atWar(st, A.id, B.id)))) at = t; }
-  assert(st.totalWar, 'Total War did not start');
-  assert(at >= 0, 'the alliance held through a minute of Total War');
-  return `first war ${(at / TICK_RATE).toFixed(1)} s into Total War`;
+await check('an alliance of every nation left breaks up, so the match can end', () => {
+  // three AIs all allied to each other would otherwise sit at peace until Total War: the bloc holds only while someone
+  // outside it is left to fight, so a strong member turns on a weak neighbour at once, and in Total War anyone does
+  const firstWar = (st, N, secs) => { for (let t = 0; t < secs * TICK_RATE; t++) { step(st, null); if (N.some(A => N.some(B => A !== B && atWar(st, A.id, B.id)))) return t; } return -1; };
+  const bloc = () => {
+    const st = createMatch({ seed: 'bloc', mode: 'sp', size: 'small', players: ais(3) }), N = st.nations.slice(1);
+    run(st, 270 * TICK_RATE);   // past the time before which AIs never declare war
+    for (const A of N) for (const B of N) if (A !== B) { setWar(st, A.id, B.id, false); A.rel[B.id] = 'ally'; }
+    return { st, N };
+  };
+  const a = bloc();
+  for (const s of a.st.soldiers) if (s.n === a.N[2].id) s.hp = 1;   // one member's army is spent
+  const before = firstWar(a.st, a.N, 60);
+  assert(!a.st.totalWar && before >= 0, 'the alliance held for a minute before Total War although one member was defenceless');
+  const b = bloc();
+  b.st.settings.totalWarAt = b.st.tick + 1;
+  const during = firstWar(b.st, b.N, 60);
+  assert(b.st.totalWar, 'Total War did not start');
+  assert(during >= 0, 'the alliance held through a minute of Total War');
+  return `first war ${(before / TICK_RATE).toFixed(1)} s after the bloc formed, ${(during / TICK_RATE).toFixed(1)} s into Total War`;
+});
+
+await check('an AI crushing a neighbour turns down peace; an even war, or a far-off one, can end', () => {
+  const st = createMatch({ seed: 'peace', mode: 'sp', size: 'small', players: [{ name: 'Me', human: true, team: 1 }, ...ais(2).map((p, i) => ({ ...p, team: i + 2 }))] });
+  const m = st.map, me = st.nations[1], cap = m.regions[me.capital];
+  const border = cap.adj.find(a => !st.regions[a].capital);
+  const say = (action, target = 2) => run(st, 2, s => s.tick === st.tick ? [{ p: 1, type: 'diplo', target, action }] : null);
+  const strength = hp => { for (const s of st.soldiers) if (s.n === 1) s.hp = hp; };
+  const ask = () => { say('peace'); run(st, 8 * TICK_RATE); return !atWar(st, 1, 2); };
+  // the warlord holds land next to our capital and a big army; ours is spent
+  st.regions[border].owner = 2;
+  for (let i = 0; i < 4; i++) spawnSquad(st, 2, 'line', cap.cx + 4, cap.cy + 4 + i, {});
+  say('war'); strength(1);
+  assert(!ask(), 'the AI made peace with a neighbour it was crushing');
+  // an even war ends in peace
+  for (let i = 0; i < 6; i++) spawnSquad(st, 1, 'line', cap.cx - 3, cap.cy - 3 + i * 0.5, {});
+  assert(ask(), 'the AI would not make peace in an even war');
+  // a war with no shared border ends in peace, however strong the AI is
+  st.regions[border].owner = 0;
+  say('war'); strength(1);
+  assert(ask(), 'the AI would not make peace in a war with no shared border');
+  return 'refused while crushing a neighbour, accepted when even and when far off';
 });
 
 await check('four AIs play a single-player match without errors', () => {

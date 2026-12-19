@@ -2,6 +2,16 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.10.1: even rivals (December 2026)
+
+The four AI personalities now win about equally often. Before, the Opportunist won more than half of all four-AI matches, from any starting seat. It was the only personality without a weak spot: Warlords wore themselves out in wars against nations as strong as they were, and Architects and Merchants kept armies so small that both aggressors picked on them.
+
+- **Warlords pick their fights.** They fight one war at a time, like every other AI, and only start one when their army is at least 30% stronger than the neighbour's (was 5%). Their armies are a little smaller than before.
+- **Architects and Merchants can defend themselves.** They keep larger armies (Architects 90% of the usual size, was 70%; Merchants 85%, was 55%). An Architect saving for the next age first builds the same army as anyone else would.
+- **Wars get finished.** An AI that is crushing a neighbour turns down peace and takes its land. An even war, or one with no shared border, can still end in peace. Before, an AI accepted almost any peace offer, so wars often stopped just short of a result. This goes for your peace offers too.
+- **An alliance of every nation left breaks up.** Nations that teamed up against a common enemy no longer sit at peace once it has fallen. They treat each other like anyone else, so a strong one turns on a weak neighbour (and fights its old ally at 70%, as always). Before, such an alliance held until Total War.
+- Over 96 four-AI matches on Medium, with each personality in each seat: wins Warlord 22, Architect 18, Merchant 29, Opportunist 27 (in 2.10: 13, 16, 12, 55). Median match length 8.5 min (was 10.5), and the longest 14 min (was 17.6).
+
 ## Warbox 2.10: doctrine paths (December 2026)
 
 The doctrine you pick in one age now decides what the next age offers. Stay on a line and it grows into a stronger version of itself; mix and match and you end up with a set of doctrines another player may not have.

@@ -186,8 +186,8 @@ function economy(state, N, ai, D, P, ctx) {
   const upkeepPer = 0.03 * upkeepMult(state, N.id);
   // a food stockpile feeds extra soldiers for a while; a gold hoard raises the army we are willing to keep
   const sustainable = Math.max(10, (inc.food + (inc.upkeep || 0) + N.res.food / 300) / upkeepPer * 0.85);
-  // save for the next age once the army is decent (tech-minded nations save sooner)
-  const minArmy = (28 + N.age * 22) / P.tech;
+  // save for the next age once the army is decent (nations that care little for tech wait for a bigger one)
+  const minArmy = (28 + N.age * 22) / Math.min(1, P.tech);
   const saving = !ai.noAge && !N.ageUp && !N.pending && N.age < 3 && soldiers >= minArmy && !threatened && state.tick > TICK_RATE * 120;
   const reserveForAge = saving ? (ageCost(state, N.id) || {}).gold || 0 : 0;
   const hoard = Math.min(AI_HOARD_MAX, 1 + Math.max(0, N.res.gold - reserveForAge - 1000) / 2000);
@@ -315,13 +315,14 @@ function diplomacy(state, N, ai, D, P, ctx) {
     if (!O.offer || O.offer.to !== N.id || !O.alive) continue;
     const theirPow = armyPower(state, O.id) + 1;
     let accept;
-    if (O.offer.kind === 'peace') accept = myPow / theirPow < 1.3 * P.warRatio || (N.grudges && N.grudges[O.id] || 0) < 2;
+    // a nation that is crushing a neighbour fights on and takes its land; any other war can end in peace
+    if (O.offer.kind === 'peace') accept = myPow / theirPow < 1.3 * P.warRatio || !neighbours.has(O.id);
     else accept = (N.grudges && N.grudges[O.id] || 0) < 1 && state.nations.some(E => E.id > 0 && E.alive && atWar(state, N.id, E.id) && atWar(state, O.id, E.id)) || P.allyBias > 1.2;
     issue(state, { p: N.id, type: 'diplo', target: O.id, action: accept ? 'accept' : 'decline' });
   }
   const aliveCount = state.nations.filter(o => o.id > 0 && o.alive).length;
   const finale = state.totalWar || aliveCount <= 2;
-  // in the finale an alliance holds only while someone outside it is left to fight
+  // an alliance holds only while someone outside it is left to fight (else nobody would ever fight again)
   const blocOnly = state.nations.every(o => o.id <= 0 || !o.alive || o.id === N.id || N.rel[o.id] === 'ally');
   for (const T of state.nations) {
     if (T.id <= 0 || T.id === N.id || !T.alive) continue;
@@ -339,7 +340,7 @@ function diplomacy(state, N, ai, D, P, ctx) {
       }
       continue;
     }
-    if (ally && !(finale && (aliveCount <= 2 || blocOnly))) continue;
+    if (ally && !blocOnly && !(finale && aliveCount <= 2)) continue;
     if (state.tick < minWarTick || (!finale && ((ai.truce && ai.truce[T.id] > state.tick) || (T.ai && T.ai.truce && T.ai.truce[N.id] > state.tick)))) continue;
     let reason = null;
     const otherWar = state.nations.some(E => E.id > 0 && E.alive && E.id !== N.id && atWar(state, T.id, E.id));
@@ -348,7 +349,7 @@ function diplomacy(state, N, ai, D, P, ctx) {
     else if (neighbours.has(T.id) && ratio > P.warRatio) reason = ratio > P.warRatio * 1.4 ? 'weak' : 'land';
     else if (otherWar && ai.personality === 'opportunist' && ratio > 0.9) reason = 'chance';
     else if (regionsOf(T.id) > avgRegions * 1.7 && regionsOf(T.id) > 8 && ratio > 0.7 && T.human) reason = 'power';
-    if (reason && (finale || atWarCount(state, N.id) < (ai.personality === 'warlord' ? 2 : 1)) && next(state.rng) < (finale ? 0.8 : DIPLOMACY.declareChance)) {
+    if (reason && (finale || atWarCount(state, N.id) === 0) && next(state.rng) < (finale ? 0.8 : DIPLOMACY.declareChance)) {
       const text = say(state, reason, N.id);
       setWar(state, N.id, T.id, true); N.rel[T.id] = T.rel[N.id] = 'war';
       if (ally) markBetrayal(state, N.id, T.id);
