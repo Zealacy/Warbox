@@ -1,12 +1,12 @@
 // Full-match AI: economy, buildings, ages, army composition, attacks, defence and diplomacy.
 // Deterministic (uses state.rng only) and acts only through commands, like a human player.
-import { ROLES, ROLE_ORDER, RECRUIT, TICK_RATE, AGES, DOCTRINES, BUILDINGS, ECON, PERSONALITIES, DIFFICULTY, FORT, KEEP, DIPLOMACY, TRADE, ALLIANCE } from '../config.js';
+import { ROLES, ROLE_ORDER, RECRUIT, TICK_RATE, AGES, BUILDINGS, ECON, PERSONALITIES, DIFFICULTY, FORT, KEEP, DIPLOMACY, TRADE, ALLIANCE } from '../config.js';
 import { next } from '../core/rng.js';
 import { setMatchAI, issue } from './ai.js';
 import { validate } from './commands.js';
 import { hostile, atWar } from './units.js';
 import { incomeOf, ownedRegions, claimCost, recruitCost, ageCost, developCost, canAfford, feed, nameOf, setWar, enemyNearTown, towardCentre, claimDistance, has as hasB, freeSlots, econYield, markBetrayal } from './world.js';
-import { maxLevel, claimsAtOnce, queueSize, upkeepMult } from './ages.js';
+import { maxLevel, claimsAtOnce, queueSize, upkeepMult, doctrineOffer } from './ages.js';
 const m0 = state => state.map;
 const AI_HOARD_MAX = 2;   // a gold hoard at most doubles the army an AI is willing to keep
 
@@ -53,15 +53,25 @@ export function matchAI(state, N, ai, D, P) {
 }
 
 // ------------------------------------------------------------ doctrines
-// Each personality has its way to play; any nation that is losing land under attack digs in instead.
-const DOCTRINE_PREF = {
-  warlord: ['conscription', 'supply', 'blitz'], architect: ['fortified', 'trenches', 'homeguard'],
-  merchant: ['mercantile', 'industry', 'planned'], opportunist: ['conscription', 'industry', 'blitz'],
+// Each personality follows its own path through the doctrines: the first of its list that is on offer (doctrineOffer)
+// wins, so committed personalities take every follow-up of their line. Any nation that is losing land under attack
+// digs in instead, taking whatever defence doctrine it is offered.
+const DOCTRINE_PATH = {
+  // attack all the way: Conscription, Mass Levy, Total Mobilisation
+  warlord: ['mobilisation', 'motorised', 'levy', 'conscription', 'supply', 'blitz', 'production', 'industry', 'planned', 'depth', 'trenches', 'homeguard'],
+  // forts all the way: Fortified Towns, Star Forts, Bunker Line
+  architect: ['bunkers', 'depth', 'starforts', 'fortified', 'trenches', 'homeguard', 'production', 'worldtrade', 'industry', 'planned', 'motorised', 'blitz'],
+  // trade all the way: Mercantilism, Trading Companies, World Trade
+  merchant: ['worldtrade', 'production', 'companies', 'industry', 'mercantile', 'planned', 'depth', 'bunkers', 'trenches', 'homeguard', 'motorised', 'blitz'],
+  // cheap troops, then industry: Conscription, Heavy Industry, Mass Production
+  opportunist: ['production', 'industry', 'conscription', 'motorised', 'mobilisation', 'blitz', 'supply', 'worldtrade', 'planned', 'depth', 'trenches', 'homeguard'],
 };
 function chooseDoctrine(state, N, ai, ctx) {
-  const opts = DOCTRINES[N.pending], pref = DOCTRINE_PREF[ai.personality] || [];
+  const opts = doctrineOffer(N.doctrines, N.pending), path = DOCTRINE_PATH[ai.personality] || [];
+  if (!opts.length) return;
   const losing = ctx.threats.length > 0 && ctx.own.length < (N.stats.peak || 0) * 0.7;
-  const pick = (losing && opts.find(d => d.kind === 'defence')) || opts.find(d => pref.includes(d.id)) || opts[Math.floor(next(state.rng) * opts.length)];
+  const ranked = id => { const i = path.indexOf(id); return i < 0 ? path.length : i; };
+  const pick = (losing && opts.find(d => d.kind === 'defence')) || [...opts].sort((a, b) => ranked(a.id) - ranked(b.id))[0];
   tryCmd(state, N, { type: 'doctrine', id: pick.id });
 }
 

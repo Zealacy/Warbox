@@ -1,10 +1,10 @@
 // Every player and AI action is a command: validated, then applied inside the simulation tick.
 // validate() returns null when allowed, or a sentence saying why not (shown on disabled buttons).
-import { ROLES, BUILDINGS, AGES, DOCTRINES, TICK_RATE, UNIT_NAMES, DIPLOMACY, TRADE } from '../config.js';
+import { ROLES, BUILDINGS, AGES, TICK_RATE, UNIT_NAMES, DIPLOMACY, TRADE } from '../config.js';
 import { orderSquads, hostile, atWar } from './units.js';
 import { claimCost, buildingCost, recruitCost, ageCost, developCost, canAfford, pay, shortfall, claimDistance, acrossTheSea, enemyNearTown,
   feed, nameOf, setWar, eliminate, has, freeSlots, slotsOf, markBetrayal, forgive, strengthen } from './world.js';
-import { perk, maxLevel, claimsAtOnce, queueSize, claimTicks, buildTicks, recruitTicks, tradeGet } from './ages.js';
+import { perk, maxLevel, claimsAtOnce, queueSize, claimTicks, buildTicks, recruitTicks, tradeGet, doctrineRefusal } from './ages.js';
 
 export function validate(state, c) {
   const N = state.nations[c.p];
@@ -61,7 +61,7 @@ export function validate(state, c) {
     }
     case 'doctrine': {
       if (!N.pending) return 'No doctrine to choose right now.';
-      if (!DOCTRINES[N.pending].some(d => d.id === c.id)) return 'Not a choice for this age.';
+      { const why = doctrineRefusal(N.doctrines, N.pending, c.id); if (why) return why; }
       return null;
     }
     case 'rally': return null;

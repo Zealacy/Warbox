@@ -154,6 +154,9 @@ export const AGE_PERKS = {
 // Ages cost less for nations that are behind: `smaller` off for holding fewer regions than the leader, and `known` off
 // an age another nation has already reached. Both together: 0.8 x 0.8, so 36% off.
 export const AGE_DISCOUNT = { smaller: 0.2, known: 0.2 };
+// Walls and towers of a Fort, and of the keep every capital has.
+export const FORT = { hp: 1100, towers: 2, dmg: 12, range: 6.5, cd: 1.4, defence: 0.85 };
+export const KEEP = { hp: 3600, towers: 3, dmg: 14, range: 7.5, cd: 1.2, defence: 0.85 };
 // The numbers behind each doctrine.
 export const DOCTRINE = {
   conscription: { cost: 0.75, time: 0.7 },             // Line and Ranged squads: price and training time
@@ -165,13 +168,27 @@ export const DOCTRINE = {
   blitz:        { hp: 1.3, dmg: 1.3, capture: 2 },     // Shock units; how fast they take towns
   homeguard:    { size: 2, cooldown: 0.5, hp: 1 },     // militia size, time between risings, health (normally MILITIA.hpMult)
   planned:      { upkeep: 0.6 },                       // food each soldier eats (and no over-extension cost)
+  // follow-ups (2.10): offered only to a nation that picked the doctrine before them in DOCTRINE_NEXT
+  levy:         { extra: 4 },                          // more soldiers in Line and Ranged squads, same price
+  starforts:    { towers: 1, cover: 0.7 },             // forts and the keep: extra towers; damage taken by defenders inside their walls (FORT.defence)
+  companies:    { yield: 1.4, trade: 90 },             // Markets and Harbours again (on top of Mercantilism); a trade
+  mobilisation: { cost: 0.75, time: 0.5 },             // Line and Ranged again (on top of Conscription): price, training time
+  motorised:    { speed: 1.3, refill: 0.5 },           // movement everywhere (in place of Supply Lines' 1.15); time between field refills
+  bunkers:      { walls: 0.6, towerCd: 0.5 },          // forts and keeps: damage their walls take; time between tower shots
+  depth:        { defence: 0.6, refill: 0.5 },         // damage taken in your own land (in place of Trench Warfare's); refill time there
+  worldtrade:   { share: 0.5, trade: 100 },            // Markets and Harbours also yield Food and Wood, this share of their Gold
+  production:   { cost: 0.75 },                        // every squad and building
   barrage:      { range: 1.4, splash: 1.4 },           // only in saves from before 2.9: Siege range and splash
 };
 const pct = m => Math.round(Math.abs(1 - m) * 100) + '%', D = DOCTRINE;
-// One doctrine per age, picked when the age arrives: one for attack, one for defence, one for the economy.
+const faster = m => Math.abs(m - 0.5) < 1e-9 ? 'twice as fast' : `${pct(m)} faster`;   // a time multiplier, in words
+const times = k => ({ 2: 'twice', 3: 'three times', 4: 'four times' }[k] || `${k} times`);
+const shareOf = m => Math.abs(m - 0.5) < 1e-9 ? 'half as much as' : `${Math.round(m * 100)}% as much as`;
+// Every doctrine, by the age it is chosen in. Each age offers three, one of each kind: attack, defence, economy.
+export const DOCTRINE_KINDS = ['attack', 'defence', 'economy'];
 export const DOCTRINES = {
   1: [
-    { id: 'conscription', kind: 'attack', name: 'Conscription', desc: `Line and Ranged squads cost ${pct(D.conscription.cost)} less and train ${pct(D.conscription.time)} faster.` },
+    { id: 'conscription', kind: 'attack', name: 'Conscription', desc: `Line and Ranged squads cost ${pct(D.conscription.cost)} less and train ${faster(D.conscription.time)}.` },
     { id: 'fortified', kind: 'defence', name: 'Fortified Towns', desc: `Forts cost ${pct(D.fortified.cost)} less, with ${pct(D.fortified.walls)} stronger walls and towers that hit ${pct(D.fortified.towers)} harder.` },
     { id: 'mercantile', kind: 'economy', name: 'Mercantilism', desc: `Markets and Harbours earn ${pct(D.mercantile.yield)} more, and a trade brings back ${D.mercantile.trade} instead of ${AGE_PERKS.tradeGet[1]}.` },
   ],
@@ -179,12 +196,29 @@ export const DOCTRINES = {
     { id: 'supply', kind: 'attack', name: 'Supply Lines', desc: `Damaged squads refill anywhere outside a fight, even in enemy land, and your troops march ${pct(D.supply.speed)} faster everywhere.` },
     { id: 'trenches', kind: 'defence', name: 'Trench Warfare', desc: `Your troops take ${pct(D.trenches.defence)} less damage inside your own land.` },
     { id: 'industry', kind: 'economy', name: 'Heavy Industry', desc: `+${pct(D.industry.income)} Food, Wood and Gold income.` },
+    { id: 'levy', kind: 'attack', name: 'Mass Levy', desc: `Line and Ranged squads have ${D.levy.extra} more soldiers, at the same price.` },
+    { id: 'starforts', kind: 'defence', name: 'Star Forts', desc: `Forts and your capital's keep get one more tower each, and defenders inside their walls take ${pct(D.starforts.cover)} less damage instead of ${pct(FORT.defence)}.` },
+    { id: 'companies', kind: 'economy', name: 'Trading Companies', desc: `Markets and Harbours earn ${pct(D.companies.yield)} more again, and a trade brings back ${D.companies.trade}.` },
   ],
   3: [
     { id: 'blitz', kind: 'attack', name: 'Blitzkrieg', desc: `Shock units get ${pct(D.blitz.hp)} more health and damage, and take towns twice as fast.` },
     { id: 'homeguard', kind: 'defence', name: 'Home Guard', desc: 'Towns raise militia twice as big and twice as often, and the militia fight at full strength.' },
     { id: 'planned', kind: 'economy', name: 'Planned Economy', desc: `Soldiers eat ${pct(D.planned.upkeep)} less food, and holding many regions costs no gold.` },
+    { id: 'mobilisation', kind: 'attack', name: 'Total Mobilisation', desc: `Line and Ranged squads cost ${pct(D.mobilisation.cost)} less again and train ${faster(D.mobilisation.time)}.` },
+    { id: 'motorised', kind: 'attack', name: 'Motorised Columns', desc: `Your troops march ${pct(D.motorised.speed)} faster everywhere (instead of ${pct(D.supply.speed)}), and damaged squads refill ${faster(D.motorised.refill)} anywhere.` },
+    { id: 'bunkers', kind: 'defence', name: 'Bunker Line', desc: `The walls of your forts and capital take ${pct(D.bunkers.walls)} less damage, and their towers shoot ${faster(D.bunkers.towerCd)}.` },
+    { id: 'depth', kind: 'defence', name: 'Defence in Depth', desc: `Your troops take ${pct(D.depth.defence)} less damage inside your own land (instead of ${pct(D.trenches.defence)}), and damaged squads there refill ${faster(D.depth.refill)}.` },
+    { id: 'worldtrade', kind: 'economy', name: 'World Trade', desc: `Markets and Harbours also bring in Food and Wood, ${shareOf(D.worldtrade.share)} their Gold, and a trade brings back ${D.worldtrade.trade}.` },
+    { id: 'production', kind: 'economy', name: 'Mass Production', desc: `Every squad and building costs ${pct(D.production.cost)} less.` },
   ],
+};
+// The branching table. Picking the doctrine on the left offers the one on the right in the next age, in place of that
+// age's standard doctrine of the same kind; the other two kinds offer their standard doctrines. A doctrine that is
+// nobody's follow-up is its age's standard one.
+export const DOCTRINE_NEXT = {
+  conscription: 'levy', fortified: 'starforts', mercantile: 'companies',        // Gunpowder -> Industrial
+  supply: 'motorised', trenches: 'depth', industry: 'production',               // Industrial -> Modern
+  levy: 'mobilisation', starforts: 'bunkers', companies: 'worldtrade',
 };
 // Doctrines from saves made before 2.9, still honoured.
 export const OLD_DOCTRINES = { railways: 'Railways', barrage: 'Barrage' };
@@ -225,8 +259,7 @@ export const BUILDINGS = {
   workshop: { name: 'Workshop', key: 'G', cost: { wood: 90, gold: 50 }, time: 14, desc: 'Builds Siege units, the only real answer to forts and capitals.' },
   harbour:  { name: 'Harbour',  key: 'P', cost: { wood: 90, gold: 30 }, time: 12, coastal: true, desc: 'Your squads can cross water: they board here and land on any beach. Land across the sea becomes claimable. Also brings in {gold} gold and {food} food per second at a level 1 town, more as the town grows. Coast only.' },
 };
-export const FORT = { hp: 1100, towers: 2, dmg: 12, range: 6.5, cd: 1.4, defence: 0.85 };
-export const KEEP = { hp: 3600, towers: 3, dmg: 14, range: 7.5, cd: 1.2, defence: 0.85 };
+// FORT and KEEP (the capital's walls) are set out above the doctrines, which use them.
 export const WALL_REPAIR = 0.015;                 // walls regain 1.5% of their strength per second when no enemy is near
 export const CAPTURE = { radius: 3, time: 10, fullAt: 6, decay: 2 };   // fullAt = attackers needed for full speed
 export const MILITIA = { size: 6, capitalSize: 9, cooldown: 45, capitalCooldown: 28, hpMult: 0.65, linger: 25 };

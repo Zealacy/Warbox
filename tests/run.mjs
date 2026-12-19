@@ -8,9 +8,11 @@ import { serialize, deserialize, checksum, STATE_VERSION } from '../src/sim/stat
 import { mirrorsOf } from '../src/sim/mapgen.js';
 import { validate } from '../src/sim/commands.js';
 import { atWar, spawnSquad, unitHp } from '../src/sim/units.js';
-import { TICK_RATE, ECON_YIELD, LEVEL_MULT, HARBOUR_YIELD, ALLIANCE, AGES, AGE_PERKS, DOCTRINES, DOCTRINE, ROLES, KEEP, BUILDINGS, CLAIM, RECRUIT } from '../src/config.js';
+import { TICK_RATE, ECON_YIELD, LEVEL_MULT, HARBOUR_YIELD, ALLIANCE, AGES, AGE_PERKS, DOCTRINES, DOCTRINE, DOCTRINE_NEXT, DOCTRINE_KINDS,
+  ROLES, KEEP, FORT, BUILDINGS, CLAIM, RECRUIT, REINFORCE } from '../src/config.js';
 import { incomeOf, hooks, econYield, harbourYield, slotsOf, freeSlots, claimDistance, completeAge, recruitCost, buildingCost, setWar } from '../src/sim/world.js';
-import { perk, squadSize, towerOf, wallScale, tradeGet, recruitTicks, moveMult, militiaSize, militiaCooldown, freeRegions } from '../src/sim/ages.js';
+import { perk, squadSize, towerOf, wallScale, tradeGet, recruitTicks, moveMult, militiaSize, militiaCooldown, freeRegions, doctrineOffer, doctrineRefusal,
+  doctrineInfo, doctrineAge, doctrineParent, wallDamageMult, fieldRefillTime, homeDefence } from '../src/sim/ages.js';
 import { NetSession } from '../src/net/client.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -171,7 +173,7 @@ function advance(st, n, doctrine) {
   run(st, 1, s => s.tick === st.tick ? [{ p: n, type: 'age' }] : null);
   for (let t = 0; t < 40 * TICK_RATE && N.age < to; t++) step(st, null);
   assert(N.age === to, `the ${AGES[to].name} Age did not arrive`);
-  const id = doctrine || DOCTRINES[to][0].id;
+  const id = doctrine || doctrineOffer(N.doctrines, to)[0].id;
   run(st, 1, s => s.tick === st.tick ? [{ p: n, type: 'doctrine', id }] : null);
   assert(N.doctrines.includes(id) && !N.pending, `the doctrine ${id} was not taken`);
 }
@@ -214,7 +216,7 @@ await check('each age brings its bonuses when it arrives', () => {
   assert(hurt._m.filter(s => s.hp > 0).length === 6, 'a squad refilled away from a barracks before the Industrial Age');
   // Industrial: busier buildings, faster building, level 4 towns, refills in our own land
   const y0 = econYield(st, town, 'market');
-  advance(st, 1, 'trenches');
+  advance(st, 1, 'industry');   // after Fortified Towns the offer is Supply Lines, Star Forts or Heavy Industry
   assert(near(econYield(st, town, 'market'), y0 * AGE_PERKS.econ[2]), 'markets should produce 40% more');
   give(); cmd({ type: 'build', region: town.id, kind: 'market' });
   assert(town.build && town.build.total === Math.round(BUILDINGS.market.time * AGE_PERKS.buildTime[2] * TICK_RATE), 'building should take 40% less time');
@@ -287,7 +289,9 @@ await check('the AI reaches the late ages and picks the new doctrines', () => {
   assert(ages.filter(a => a === 3).length >= 2, 'fewer than two AIs reached the Modern Age: ' + ages.join(','));
   assert(top >= 4, 'no AI grew a town to level 4');
   assert(docs.every(id => all.some(d => d.id === id)) && kinds.size === 3, 'the AIs did not use attack, defence and economy doctrines: ' + docs.join(','));
-  return `ages ${ages.join(', ')} · doctrines ${[...new Set(docs)].length} different · top town level ${top}`;
+  const follow = docs.filter(id => doctrineParent(id)).length;
+  assert(follow >= 2, 'the AIs took almost no follow-ups: ' + docs.join(','));
+  return `ages ${ages.join(', ')} · doctrines ${[...new Set(docs)].length} different, ${follow} follow-ups · top town level ${top}`;
 });
 
 await check('on every difficulty the AI claims two regions out, grows level 4 towns and fills their extra slot', () => {
@@ -394,6 +398,250 @@ await check('every doctrine does what it says', () => {
     out.push('planned');
   }
   return out.length + ' doctrines';
+});
+
+// ---------------------------------------------------------------- doctrine paths (2.10)
+// The doctrine picked in one age decides the next age's offer: its follow-up takes the place of the standard doctrine
+// of its kind. `walk` plays a nation through the ages by hand, checking that each pick is on offer when it is made.
+const offerIds = (doctrines, age) => doctrineOffer(doctrines, age).map(d => d.id).join(',');
+function pickDoctrine(st, n, id) {
+  const N = st.nations[n], why = validate(st, { p: n, type: 'doctrine', id });
+  assert(!why, `${id} was refused: ${why}`);
+  run(st, 1, s => s.tick === st.tick ? [{ p: n, type: 'doctrine', id }] : null);
+  assert(N.doctrines.includes(id) && !N.pending, `the doctrine ${id} was not taken`);
+}
+const walk = (st, ...ids) => { for (const id of ids) { completeAge(st, st.nations[1]); pickDoctrine(st, 1, id); } return st; };
+// a match with the human nation one pick short of `last`: the path before it is taken, and the age that offers it has arrived
+const before = (seed, last, ...path) => { const st = walk(handPlayed(seed), ...path); completeAge(st, st.nations[1]); assert(offerIds(st.nations[1].doctrines, st.nations[1].pending).includes(last), `${last} is not on offer`); return st; };
+
+await check('each doctrine leads to the expected offer next age', () => {
+  const NEXT = {
+    conscription: 'levy,trenches,industry', fortified: 'supply,starforts,industry', mercantile: 'supply,trenches,companies',
+    supply: 'motorised,homeguard,planned', trenches: 'blitz,depth,planned', industry: 'blitz,homeguard,production',
+    levy: 'mobilisation,homeguard,planned', starforts: 'blitz,bunkers,planned', companies: 'blitz,homeguard,worldtrade',
+  };
+  assert(offerIds([], 1) === 'conscription,fortified,mercantile' && offerIds([], 2) === 'supply,trenches,industry' && offerIds([], 3) === 'blitz,homeguard,planned', 'the standard offers changed');
+  for (const [id, want] of Object.entries(NEXT)) {
+    const age = doctrineAge(id) + 1, got = offerIds(Object.freeze([id]), age);
+    assert(got === want, `after ${id} the offer should be ${want}, not ${got}`);
+    // only the pick of the age before counts, wherever it is in the list
+    const earlier = age === 3 ? ['mercantile'] : [];
+    assert(offerIds([...earlier, id], age) === want && offerIds([id, ...earlier], age) === want, `the offer after ${id} depends on other picks`);
+  }
+  // every offer is one attack, one defence and one economy doctrine of that age; every doctrine is on some path
+  const seen = new Set(), ends = new Set();
+  for (const a of DOCTRINES[1]) for (const b of doctrineOffer([a.id], 2)) for (const c of doctrineOffer([a.id, b.id], 3)) {
+    for (const [age, list] of [[1, []], [2, [a.id]], [3, [a.id, b.id]]]) {
+      const offer = doctrineOffer(list, age);
+      assert(offer.map(d => d.kind).join(',') === DOCTRINE_KINDS.join(',') && offer.every(d => doctrineAge(d.id) === age), `a bad offer after ${list.join(',')}`);
+      offer.forEach(d => seen.add(d.id));
+    }
+    ends.add([a.id, b.id, c.id].join(','));
+  }
+  const all = Object.values(DOCTRINES).flat();
+  assert(seen.size === all.length && all.length <= 18, `${seen.size} of ${all.length} doctrines can be reached`);
+  assert(Object.entries(DOCTRINE_NEXT).every(([from, to]) => doctrineParent(to) === from && doctrineAge(to) === doctrineAge(from) + 1), 'a follow-up is not in the age after its doctrine');
+  // doctrines from saves before 2.9 lead nowhere, and there is no offer outside the three ages
+  assert(offerIds(['railways'], 3) === offerIds([], 3) && offerIds(['barrage'], 3) === offerIds([], 3) && doctrineOffer([], 0).length === 0 && doctrineOffer([], 4).length === 0, 'old doctrines or other ages gave an offer');
+  return `${all.length} doctrines, ${ends.size} different paths`;
+});
+
+await check('a doctrine that is not on offer is refused, with the reason', () => {
+  const st = handPlayed('refuse'), N = st.nations[1], ask = id => validate(st, { p: 1, type: 'doctrine', id });
+  assert(/No doctrine/.test(ask('conscription') || ''), 'a doctrine could be chosen with none to choose');
+  walk(st, 'conscription');
+  completeAge(st, N);   // Industrial: Mass Levy, Trench Warfare, Heavy Industry
+  const why = { supply: ask('supply'), starforts: ask('starforts'), blitz: ask('blitz'), old: ask('railways'), none: ask(undefined) };
+  assert(why.supply === 'Mass Levy takes the place of Supply Lines, because you chose Conscription.', 'replaced doctrine: ' + why.supply);
+  assert(why.starforts === 'Star Forts follows Fortified Towns, which you did not choose.', 'another path: ' + why.starforts);
+  assert(why.blitz === 'Not a choice for this age.' && why.old === why.blitz && why.none === why.blitz, 'another age: ' + why.blitz);
+  for (const id of ['levy', 'trenches', 'industry']) assert(ask(id) === null, id + ' is on offer but was refused');
+  // sent anyway (as a cheating client might), the command changes nothing and the choice stays open
+  run(st, 1, s => s.tick === st.tick ? [{ p: 1, type: 'doctrine', id: 'supply' }, { p: 1, type: 'doctrine', id: 'starforts' }] : null);
+  assert(!N.doctrines.includes('supply') && !N.doctrines.includes('starforts') && N.pending === 2, 'a refused doctrine was taken');
+  pickDoctrine(st, 1, 'levy');
+  completeAge(st, N);
+  assert(/takes the place of Blitzkrieg, because you chose Mass Levy/.test(ask('blitz') || '') && ask('mobilisation') === null, 'the Modern offer after Mass Levy');
+  return why.supply;
+});
+
+await check('every follow-up does what it says', () => {
+  const out = [], war = st => { setWar(st, 1, 2, true); st.nations[1].rel[2] = st.nations[2].rel[1] = 'war'; };
+  const quietRegion = st => st.regions.find(R => R.owner === 0 && !R.camp && !R.capital && st.squads.every(q => q.n === 1 || (q.x - st.map.regions[R.id].cx) ** 2 + (q.y - st.map.regions[R.id].cy) ** 2 > 196));
+  // soldiers a hurt squad of three gets back in `secs` seconds, standing in region R
+  const refills = (st, R, secs) => {
+    const N = st.nations[1], M = st.map.regions[R.id], sq = spawnSquad(st, 1, 'line', M.cx, M.cy, { count: 3 });
+    for (let t = 0; t < secs * TICK_RATE; t++) { for (const k of ['food', 'wood', 'gold']) N.res[k] = Math.max(N.res[k], 2000); step(st, null); }
+    return sq._m.filter(s => s.hp > 0).length - 3;
+  };
+  // ticks between the shots of a town's towers once an enemy squad stands at the walls
+  const towerGap = (st, R) => {
+    war(st); const M = st.map.regions[R.id]; spawnSquad(st, 2, 'line', M.cx + 1.5, M.cy + 1.5, {});
+    for (let t = 0; t < 3 * TICK_RATE; t++) { step(st, null); if (R.towerCd > 0) return R.towerCd + 1; }
+    return 0;
+  };
+  { // Mass Levy: 4 more soldiers in every Line and Ranged squad, at the same price
+    const st = before('levy', 'levy', 'conscription'), guard = st.squads.find(q => q.n === 1 && q.role === 'line');
+    const l0 = squadSize(st, 1, 'line'), r0 = squadSize(st, 1, 'ranged'), s0 = squadSize(st, 1, 'shock'), g0 = guard.size, c0 = recruitCost(st, 1, 'line');
+    pickDoctrine(st, 1, 'levy');
+    assert(squadSize(st, 1, 'line') === l0 + DOCTRINE.levy.extra && squadSize(st, 1, 'ranged') === r0 + DOCTRINE.levy.extra && squadSize(st, 1, 'shock') === s0, 'Mass Levy squad sizes');
+    assert(guard.size === g0 + DOCTRINE.levy.extra, `Mass Levy: a squad from before did not grow (${g0} -> ${guard.size})`);
+    assert(JSON.stringify(recruitCost(st, 1, 'line')) === JSON.stringify(c0), 'Mass Levy changed the price');
+    out.push('levy');
+  }
+  { // Star Forts: one more tower on forts and the keep, and defenders inside the walls take 30% less damage instead of 15%
+    const st = before('star', 'starforts', 'fortified'), N = st.nations[1], R = quietRegion(st), K = st.map.regions[N.capital], F = st.map.regions[R.id];
+    Object.assign(R, { owner: 1, buildings: ['fort'], level: 1 }); R.mhp = R.hp = FORT.hp * wallScale(st, 1, false); st.terrVer++;
+    const at = M => hooks.defenceMult(st, { n: 1, x: M.cx, y: M.cy }), t0 = towerOf(st, 1, false), k0 = towerOf(st, 1, true), f0 = at(F), c0 = at(K);
+    pickDoctrine(st, 1, 'starforts');
+    assert(t0.towers === FORT.towers && k0.towers === KEEP.towers && towerOf(st, 1, false).towers === FORT.towers + DOCTRINE.starforts.towers && towerOf(st, 1, true).towers === KEEP.towers + DOCTRINE.starforts.towers, 'Star Forts towers');
+    assert(near(f0, FORT.defence) && near(c0, KEEP.defence) && near(at(F), DOCTRINE.starforts.cover) && near(at(K), DOCTRINE.starforts.cover), `Star Forts cover: ${f0} -> ${at(F)}`);
+    R.hp = 0; assert(at(F) === 1, 'Star Forts: defenders kept their cover after the fort fell');
+    const gap = pick => { const s = before('star', 'starforts', 'fortified'); pickDoctrine(s, 1, pick); return towerGap(s, s.regions[s.nations[1].capital]); };
+    const slow = gap('industry'), fast = gap('starforts');
+    assert(slow > 0 && Math.abs(fast - slow * KEEP.towers / (KEEP.towers + DOCTRINE.starforts.towers)) <= 1, `Star Forts: the keep shoots every ${fast} ticks, against ${slow}`);
+    out.push(`keep shots every ${slow} -> ${fast} ticks with Star Forts`);
+  }
+  { // Trading Companies: Markets and Harbours earn 40% more on top of Mercantilism, and a trade brings back 90
+    const st = before('companies', 'companies', 'mercantile'), N = st.nations[1], cap = st.regions[N.capital];
+    const mk0 = econYield(st, cap, 'market'), h0 = harbourYield(st, cap).gold, fm0 = econYield(st, cap, 'farm');
+    pickDoctrine(st, 1, 'companies');
+    assert(near(econYield(st, cap, 'market'), mk0 * DOCTRINE.companies.yield) && near(harbourYield(st, cap).gold, h0 * DOCTRINE.companies.yield) && near(econYield(st, cap, 'farm'), fm0), 'Trading Companies yields');
+    N.res.wood = 500; const g0 = N.res.gold;
+    run(st, 1, s => s.tick === st.tick ? [{ p: 1, type: 'trade', give: 'wood', get: 'gold' }] : null);
+    assert(Math.round(N.res.gold - g0) === DOCTRINE.companies.trade, `Trading Companies: a trade brought back ${N.res.gold - g0}`);
+    out.push('companies');
+  }
+  { // Total Mobilisation: Line and Ranged cost 25% less again and train twice as fast
+    const st = before('mobilise', 'mobilisation', 'conscription', 'levy');
+    const c0 = recruitCost(st, 1, 'line').gold, r0 = recruitCost(st, 1, 'ranged').wood, t0 = recruitTicks(st, 1, 'ranged', TICK_RATE), s0 = recruitCost(st, 1, 'shock'), ts0 = recruitTicks(st, 1, 'shock', TICK_RATE);
+    pickDoctrine(st, 1, 'mobilisation');
+    assert(Math.abs(recruitCost(st, 1, 'line').gold - c0 * DOCTRINE.mobilisation.cost) <= 1 && Math.abs(recruitCost(st, 1, 'ranged').wood - r0 * DOCTRINE.mobilisation.cost) <= 1, 'Total Mobilisation price');
+    assert(Math.abs(recruitTicks(st, 1, 'ranged', TICK_RATE) - t0 * DOCTRINE.mobilisation.time) <= 1, 'Total Mobilisation training time');
+    assert(JSON.stringify(recruitCost(st, 1, 'shock')) === JSON.stringify(s0) && recruitTicks(st, 1, 'shock', TICK_RATE) === ts0, 'Total Mobilisation changed Shock');
+    const N = st.nations[1]; for (const k of ['food', 'wood', 'gold']) N.res[k] += 3000;
+    run(st, 1, s => s.tick === st.tick ? [{ p: 1, type: 'recruit', region: N.capital, role: 'line' }] : null);
+    assert(st.regions[N.capital].queue[0].total === recruitTicks(st, 1, 'line', TICK_RATE), 'the queue does not use the new training time');
+    out.push('mobilisation');
+  }
+  { // Motorised Columns: 30% faster everywhere in place of Supply Lines' 15%, and field refills twice as fast
+    const st = before('motor', 'motorised', 'fortified', 'supply'), m0 = moveMult(st, 1, false), h0 = moveMult(st, 1, true);
+    pickDoctrine(st, 1, 'motorised');
+    assert(near(moveMult(st, 1, false), m0 / DOCTRINE.supply.speed * DOCTRINE.motorised.speed) && near(moveMult(st, 1, true), h0 / DOCTRINE.supply.speed * DOCTRINE.motorised.speed), 'Motorised Columns speed');
+    assert(near(fieldRefillTime(st, 1, false), REINFORCE.field * DOCTRINE.motorised.refill) && near(fieldRefillTime(st, 1, true), REINFORCE.field * DOCTRINE.motorised.refill), 'Motorised Columns refill time');
+    const away = pick => { const s = before('motor', 'motorised', 'fortified', 'supply'); pickDoctrine(s, 1, pick); return refills(s, quietRegion(s), 20); };
+    const slow = away('planned'), fast = away('motorised');
+    assert(slow > 0 && fast >= slow * 1.6, `Motorised Columns: ${fast} soldiers back outside our land, against ${slow} with Supply Lines`);
+    out.push(`${slow} -> ${fast} soldiers refilled away from home with Motorised Columns`);
+  }
+  { // Bunker Line: walls of forts and the keep take 40% less damage, and their towers shoot twice as fast
+    const st = before('bunker', 'bunkers', 'fortified', 'starforts'), N = st.nations[1], cap = st.regions[N.capital];
+    war(st);
+    const hit = () => { const hp = cap.hp; hooks.damageStructure(st, cap.id, 100, 2); const d = hp - cap.hp; cap.hp = hp; return d; };
+    const d0 = hit(), k0 = towerOf(st, 1, true).cd, f0 = towerOf(st, 1, false).cd;
+    pickDoctrine(st, 1, 'bunkers');
+    assert(near(d0, 100) && near(hit(), 100 * DOCTRINE.bunkers.walls), 'Bunker Line wall damage');
+    assert(near(towerOf(st, 1, true).cd, k0 * DOCTRINE.bunkers.towerCd) && near(towerOf(st, 1, false).cd, f0 * DOCTRINE.bunkers.towerCd), 'Bunker Line tower speed');
+    const gap = pick => { const s = before('bunker', 'bunkers', 'fortified', 'starforts'); pickDoctrine(s, 1, pick); return towerGap(s, s.regions[s.nations[1].capital]); };
+    const slow = gap('planned'), fast = gap('bunkers');
+    assert(slow > 0 && Math.abs(fast - slow * DOCTRINE.bunkers.towerCd) <= 1, `Bunker Line: the keep shoots every ${fast} ticks, against ${slow}`);
+    out.push(`${slow} -> ${fast} ticks with Bunker Line`);
+  }
+  { // Defence in Depth: 40% less damage at home in place of Trench Warfare's 25%, and refills at home twice as fast
+    const st = before('depth', 'depth', 'mercantile', 'trenches'), M = st.map.regions[st.nations[1].capital], O = st.map.regions[quietRegion(st).id];
+    const at = (x, y) => hooks.defenceMult(st, { n: 1, x, y }), home0 = at(M.cx, M.cy);
+    pickDoctrine(st, 1, 'depth');
+    assert(near(at(M.cx, M.cy), home0 / DOCTRINE.trenches.defence * DOCTRINE.depth.defence) && at(O.cx, O.cy) === 1, 'Defence in Depth damage');
+    assert(near(fieldRefillTime(st, 1, true), REINFORCE.field * DOCTRINE.depth.refill) && near(fieldRefillTime(st, 1, false), REINFORCE.field), 'Defence in Depth refill time');
+    const home = pick => { const s = before('depth', 'depth', 'mercantile', 'trenches'), R = quietRegion(s); R.owner = 1; s.terrVer++; pickDoctrine(s, 1, pick); return refills(s, R, 20); };
+    const slow = home('blitz'), fast = home('depth');
+    assert(slow > 0 && fast >= slow * 1.6, `Defence in Depth: ${fast} soldiers back in our own land, against ${slow} with Trench Warfare`);
+    out.push(`${slow} -> ${fast} refilled at home with Defence in Depth`);
+  }
+  { // World Trade: Markets and Harbours also bring in Food and Wood, half their Gold, and a trade brings back 100
+    const st = before('world', 'worldtrade', 'mercantile', 'companies'), N = st.nations[1], cap = st.regions[N.capital];
+    if (!cap.buildings.includes('market')) cap.buildings.push('market');
+    const i0 = incomeOf(st, 1);
+    pickDoctrine(st, 1, 'worldtrade');
+    const i1 = incomeOf(st, 1);
+    const g = st.regions.filter(R => R.owner === 1).reduce((a, R) => a + (R.buildings.includes('market') ? econYield(st, R, 'market') : 0) + (R.buildings.includes('harbour') ? harbourYield(st, R).gold : 0), 0);
+    assert(g > 0 && near(i1.food - i0.food, g * DOCTRINE.worldtrade.share) && near(i1.wood - i0.wood, g * DOCTRINE.worldtrade.share) && near(i1.gold, i0.gold), `World Trade income: +${(i1.food - i0.food).toFixed(2)} food for ${g.toFixed(2)} gold`);
+    N.res.food = 500; const g0 = N.res.gold;
+    run(st, 1, s => s.tick === st.tick ? [{ p: 1, type: 'trade', give: 'food', get: 'gold' }] : null);
+    assert(Math.round(N.res.gold - g0) === DOCTRINE.worldtrade.trade, 'World Trade: a trade should bring back ' + DOCTRINE.worldtrade.trade);
+    out.push('worldtrade');
+  }
+  { // Mass Production: every squad and building costs 25% less
+    const st = before('production', 'production', 'conscription', 'industry');
+    const prices = () => [...Object.keys(RECRUIT).map(r => recruitCost(st, 1, r)), ...Object.keys(BUILDINGS).map(b => buildingCost(st, 1, b))];
+    const p0 = prices();
+    pickDoctrine(st, 1, 'production');
+    const p1 = prices();
+    p0.forEach((c, i) => { for (const k in c) assert(Math.abs(p1[i][k] - c[k] * DOCTRINE.production.cost) <= 1, `Mass Production: a price went ${c[k]} -> ${p1[i][k]}`); });
+    out.push('production');
+  }
+  return `${out.length} follow-ups · ` + out.filter(o => / /.test(o)).join(' · ');
+});
+
+await check('saves replay identically across a doctrine branch, and saves with the choice open still load', () => {
+  const st = createMatch({ seed: 'branch', mode: 'sp', size: 'small', players: [{ name: 'Me', human: true, team: 1, color: 1 }, ...ais(2).map((p, i) => ({ ...p, team: i + 2, color: i + 2 }))] });
+  const N = st.nations[1], pick = (s, id) => run(s, 1, x => x.tick === s.tick ? [{ p: 1, type: 'doctrine', id }] : null);
+  const same = (a, b, what) => assert(checksum(a) === checksum(b), what);
+  run(st, 40 * TICK_RATE);
+  const cap = st.regions[N.capital]; if (!cap.buildings.includes('market')) cap.buildings.push('market');   // so the trade doctrines change the income
+  completeAge(st, N); pick(st, 'mercantile'); run(st, 10 * TICK_RATE);
+  completeAge(st, N);
+  // saved with the choice open: the copy offers the same doctrines and plays on exactly like the original
+  const open = deserialize(serialize(st));
+  same(open, st, 'checksum changed on load with the choice open');
+  assert(open.nations[1].pending === 2 && offerIds(open.nations[1].doctrines, 2) === 'supply,trenches,companies', 'a loaded save offers something else');
+  // two branches from the same save: each replays identically with its own copy, and they end up apart
+  const branch = deserialize(serialize(st)), branchCopy = deserialize(serialize(st));
+  pick(st, 'companies'); pick(open, 'companies'); pick(branch, 'supply'); pick(branchCopy, 'supply');
+  run(st, 20 * TICK_RATE); run(open, 20 * TICK_RATE); run(branch, 20 * TICK_RATE); run(branchCopy, 20 * TICK_RATE);
+  same(open, st, 'a save from before the pick diverged after loading'); same(branch, branchCopy, 'the other branch diverged after loading');
+  assert(checksum(st) !== checksum(branch), 'two different picks gave the same match');
+  completeAge(st, N); completeAge(branch, branch.nations[1]);
+  assert(offerIds(N.doctrines, 3) === 'blitz,homeguard,worldtrade' && offerIds(branch.nations[1].doctrines, 3) === 'motorised,homeguard,planned', 'the branches did not lead to different offers');
+  const mid = deserialize(serialize(st)); pick(st, 'worldtrade'); pick(mid, 'worldtrade'); run(st, 20 * TICK_RATE); run(mid, 20 * TICK_RATE);
+  same(mid, st, 'a Modern save diverged after loading');
+  // a 2.9 save (same format) holding a pair of doctrines that is no longer offered, with the Modern choice open
+  const raw = JSON.parse(serialize(branch)); raw.nations[1].doctrines = ['fortified', 'trenches']; raw.nations[1].pending = 3;
+  const old = deserialize(JSON.stringify(raw));
+  assert(old.nations[1].pending === 3 && offerIds(old.nations[1].doctrines, 3) === 'blitz,depth,planned' && validate(old, { p: 1, type: 'doctrine', id: 'depth' }) === null, 'an old save with the choice open offers the wrong doctrines');
+  pick(old, 'depth'); run(old, 10 * TICK_RATE);
+  assert(old.nations[1].doctrines.join(',') === 'fortified,trenches,depth', 'an old save could not take its follow-up');
+  // a save from before 2.9 (state version 4) with the choice open and a doctrine that no longer exists
+  const raw4 = JSON.parse(serialize(branch)); raw4.version = 4; raw4.nations[1].doctrines = ['railways']; raw4.nations[1].pending = 2;
+  const older = deserialize(JSON.stringify(raw4));
+  assert(older.version === STATE_VERSION && offerIds(older.nations[1].doctrines, 2) === 'supply,trenches,industry', 'a version 4 save with the choice open offers the wrong doctrines');
+  pick(older, 'trenches'); run(older, 10 * TICK_RATE);
+  assert(older.nations[1].doctrines.includes('trenches') && !older.nations[1].pending, 'a version 4 save could not pick a doctrine');
+  return 'branches split and each replays; 2.9 and version 4 saves load with the choice open';
+});
+
+await check('the AI follows its doctrine path on every difficulty, and digs in when it is losing', () => {
+  const PATH = { warlord: 'conscription,levy,mobilisation', architect: 'fortified,starforts,bunkers', merchant: 'mercantile,companies,worldtrade', opportunist: 'conscription,industry,production' };
+  const notes = [];
+  for (const difficulty of ['easy', 'normal', 'hard']) for (const personality of Object.keys(PATH)) for (const losing of [false, true]) {
+    const st = createMatch({ seed: `path-${personality}-${difficulty}`, mode: 'sp', size: 'small', players: [{ name: 'AI', team: 1, color: 1, ai: { personality, difficulty } }, { name: 'Foe', team: 2, color: 2, human: true }] });
+    const N = st.nations[1], M = st.map.regions[N.capital];
+    if (losing) {   // it once held far more land, and an enemy army stands at its capital
+      setWar(st, 1, 2, true); N.rel[2] = st.nations[2].rel[1] = 'war';
+      for (let k = 0; k < 3; k++) spawnSquad(st, 2, 'line', M.cx + 2, M.cy + 2 + k, {});
+    }
+    for (let age = 1; age <= 3; age++) {
+      if (losing) N.stats.peak = 30;
+      completeAge(st, N);
+      for (let t = 0; t < 10 * TICK_RATE && N.pending; t++) step(st, null);
+      assert(!N.pending, `the ${difficulty} ${personality} did not pick a doctrine in the ${AGES[age].name} Age`);
+    }
+    const got = N.doctrines.join(',');
+    if (!losing) assert(got === PATH[personality], `the ${difficulty} ${personality} took ${got}, not ${PATH[personality]}`);
+    else assert(N.doctrines.every(id => doctrineInfo(id).kind === 'defence'), `the ${difficulty} ${personality} did not dig in when losing: ${got}`);
+    if (difficulty === 'normal') notes.push(`${personality} ${losing ? 'losing' : 'at peace'}: ${N.doctrines.map(id => doctrineInfo(id).name).join(' > ')}`);
+  }
+  return notes.filter(n => !/losing/.test(n)).join(' · ') + ' · losing: ' + notes.find(n => /losing/.test(n)).split(': ')[1];
 });
 
 await check('in Total War an alliance of every nation left breaks up, so the match can end', () => {

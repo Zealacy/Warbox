@@ -2,6 +2,17 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.10: doctrine paths (December 2026)
+
+The doctrine you pick in one age now decides what the next age offers. Stay on a line and it grows into a stronger version of itself; mix and match and you end up with a set of doctrines another player may not have.
+
+- **Every doctrine leads somewhere.** In the next age its follow-up takes the place of the standard doctrine of its kind, next to the standard doctrines of the other two kinds. You still choose one of three: attack, defence or economy.
+- **Three lines to commit to.** Conscription → Mass Levy (Line and Ranged squads get 4 more soldiers at the same price) → Total Mobilisation (Line and Ranged squads cost 25% less again and train twice as fast). Fortified Towns → Star Forts (one more tower on forts and your capital's keep, and defenders inside their walls take 30% less damage instead of 15%) → Bunker Line (fort and keep walls take 40% less damage, and their towers shoot twice as fast). Mercantilism → Trading Companies (Markets and Harbours earn 40% more again, a trade brings back 90) → World Trade (Markets and Harbours also bring in Food and Wood, half as much as their Gold; a trade brings back 100).
+- **The Industrial doctrines lead on too.** Supply Lines → Motorised Columns (troops march 30% faster everywhere, and field refills are twice as fast). Trench Warfare → Defence in Depth (40% less damage in your own land, and refills there twice as fast). Heavy Industry → Mass Production (every squad and building costs 25% less).
+- **See where a path goes.** Each doctrine card says what it leads to in the next age (point at it for the details). Follow-ups have a gold edge and say what they follow. The age card's list of what the next age brings ends with the three doctrines you will be offered.
+- **The AI follows a path** for its personality: Warlords take the attack line, Architects the forts, Merchants trade, and Opportunists go from cheap troops to industry. An AI that is losing land under attack still switches to defence, on every difficulty.
+- Old saves load and carry on, including ones saved while the doctrine choice was open.
+
 ## Warbox 2.9: ages that change how you play (December 2026)
 
 Every new age now changes how your nation runs, not just how strong and how modern your troops look. Each age brings permanent bonuses for your economy, building, army and reach, and you choose one of three doctrines instead of two.

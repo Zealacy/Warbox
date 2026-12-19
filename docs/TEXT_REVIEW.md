@@ -1,6 +1,6 @@
 # Warbox text review
 
-Fill in the right-hand column for any line you want changed and leave the rest blank. Words in {curly brackets} are filled in by the game (a number, a nation, a region), so keep them somewhere in your version. Button names and your splash lines are not in this list. Lines changed or added in 2.9 (the ages update) are updated in place or listed at the end, from 121 on.
+Fill in the right-hand column for any line you want changed and leave the rest blank. Words in {curly brackets} are filled in by the game (a number, a nation, a region), so keep them somewhere in your version. Button names and your splash lines are not in this list. Lines changed or added in 2.9 (the ages update) are updated in place or listed at the end, from 121 on. Lines added in 2.10 (doctrine paths) are from 155 on.
 
 ## Title screen
 
@@ -98,11 +98,11 @@ Fill in the right-hand column for any line you want changed and leave the rest b
 | 60 | Workshop: Builds Siege units, the only real answer to forts and capitals. | |
 | 61 | Harbour: Your squads can cross water: they board here and land on any beach. Land across the sea becomes claimable. Also brings in {n} gold and {n} food per second at a level 1 town, more as the town grows. Coast only. | |
 
-## Doctrines (the choice at each new age; the new ones are 142 to 146)
+## Doctrines (the choice at each new age; the 2.9 ones are 142 to 146, and the 2.10 follow-ups are 155 to 163)
 
 | # | Current text | Your version |
 |---|---|---|
-| 62 | Choose a doctrine: One for attack, one for defence, one for the economy. You keep it for the rest of the match. | |
+| 62 | Choose a doctrine: One for attack, one for defence, one for the economy. You keep it for the rest of the match, and it decides what the next age offers.  (the last part is left out in the Modern Age) | |
 | 63 | Conscription (Gunpowder, attack): Line and Ranged squads cost 25% less and train 30% faster. | |
 | 64 | Fortified Towns (Gunpowder, defence): Forts cost 40% less, with 60% stronger walls and towers that hit 30% harder. | |
 | 65 | (Railways was removed in 2.9; old saves still show its name.) | |
@@ -260,3 +260,30 @@ Fill in the right-hand column for any line you want changed and leave the rest b
 | 152 | You can claim {n} regions at a time. | |
 | 153 | This town is fully grown until the Industrial Age. | |
 | 154 | This queue is full ({n}). | |
+
+## Doctrine paths (new in 2.10)
+
+Each doctrine leads to a follow-up in the next age, which takes the place of the standard doctrine of its kind.
+
+| # | Current text | Your version |
+|---|---|---|
+| 155 | Mass Levy (Industrial, attack, follows Conscription): Line and Ranged squads have 4 more soldiers, at the same price. | |
+| 156 | Star Forts (Industrial, defence, follows Fortified Towns): Forts and your capital's keep get one more tower each, and defenders inside their walls take 30% less damage instead of 15%. | |
+| 157 | Trading Companies (Industrial, economy, follows Mercantilism): Markets and Harbours earn 40% more again, and a trade brings back 90. | |
+| 158 | Total Mobilisation (Modern, attack, follows Mass Levy): Line and Ranged squads cost 25% less again and train twice as fast. | |
+| 159 | Motorised Columns (Modern, attack, follows Supply Lines): Your troops march 30% faster everywhere (instead of 15%), and damaged squads refill twice as fast anywhere. | |
+| 160 | Bunker Line (Modern, defence, follows Star Forts): The walls of your forts and capital take 40% less damage, and their towers shoot twice as fast. | |
+| 161 | Defence in Depth (Modern, defence, follows Trench Warfare): Your troops take 40% less damage inside your own land (instead of 25%), and damaged squads there refill twice as fast. | |
+| 162 | World Trade (Modern, economy, follows Trading Companies): Markets and Harbours also bring in Food and Wood, half as much as their Gold, and a trade brings back 100. | |
+| 163 | Mass Production (Modern, economy, follows Heavy Industry): Every squad and building costs 25% less. | |
+| 164 | Attack, follows {doctrine}  (the label on a follow-up's card; also Defence and Economy) | |
+| 165 | Leads to {doctrine}  (the line at the bottom of each card, before the Modern Age) | |
+| 166 | Leads to {doctrine} in the {age} Age  (the title of a card's tooltip, above that doctrine's description) | |
+| 167 | Doctrines on offer  (heading in the age card's list of what the next age brings) | |
+| 168 | {Doctrine} (attack)  (title of each doctrine's tooltip in that list; also defence and economy) | |
+| 169 | Offered because you chose {doctrine}.  (added to that tooltip for a follow-up) | |
+| 170 | Not a choice for this age.  (when a doctrine from another age is chosen) | |
+| 171 | {Follow-up} follows {doctrine}, which you did not choose. | |
+| 172 | {Follow-up} takes the place of {doctrine}, because you chose {doctrine}. | |
+| 173 | World Trade: it also brings in Food and Wood, {n}% of its Gold each.  (added to the Market and Harbour tooltips) | |
+| 174 | , +{n} food and wood  (added after a Market's or Harbour's income in the region panel) | |
