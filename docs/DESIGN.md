@@ -114,11 +114,14 @@ Tells as of December 2026, and where Warbox stands:
 | An icon on every button and before every heading; icons in rounded coloured tiles | Removed from menus and headings in 2.7; icons stay where they carry meaning (resources, unit roles, buildings) |
 | Everything centred: logo, tagline, button stack, footer slogan | The title is a left-aligned column; dialogs are centred trays |
 | Rows of identical rounded cards with equal weight | Map choices are painted pictures that press in like the other pieces |
-| Uniform 10–16 px corner radius everywhere | Rounded again in 2.8 because the toy look asks for it, but by piece rather than uniform: keys 6 px, small buttons 11, buttons 14, trays 18, big trays 24, tags fully round |
+| Uniform 10–16 px corner radius everywhere, or the opposite: a different radius on every element | Rounded again in 2.8 because the toy look asks for it, but by piece rather than uniform: keys 6 px, small buttons 11, buttons 14, trays 18, big trays 24, tags fully round. Since 2.10.2 these are the only sizes, as CSS variables (`--r-key` to `--r-round`); add a new piece to the nearest one rather than inventing a size |
 | Entrance animations on every panel; looping pulses | Panels pop open only when you open them; the one looping motion is the splash line the owner asked for, and the starving and tutorial warnings blink because they need attention. All of it stops under reduced motion |
 | Middle-dot separators and arrow links ("→ More options") | Removed in 2.7 |
 | Near-black with an acid accent, all-caps monospace chrome, hairline "broadsheet" layouts (the newer tells) | Not used: keep it that way |
 | Cinzel or Trajan-style capitals for anything "historic" | Removed in 2.7 (an overused genre default, if not strictly an AI tell) |
+| Hand-drawn "sketch" doodles and scribbles as decoration (a 2026 tell) | Not used. The one scribble is the owner's credit line on the title screen |
+| Lists of bold lead-ins ("**Feature:** text") in the README and docs | The README's "Features" list became sentences in 2.10.2; the rules section keeps bold topic names so it can be scanned like a game manual |
+| A README or store page whose screenshot shows an older interface | Retaken in 2.10.2; retake `docs/screenshots/battle.jpg` whenever the HUD changes |
 
 ## The 5 biggest differences from Warbox v11
 

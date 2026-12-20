@@ -444,7 +444,7 @@ function squadSpeed(state, sq) {
 }
 
 // Where a soldier should walk next to reach (gx, gy). Straight there when nothing is in the way; otherwise via
-// (vx, vy) — the squad's centre, or the enemy it chases — following the furthest visible point of a local path.
+// (vx, vy), which is the squad's centre or the enemy it chases, following the furthest visible point of a local path.
 // `fallback` is the squad's own route, for a soldier left too far behind for a local path. Null: no way known.
 function wayTo(state, s, gx, gy, vx, vy, fallback) {
   const P = state.path;

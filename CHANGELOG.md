@@ -2,6 +2,12 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.10.2: tidy corners (December 2026)
+
+Every panel, button, chip and bar now takes its corners from one set of sizes, chosen by the size of the piece: 6 px for keys, 11 for small buttons and chips, 14 for buttons, 18 for trays, 24 for the setup tray, and fully round for bars and the hint strip. About half the interface used sizes in between (anything from 4 to 17 px), so pieces sitting side by side were rounded slightly differently. Most corners moved by a pixel or two.
+
+The README opens with a screenshot of the game as it looks today; the old one showed the interface from 2.2. Its multiplayer section reads as plain sentences instead of a list.
+
 ## Warbox 2.10.1: even rivals (December 2026)
 
 The four AI personalities now win about equally often. Before, the Opportunist won more than half of all four-AI matches, from any starting seat. It was the only personality without a weak spot: Warlords wore themselves out in wars against nations as strong as they were, and Architects and Merchants kept armies so small that both aggressors picked on them.

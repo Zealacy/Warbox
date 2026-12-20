@@ -190,6 +190,12 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - [x] AI: a nation crushing a neighbour turns down peace (an even war, or one with no shared border, still ends); an alliance of every nation left holds only while someone outside it is left to fight, at any time (was: only in Total War)
 - [x] Tests: the bloc breakup before Total War and in it; peace turned down while crushing a neighbour, accepted when even and when far off (both checks fail on 2.10)
 
+## Warbox 2.10.2 (tidy corners)
+- [x] AI-look audit of every screen at desktop and phone sizes, the README, docs, CSS and source comments, against tells from fresh searches (`ai-slop-audit-2026-12-20.md`)
+- [x] CSS: every corner on the scale in `docs/DESIGN.md`, as variables `--r-key`, `--r-sm`, `--r`, `--r-tray`, `--r-big`, `--r-round` (was 17 different sizes)
+- [x] README: new top screenshot from the current build; the multiplayer "Features" list written as sentences
+- [x] The last em dash, in a comment in `src/sim/units.js`, rewritten
+
 ## Verification log
 - `npm test`: determinism, save/load continuation, mirror symmetry (18 maps), command validation (including trade), a four-AI match, an AI duel, the playout buffer under network jitter, and the server's turn and sanitizing logic.
 - Fairness, mirrored AI duels: 80 1v1 games before the economy changes (slot 1 won 41, slot 2 won 39; east side 43, west 37). After the trade and economy changes: 1v1 11 to 9 (median 12.3 min), 2v2 9 to 7 (median 9.7 min).
@@ -238,3 +244,4 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - Standard survey (24 four-AI matches, fixed seats), 2.10 against 2.10.1: winners by seat 2, 6, 4, 12 → 5, 5, 7, 7; median 12.1 → 8.2 min, longest 18.7 → 15.6; peak soldiers, median 526 → 391; nations reaching the Modern Age 60 → 31 of 96 (matches end sooner); sim cost, median 1.08 → 1.04 ms per tick (worst match 2.45 → 1.38).
 - Mirrored AI duels, 8 maps for each personality: Warlord 4–4 → 1–7, Architect 4–4 → 2–6, Merchant 4–4 → 5–3, Opportunist 2–6 (unchanged). Warlord duels over 48 maps: slot 1 won 20 of 48 on 2.10 and 19 of 48 on 2.10.1, so the lean towards slot 2 was there before; median 4.4 min on both.
 - One-file build (604 KB) loads from `file://` and runs a match with no console errors.
+- Warbox 2.10.2: `npm test` passes (29 checks); one-file build 604 KB. Before and after screenshots of ten screens at 1280 × 800 and on an iPhone 13: in-match screens differ only in corners (chips in the nations panel, the age card bar, the pause menu keys), by a pixel or two; menu screens differ only where the live map behind them moved. No console errors on either size.

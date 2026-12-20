@@ -6,7 +6,7 @@ Claim land, choose what each region builds, send your armies at the enemy and ra
 
 Warbox runs in the browser. Single player needs nothing installed.
 
-![Amber musketeers and cuirassiers clash with blue machine gunners and armoured cars at minute 5](docs/screenshots/battle.jpg)
+![Amber armoured cars and infantry storm Wolfhaven while green line infantry march in to meet them, at minute 4:41](docs/screenshots/battle.jpg)
 
 ## Play
 
@@ -57,11 +57,7 @@ Every button that cannot be used says why when you hover over it (or tap it).
 3. One player creates a 1v1 or 2v2 room and shares the four-letter code. The others join with it. Empty slots can be filled with AI.
 4. Everyone presses **Ready**, and the host presses **Start**.
 
-Features:
-
-- **Fair maps:** each team's half of the map is an exact mirror of the other.
-- **Dropped players:** a player who drops can rejoin from the title screen (**Multiplayer → Rejoin**). The match pauses for up to 45 seconds while they reconnect. After that, an AI takes over their nation in 2v2 (and hands it back when they return); in 1v1 the absent player concedes.
-- **Rematch:** one click on the end screen.
+Each team's half of the map is an exact mirror of the other. A player who drops can rejoin from the title screen with **Multiplayer**, then **Rejoin**, and the match pauses for up to 45 seconds while they reconnect. After that, an AI takes over their nation in 2v2 and hands it back when they return; in 1v1 the absent player concedes. A rematch is one click on the end screen.
 
 The game can also be played from GitHub Pages against a separately hosted server: enter its address under **Multiplayer → Server**. Pages is served over `https`, so the server must then be reachable over `wss://`, for example behind a TLS reverse proxy such as Caddy or nginx, or on a host that provides TLS.
 
