@@ -128,6 +128,7 @@ Tells as of December 2026, and where Warbox stands:
 | Hand-drawn "sketch" doodles and scribbles as decoration (a 2026 tell) | Not used. The one scribble is the owner's credit line on the title screen |
 | Lists of bold lead-ins ("**Feature:** text") in the README and docs | The README's "Features" list became sentences in 2.10.2; the rules section keeps bold topic names so it can be scanned like a game manual |
 | A README or store page whose screenshot shows an older interface | Retaken in 2.10.2; retake `docs/screenshots/battle.jpg` whenever the HUD changes |
+| Over-explained options: a description or tooltip on every control, often restating its label ("Pause: pause or resume the game") | Cut in 2.11.1. Obvious controls show only their name and shortcut; a tooltip sentence stays only for a real consequence or a number shown nowhere else |
 
 ## The 5 biggest differences from Warbox v11
 

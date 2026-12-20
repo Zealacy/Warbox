@@ -164,6 +164,7 @@ kbd { display: inline-block; min-width: 21px; text-align: center; font: 400 12px
 .qi { position: relative; width: 34px; height: 34px; display: grid; place-items: center; border: 2.5px solid var(--ink); border-radius: var(--r-sm); background: #fff; overflow: hidden; }
 .qi i { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--green); }
 .tiny { font-size: 13px; color: var(--text-2); margin-top: 9px; }
+.tiny.howto { display: none; }   /* the hint strip says this on wide screens */
 .tiny a { color: var(--sky); font-weight: 800; }
 .trade-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-weight: 800; font-size: 13px; color: var(--good); }
 .trade-line small { display: inline; color: var(--text-2); }
@@ -196,7 +197,8 @@ kbd { display: inline-block; min-width: 21px; text-align: center; font: 400 12px
 .dlg.wide { width: min(780px, 100%); }
 .dlg h3 { margin: 18px 0 4px; font: 400 22px/1.1 var(--head); }
 .changes { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 6px; }
-.changes li { display: flex; align-items: flex-start; gap: 9px; font: 600 14.5px/1.35 var(--font); color: var(--text); }
+.changes li { display: flex; align-items: flex-start; gap: 9px; font: 600 14.5px/1.35 var(--font); color: var(--text); padding: 2px 4px; border-radius: var(--r-key); }
+.changes li:hover { background: var(--tray-2); }
 .changes .ico { flex: none; margin-top: 1px; }
 .cards.three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .cards.three .btn.doc { justify-content: flex-start; }
@@ -235,6 +237,7 @@ kbd { display: inline-block; min-width: 21px; text-align: center; font: 400 12px
   .ctx { width: auto; right: 12px; max-height: 45vh; }
   .mini { display: none; }
   .hint { display: none; }
+  .tiny.howto { display: block; }
   .res b { font-size: 19px; min-width: 24px; } .res small { display: none; }
   .banner .big { font-size: 40px; }
 }
@@ -293,7 +296,6 @@ kbd { display: inline-block; min-width: 21px; text-align: center; font: 400 12px
 .more summary::-webkit-details-marker { display: none; }
 .more summary::before { content: ''; align-self: center; border: 6px solid transparent; border-left: 9px solid var(--ink); border-right: 0; transition: transform .12s; }
 .more[open] summary::before { transform: rotate(90deg); }
-.more summary small { font: 700 13px var(--font); color: var(--text-3); }
 .more .grid2 { margin-top: 14px; }
 .seg.colors button { padding: 6px 7px 9px; } .seg.colors .sw { width: 20px; height: 20px; }
 .seg .flag { width: 20px; height: 16px; flex: none; }

@@ -95,10 +95,10 @@ export class Screens {
           <button class="btn gold" data-go="setup">Single player</button>
           <button class="btn" data-go="mp">Multiplayer</button>
           <button class="btn" data-go="tutorial">Tutorial <small>5 min</small></button>
-          <button class="btn" data-go="load" ${hasSave ? '' : 'aria-disabled="true" data-title="No saves yet" data-tip="Your games are saved automatically every minute and when you choose Save in the pause menu."'}>Load game${hasSave ? '' : ' <small>No saves yet</small>'}</button>
+          <button class="btn" data-go="load" ${hasSave ? '' : 'aria-disabled="true"'}>Load game${hasSave ? '' : ' <small>No saves yet</small>'}</button>
           <button class="btn" data-go="settings">Settings</button>
         </div>
-        <div class="rank-wrap"><div class="card rank" data-title="Commander rank" data-tip="You earn rank by playing matches; winning earns more. Ranks unlock new map types and larger maps. Nothing you unlock makes an army stronger.">
+        <div class="rank-wrap"><div class="card rank" data-title="Commander rank" data-tip="Every match earns rank, a win more. Unlocks never make an army stronger.">
           <b>${icon('crown', 18)} Rank ${rank.level}</b><span class="xpbar"><i style="width:${rank.frac * 100}%"></i></span>
           <span>${p.wins} ${p.wins === 1 ? 'win' : 'wins'} from ${p.matches} ${p.matches === 1 ? 'match' : 'matches'}.${next ? ` Rank ${next.rank} unlocks ${next.names}.` : ''}</span></div></div>
       </div>`, 'title');
@@ -131,14 +131,14 @@ export class Screens {
         <div class="sub">Battlefield</div>
         <div class="maps" data-seg="type">${maps}</div>
         <div class="trio">
-          <div><div class="sub">Map size</div>${seg('size', [['small', 'Small', sizeTip('small') + ' Quick and close.'], ['medium', 'Medium', sizeTip('medium')], ['large', 'Large', sizeTip('large') + ' Room for a world war.', unlocked(p, 'size:large') ? '' : `Reach rank ${unlockRank('size:large')} to unlock.`]], s.size)}</div>
+          <div><div class="sub">Map size</div>${seg('size', [['small', 'Small', sizeTip('small')], ['medium', 'Medium', sizeTip('medium')], ['large', 'Large', sizeTip('large'), unlocked(p, 'size:large') ? '' : `Reach rank ${unlockRank('size:large')} to unlock.`]], s.size)}</div>
           <div><div class="sub">Rivals</div><div class="stepper" data-seg="rivals"><button data-v="${Math.max(1, s.rivals - 1)}" ${s.rivals <= 1 ? 'aria-disabled="true"' : ''} aria-label="Fewer rivals">−</button><b>${s.rivals}</b><span class="dots">${dots}</span><button data-v="${Math.min(maxRivals, s.rivals + 1)}" ${s.rivals >= maxRivals ? 'aria-disabled="true"' : ''} aria-label="More rivals">+</button></div></div>
-          <div><div class="sub">Difficulty</div>${seg('difficulty', Object.entries(DIFFICULTY).map(([k, d]) => [k, d.label, k === 'easy' ? 'Slower, gentler rivals. Good for learning.' : k === 'hard' ? 'Faster, richer rivals that counter your army.' : 'A fair fight.']), s.difficulty)}</div>
+          <div><div class="sub">Difficulty</div>${seg('difficulty', Object.entries(DIFFICULTY).map(([k, d]) => [k, d.label, k === 'easy' ? 'Slower, gentler rivals.' : k === 'hard' ? 'Faster, richer rivals that counter your army.' : '']), s.difficulty)}</div>
         </div>
-        <details class="more" ${this.moreOpen ? 'open' : ''}><summary>More options <small>Goal, colour, rival personalities and world seed</small></summary>
+        <details class="more" ${this.moreOpen ? 'open' : ''}><summary>More options</summary>
           <div class="grid2">
-            <label>Goal</label>${seg('victory', [['conquest', 'Conquest', 'Take every rival capital (or hold 65% of the map for 45 s).'], ['domination', 'Domination', 'Hold 65% of the map for 45 seconds.'], ['endless', 'Endless', 'No victory screen: keep building and fighting as long as you like.']], s.victory)}
-            <label>Your colour</label><div class="seg colors" data-seg="color">${NATION_COLORS.slice(1).map((_, k) => k + 1).map(c => `<button class="${c === s.color ? 'on' : ''}" data-v="${c}" data-title="${NATION_COLORS[c].name}" data-tip="Play as ${NATION_COLORS[c].name}." aria-label="${NATION_COLORS[c].name}"><span class="sw" style="--c:${NATION_COLORS[c].base}"></span></button>`).join('')}</div>
+            <label>Goal</label>${seg('victory', [['conquest', 'Conquest', 'Take every rival capital (or hold 65% of the map for 45 s).'], ['domination', 'Domination', 'Hold 65% of the map for 45 seconds.'], ['endless', 'Endless', 'No winner. Play as long as you like.']], s.victory)}
+            <label>Your colour</label><div class="seg colors" data-seg="color">${NATION_COLORS.slice(1).map((_, k) => k + 1).map(c => `<button class="${c === s.color ? 'on' : ''}" data-v="${c}" data-title="${NATION_COLORS[c].name}" data-tip="" aria-label="${NATION_COLORS[c].name}"><span class="sw" style="--c:${NATION_COLORS[c].base}"></span></button>`).join('')}</div>
             <label>World seed</label><input id="seed" placeholder="Random" value="${esc(s.seed)}" maxlength="24" aria-label="World seed">
           </div>
           <div class="sub">Rival personalities</div>${rivals.join('')}

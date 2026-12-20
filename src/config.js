@@ -98,10 +98,10 @@ export const UNIT_NAMES = {
   siege:  ['Catapults', 'Cannons', 'Howitzers', 'Rocket Artillery'],
 };
 export const ROLE_INFO = {
-  line:   { name: 'Line', key: '1', strong: 'Shock and Siege', weak: 'Ranged', blurb: 'Steady close-combat infantry. Holds the line and stops charges.' },
-  ranged: { name: 'Ranged', key: '2', strong: 'Line', weak: 'Shock', blurb: 'Shoots from a distance. Shreds infantry, dies to charges.' },
-  shock:  { name: 'Shock', key: '3', strong: 'Ranged and Siege', weak: 'Line', blurb: 'Fast and heavy. Charges shooters and guns, breaks on spears.' },
-  siege:  { name: 'Siege', key: '4', strong: 'Forts and capitals', weak: 'Shock', blurb: 'Huge range, splash damage, wrecks walls. Needs a Workshop.' },
+  line:   { name: 'Line', key: '1', strong: 'Shock and Siege', weak: 'Ranged', blurb: 'Close-combat infantry that holds its ground.' },
+  ranged: { name: 'Ranged', key: '2', strong: 'Line', weak: 'Shock', blurb: 'Shoots from a distance.' },
+  shock:  { name: 'Shock', key: '3', strong: 'Ranged and Siege', weak: 'Line', blurb: 'Fast and heavy.' },
+  siege:  { name: 'Siege', key: '4', strong: 'Forts and capitals', weak: 'Shock', blurb: 'Long range and splash damage. Needs a Workshop.' },
 };
 
 export const RECRUIT = {

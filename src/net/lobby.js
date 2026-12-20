@@ -30,7 +30,7 @@ class Lobby {
     const rejoin = read('warbox2-rejoin', true);
     const canRejoin = rejoin && Date.now() - rejoin.at < 10 * 60 * 1000;
     this.show(`<h2>Multiplayer</h2>
-      <p class="lead">1v1 or 2v2 on mirrored, fair maps. Matches run 10 to 15 minutes. Share a four-letter room code with your friends.</p>
+      <p class="lead">Maps are mirrored, so both sides start even. Matches take 10 to 15 minutes.</p>
       <div class="grid2">
         <label for="mpName">Your name</label><input id="mpName" class="inp" maxlength="16" value="${esc(this.name)}">
         <label>Map</label><div class="seg" data-seg="mpMap">${Object.entries(MAP_TYPES).map(([k, t]) => `<button class="${k === this.mapType ? 'on' : ''}" data-v="${k}" data-title="${esc(t.label)}" data-tip="${esc(t.desc)}">${t.label}</button>`).join('')}</div>

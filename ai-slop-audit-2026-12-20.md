@@ -94,3 +94,53 @@ Severity: **Obvious** means an ordinary player would likely notice it and write 
 - **Changelog voice (item 10):** either leave the old entries and write new ones as plain paragraphs, as 2.10.2 does, or rewrite all past entries the same way.
 - Items 5–8 are kept as deliberate choices. Change them only if you disagree with the reasons above.
 - Nothing needs a redraw.
+
+---
+
+# Second pass, 20 December 2026 (after 2.11)
+
+A fresh run of the audit after 2.11 shipped. This pass checked every tell again, and added one the owner asked to be checked on every run: **over-explained options**. That means a description, subtitle or tooltip on every menu item, button or setting, often one that only restates the label.
+
+## New research
+
+Searches on 20 December 2026 for UI, writing, code and game tells. Page fetches failed again (tim-schipper.nl, paralect.com, paperpilot.dev, wikipedia.org and fastcompany.com all failed DNS behind this session's network allowlist), so these rows rest on search summaries.
+
+| Tell | How it was checked here | Strength | Sources (2026) |
+|---|---|---|---|
+| **Always check:** over-explained options; every control explained at the same length, tooltips that restate the label | read every label, tooltip and printed note together, in code and on screen | High | the owner's own feedback |
+| Things in a game come with overly long explanations of what mechanics do | read dialogs, panels and tooltips on screen | High | paperpilot.dev "Recognizing Vibe Coded Games" (via search), echoed by axonbuild.com |
+| Emoji in place of icons; neon glows and outlines on UI; a modal on first launch; "first click" achievements; grandiose upgrade names; nested rounded boxes | grep emoji ranges; screenshots; launch flow | Medium | paperpilot.dev, obviouslydesignedbyai.com, medium.com/@marciacripps |
+| Windows and panels that don't match each other or break | screenshots of every panel at two sizes | Medium | itch.io player comments, notebookcheck.net on World of ClaudeCraft |
+| Uppercase eyebrows, pill badges, one radius and shadow everywhere, cream + serif + terracotta, purple gradients | screenshots, CSS | Medium | ralabs.org, 925studios.co, tremoloo.com, paralect.com |
+| Writing: em dashes now a "historical" sign; newer tics "genuinely", "what (actually) matters", "quietly", "steady", "multifaceted"; "X rather than Y" corrective framing; "it's not X, it's Y" | grep README, docs, changelog, UI strings | Medium | Wikipedia "Signs of AI writing" (via tiero.co.uk, mattpaige68.substack.com), fastcompany.com (Sept 2026), towardsdatascience.com |
+| Code: locally tidy but globally incoherent; uniform docstrings | read samples | Low | dev.to/yuvrajangadsingh, dzone.com |
+
+## Findings
+
+No emoji, glows, gradients, first-launch popup or achievements were found, and the panels match each other at both sizes. The findings are almost all one tell: saying things twice, or explaining what a label already says.
+
+| # | Where | Tell | Severity | Fixed? |
+|---|---|---|---|---|
+| 11 | Army panel (`src/ui/hud.js`) | Prints "Right-click the map to attack-move there. Ctrl+right-click marches without stopping to fight." directly above the hint strip, which says the same thing | Obvious | Yes. The line is hidden when the hint strip is on screen and still shows on phones, where the strip is hidden. |
+| 12 | Doctrine dialog | "What changed:" repeats the age card's list as six long paragraphs full of exact numbers; the lead line "One for attack, one for defence, one for the economy" restates the labels on the three cards | Obvious | Yes. Each change is one short line ("Troops and walls 25% stronger") with the exact numbers on hover; the lead is cut to what you can't see on the cards: you keep the doctrine and it decides the next age's offer. |
+| 13 | Top-bar buttons, army and tutorial controls, colour swatches, age-card toggle | Tooltips that restate their label: "Pause or resume the game", "Music and sound on or off", "Pause menu: save, load, settings, quit", "See every nation, its mood towards you…", "Select every squad you own", "Deselect", "Back to the title screen", "Play as Crimson", "Show what it brings" | Obvious | Yes. These show only their name and key ("Pause (Space)"). Hold keeps one line, "They still fight anything that comes close", because that isn't obvious. The age-card toggle has no tooltip. Icon-only buttons gained screen-reader labels. |
+| 14 | New game screen | "More options" carries a subtitle listing what's inside; tips that add nothing: Normal "A fair fight.", Easy "Good for learning.", Small "Quick and close.", Large "Room for a world war." | Obvious | Yes. Subtitle and the four filler tips removed. Easy and Hard keep one line each because difficulty has a real effect; the map sizes keep their region and nation counts. |
+| 15 | Title screen | The rank card's tooltip runs three sentences, most of which the card already says, and it is out of date since 2.11 (it says ranks unlock only maps). The disabled Load game button says "No saves yet" and then explains autosave on hover. | Subtle | Yes. Rank: "Every match earns rank, a win more. Unlocks never make an army stronger." Load game: the hover text is gone; "No saves yet" stays. |
+| 16 | Squad tooltips (`ROLES` blurbs in `src/config.js`) | Each blurb says what the squad beats and loses to, then "Strong against…; weak against…" says it again ("Shreds infantry, dies to charges. Strong against Line; weak against Shock.") | Subtle | Yes. Blurbs now say only what the counters line doesn't: "Fast and heavy.", "Long range and splash damage. Needs a Workshop." |
+| 17 | Resource tooltips | Three sentences each, with "and allies send some" on all three even though a line about ally trade is added when you have allies; food says the same thing three ways | Subtle | Yes. One line each ("Every soldier eats. If food runs out, your army starves. From farmland, farms and harbours."); the ally line appears only when you have allies. |
+| 18 | Region tooltips | The region-type tooltip explains town growth, which the town-level tooltip next to it also explains. Claim and Develop add flavour and repeat it ("Your builders raise your flag over the village", "Towns also grow by themselves in peace time") | Subtle | Yes. The type tooltip is just the resource name; the town-level tooltip carries growth and the level-4 note; Claim says how long it takes; Develop says what you get now. The rival-town note drops "Walls must fall", which the walls bar already explains. |
+| 19 | Multiplayer screen | An intro paragraph that reads like a pitch ("1v1 or 2v2 on mirrored, fair maps…") above buttons that already say Create 1v1 room, Create 2v2 room and Join room | Subtle | Yes. "Maps are mirrored, so both sides start even. Matches take 10 to 15 minutes." Only the two facts the buttons don't give. |
+| 20 | `CHANGELOG.md`, 2.11 entry | "with their personality as a leaning rather than a fixed path": the "X rather than Y" framing now listed as a tell | Subtle | Yes. "Their personality still decides which kind they lean towards." |
+| 21 | Bottom hint strip | Always shows basic controls ("Drag to move the map") on desktop, even for experienced players | Intentional? | Kept. It changes with what you have selected and is the only place desktop players see the shortcuts mid-match; it hides on phones. |
+| 22 | Age card list, doctrine cards, Total War, alliance and betrayal tooltips, building and doctrine tooltips | Explanations | Intentional? | Kept. They explain real consequences or numbers you can't see anywhere else, in one short line with detail on hover, which is the pattern the fixes above move towards. |
+
+## Verification (second pass)
+
+- `npm test`: all 30 checks pass. `npm run build`: dist/Warbox.html builds (612 KB).
+- The same 14 screens were screenshotted again at desktop (1280×800) and phone (iPhone 13) sizes, with no console errors. The doctrine dialog now fits on one desktop screen, where before it scrolled past six paragraphs. The desktop army panel no longer repeats the hint strip, and the phone panel still shows its one line. Tooltips that lost their sentence show the name and key alone ("Pause (Space)").
+- A text search of the changed files for the writing tells in the checklist ("rather than", "genuinely", "actually", "quietly", "steady") finds nothing new. "Steady" left the Line squad's blurb.
+- Released as 2.11.1.
+
+What's left: nothing from this pass needs a person to redraw or replace. The splash lines and the scribbled credit line are the owner's own writing and were not touched. Items 21 and 22 were kept on purpose; say if you'd like the hint strip to hide after the first few matches.
+
+You can add this file to `.gitignore` if you don't want it shipped with the game.

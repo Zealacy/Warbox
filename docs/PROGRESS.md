@@ -205,6 +205,13 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - [x] Fixed: Screen shake On or Off in Settings jumped to the New game screen (the click reached the setup handler)
 - [x] Tests: the AI picks by personality at peace and digs in when losing on every difficulty; an army abroad tips an Opportunist to Supply Lines; hunger and invasion raise the right scores; looks unlock at their ranks and a locked or unknown pick falls back
 
+## Warbox 2.11.1 (say it once)
+- [x] Second AI-look audit (`ai-slop-audit-2026-12-20.md`, second pass), this time reading every label and tooltip together and checking for over-explained options
+- [x] Tooltips that restated their label cut to name and shortcut; screen-reader labels on the icon-only top-bar, close and tutorial buttons
+- [x] Doctrine dialog: short change lines with the numbers on hover; lead cut to one sentence
+- [x] Army panel instruction shown only where the hint strip is hidden (900 px and below)
+- [x] Resource, unit, region, Claim, Develop, rank, setup and multiplayer text trimmed; the 2.11 changelog line reworded
+
 ## Verification log
 - `npm test`: determinism, save/load continuation, mirror symmetry (18 maps), command validation (including trade), a four-AI match, an AI duel, the playout buffer under network jitter, and the server's turn and sanitizing logic.
 - Fairness, mirrored AI duels: 80 1v1 games before the economy changes (slot 1 won 41, slot 2 won 39; east side 43, west 37). After the trade and economy changes: 1v1 11 to 9 (median 12.3 min), 2v2 9 to 7 (median 9.7 min).
@@ -257,6 +264,7 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - Warbox 2.11: `npm test` passes (30 checks). The late-ages check now asks for one AI in the Modern Age instead of two: on its setup (Small map, 11 minutes) 7 of 24 AIs reached it over six seeds, against 12 on 2.10.2, because the Opportunist now takes Heavy Industry only once it is large.
 - Balance, four Normal AIs on Medium, personalities rotated through the seats, on two sets of 24 maps (192 matches), 2.10.2 against 2.11: wins Warlord 39 → 47, Architect 34 → 37, Merchant 58 → 55, Opportunist 61 → 53. First set alone 22, 18, 29, 27 → 22, 22, 22, 30; second set 17, 16, 29, 34 → 25, 15, 33, 23. Median length 8.39 → 8.71 min on the first set and 8.71 → 8.54 on the second; longest 14.0 → 16.9 and 19.0 → 16.9. Nations reaching the Modern Age 291 → 260 of 768.
 - Doctrines over the same 192 matches: on 2.10.2 Supply Lines, Trench Warfare, Blitzkrieg, Home Guard, Planned Economy, Motorised Columns and Defence in Depth were never picked, and each personality played 3 lines; on 2.11 every doctrine was picked (rarest: Defence in Depth 4 times, Blitzkrieg 6) and the personalities played 9, 15, 17 and 26 different lines. Favourite kind: Warlord 92%, Architect 83%, Merchant 83%.
+- Warbox 2.11.1: `npm test` passes (30 checks); one-file build 612 KB. The 14 audit screens retaken at 1280 × 800 and on an iPhone 13 with no console errors: the doctrine dialog fits the desktop screen without scrolling, the army panel's instruction line shows on the phone only, and the pause and food tooltips render as checked by hover.
 - On the way there (first set of maps unless noted): situational choice with the old army sizes gave 16, 16, 41, 23; Merchant ×0.8 gave 20, 18, 22, 36; Merchant ×0.82 with a pickier Opportunist (war at 1.4×) 16, 26, 21, 33, or with the Opportunist leaning to attack 20, 23, 21, 32; Merchant ×0.82 and Architect ×0.95 22, 19, 29, 26 on the first set but 12, 22, 24, 38 on the second. Switching situational choice off for the Opportunist alone gave it 33 wins, and off for everyone but it 35, so its own choices were not its edge.
 - Browser (Chromium via Playwright), desktop 1280 × 800 and iPhone 13: Settings at rank 1 (locked looks faded, with the rank each needs) and at rank 10 in two sets of looks, the board repainted behind it, the whole box behind Settings, pennant banners on the player's own squads in a match; no console errors.
 
