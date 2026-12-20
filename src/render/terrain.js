@@ -4,7 +4,7 @@
 // the board at any scale: once into a plate for far views, and again into sharp chunks when zoomed in.
 // The territory layer (coloured fills and borders) is painted the same way.
 import { T, NATION_COLORS } from '../config.js';
-import { INK, LAND, WATER, TREE, TABLE, CHEST, rgba, shade } from './palette.js';
+import { INK, LAND, WATER, TREE, RUG, CHEST, rgba, shade } from './palette.js';
 import { lattice } from '../core/rng.js';
 
 export const TILE = 28;     // plate pixels per tile
@@ -61,7 +61,7 @@ export function prepare(map) {
     g.putImageData(img, 0, 0); }
   // scaled up once to eight pixels a tile and softened, so the depths blend without the streaks of a stretched grid
   const water = document.createElement('canvas'); water.width = pw * 8; water.height = ph * 8;
-  { const g = water.getContext('2d'); g.fillStyle = TABLE; g.fillRect(0, 0, water.width, water.height);
+  { const g = water.getContext('2d'); g.fillStyle = RUG.color; g.fillRect(0, 0, water.width, water.height);
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.filter = 'blur(5px)';
     g.drawImage(tiny, -1, -1, water.width + 2, water.height + 2); g.filter = 'none'; }
   // four pixels per tile of mottled ground colour, also scaled up smoothly so terrain types blend at their edges
@@ -267,7 +267,7 @@ function frame(g, P, W, H, x0, y0, x1, y1) {
   }
   // the rug, and the chest's shadow on it down and to the right
   const ring = (a, b) => { const p = new Path2D(); p.rect(a, a, W - 2 * a, H - 2 * a); p.rect(b, b, W - 2 * b, H - 2 * b); return p; };
-  g.fillStyle = TABLE; g.fill(ring(0, o), 'evenodd');
+  g.fillStyle = RUG.color; g.fill(ring(0, o), 'evenodd');
   g.fillStyle = 'rgba(20,14,34,0.35)'; g.fillRect(o + 10, H - o, W - 2 * o, 7); g.fillRect(W - o, o + 10, 7, H - 2 * o);
   // the inner walls, as four trapezoids meeting at the corners
   const wall = (pts, fill) => { g.beginPath(); g.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]); g.closePath(); g.fillStyle = fill; g.fill(); };

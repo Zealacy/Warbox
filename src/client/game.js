@@ -16,6 +16,8 @@ export class Game {
     this.ui = { selected: new Set(), region: -1, hoverRegion: -1, box: null, marker: null };
     this.attract = !!options.attract;
     this.renderer.shakeOn = options.shake !== false;
+    this.renderer.bannerShape = (options.looks && options.looks.banner) || 'swallow';
+    this.renderer.bannerOwner = this.attract ? -1 : this.me;
     this.input = this.attract ? null : new Input(canvas, this);
     this.hud = this.attract ? NULL_HUD : new Hud(hudRoot, this);
     this.running = false; this.last = 0;
@@ -44,7 +46,7 @@ export class Game {
 
   frame(dt) {
     if (this.input) this.input.tick(dt / 1000);
-    if (this.attract) this.driftCamera(dt);
+    if (this.drift) this.driftCamera(dt);
     if (this.onFrame) this.onFrame();
     const events = this.session.update(dt);
     const st = this.state;

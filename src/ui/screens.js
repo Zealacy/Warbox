@@ -2,16 +2,26 @@
 import { MAP_SIZES, MAP_TYPES, DIFFICULTY, PERSONALITIES, NATION_COLORS } from '../config.js';
 import { icon } from './icons.js';
 import { listSaves, deleteSave, exportSave, importSave } from '../client/save.js';
-import { profile, rankOf, unlocked, unlockRank, UNLOCK_NAMES } from '../client/profile.js';
+import { profile, rankOf, unlocked, unlockRank, UNLOCK_NAMES, LOOK_CHOICES, looksOf } from '../client/profile.js';
 import { wearColour } from './theme.js';
 import { blockLogo } from './logo.js';
 import { nextSplash, splashSize } from './splash.js';
+import { LOOKS } from '../render/palette.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 // The colours rivals get, in order: every nation colour but the player's.
 export const rivalColors = mine => NATION_COLORS.map((_, c) => c).filter(c => c > 0 && c !== mine);
 
-const seg = (name, opts, cur) => `<div class="seg" data-seg="${name}">${opts.map(([v, label, extra = '', locked = '']) => `<button class="${v === cur ? 'on' : ''}" data-v="${v}" ${locked ? `aria-disabled="true" data-title="Locked" data-tip="${esc(locked)}"` : extra ? `data-title="${esc(label)}" data-tip="${esc(extra)}"` : ''}>${esc(label)}${locked ? ' ' + icon('close', 12) : ''}</button>`).join('')}</div>`;
+// opts: [value, label, tooltip, locked message, picture (HTML put before the label)]
+const seg = (name, opts, cur) => `<div class="seg" data-seg="${name}">${opts.map(([v, label, extra = '', locked = '', pic = '']) => `<button class="${v === cur ? 'on' : ''}" data-v="${v}" ${locked ? `aria-disabled="true" data-title="Locked" data-tip="${esc(locked)}"` : extra ? `data-title="${esc(label)}" data-tip="${esc(extra)}"` : ''}>${pic}${esc(label)}${locked ? ' ' + icon('close', 12) : ''}</button>`).join('')}</div>`;
+
+// A small picture of each toy-box look for its button: the chest's wood, the rug's cloth, the banner's cut.
+const FLAGS = { swallow: 'M4 2h13l-4 4.5 4 4.5H4z', pennant: 'M4 2l14 4.5L4 11z', square: 'M4 2h12v9H4z' };
+function lookPic(kind, v) {
+  if (kind === 'chest') return `<span class="sw" style="--c:${LOOKS.chest[v].rim};border-color:${LOOKS.chest[v].wallShade}"></span>`;
+  if (kind === 'rug') return `<span class="sw" style="--c:${LOOKS.rug[v]}"></span>`;
+  return `<svg class="flag" viewBox="0 0 20 16" aria-hidden="true"><path d="M3 1v14" stroke="var(--ink)" stroke-width="2" stroke-linecap="round"/><path d="${FLAGS[v]}" fill="var(--me)" stroke="var(--ink)" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+}
 
 // Little painted previews of each map type for the setup screen.
 function mapArt(k) {
@@ -29,7 +39,9 @@ function mapArt(k) {
   return `<svg class="mapart" viewBox="0 0 120 68" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${defs}${sea}<g fill="none" stroke="#ffffff" stroke-opacity=".35" stroke-width="1"><path d="M6 60q4-3 8 0M100 10q4-3 8 0M96 62q4-3 8 0"/></g>${shapes[k] || ''}</svg>`;
 }
 
-// The next rank that unlocks something, and what it unlocks, for the title screen.
+const LOOK_LABELS = { chest: 'Chest', rug: 'Rug', banner: 'Your banners' };
+
+// The next rank that unlocks something, and what it unlocks, for the title and settings screens.
 function nextUnlock(p, level) {
   const keys = Object.keys(UNLOCK_NAMES).filter(k => !unlocked(p, k) && unlockRank(k) > level);
   if (!keys.length) return null;
@@ -157,17 +169,30 @@ export class Screens {
   }
 
   settings(st) {
+    const p = profile(), rank = rankOf(p.xp).level, looks = looksOf(st, p), next = nextUnlock(p, rank);
     this.show(`<div class="card setup"><h2>Settings</h2>
       <div class="grid2">
         <label>Music</label><input type="range" min="0" max="100" value="${Math.round(st.music * 100)}" id="sMusic">
         <label>Effects</label><input type="range" min="0" max="100" value="${Math.round(st.sfx * 100)}" id="sSfx">
         <label>Screen shake</label>${seg('shake', [['on', 'On'], ['off', 'Off']], st.shake ? 'on' : 'off')}
       </div>
+      <div class="sub">Toy box</div>
+      <div class="grid2">${Object.entries(LOOK_LABELS).map(([kind, label]) => `<label>${label}</label>${seg(kind, LOOK_CHOICES[kind].map(([v, name]) =>
+        [v, name, '', unlocked(p, kind + ':' + v) ? '' : `Reach rank ${unlockRank(kind + ':' + v)} to unlock.`, lookPic(kind, v)]), looks[kind])}`).join('')}
+      </div>
+      ${next ? `<p class="lead">You are rank ${rank}. Rank ${next.rank} unlocks ${next.names}.</p>` : ''}
       <div class="row end"><button class="btn gold" data-go="title">Done</button></div></div>`, 'dim');
     const m = this.root.querySelector('#sMusic'), f = this.root.querySelector('#sSfx');
     m.oninput = () => this.app.setSetting('music', m.value / 100);
     f.oninput = () => this.app.setSetting('sfx', f.value / 100);
-    this.root.querySelector('[data-seg="shake"]').onclick = e => { const b = e.target.closest('button'); if (b) { this.app.setSetting('shake', b.dataset.v === 'on'); this.settings(this.app.settings); } };
+    // these options are settings, not match setup: stop the click before the screen's setup handler sees it
+    this.root.querySelector('[data-seg="shake"]').onclick = e => { e.stopPropagation(); const b = e.target.closest('button'); if (b) { this.app.audio.ui('click'); this.app.setSetting('shake', b.dataset.v === 'on'); this.settings(this.app.settings); } };
+    for (const kind of Object.keys(LOOK_LABELS)) this.root.querySelector(`[data-seg="${kind}"]`).onclick = e => {
+      e.stopPropagation();
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.getAttribute('aria-disabled') === 'true') { this.app.audio.ui('deny'); return; }
+      this.app.audio.ui('click'); this.app.setSetting(kind, b.dataset.v); this.app.applyLooks(); this.settings(this.app.settings);
+    };
   }
 }
 

@@ -50,20 +50,20 @@ The stat jump per age is smaller than before 2.9 (troops and walls ×1.25, ×1.5
 
 So every pick in the first two ages opens one follow-up: Conscription → Mass Levy → Total Mobilisation, Fortified Towns → Star Forts → Bunker Line, Mercantilism → Trading Companies → World Trade are the three committed lines, and Supply Lines, Trench Warfare and Heavy Industry each lead to a Modern follow-up of their own. That makes 18 doctrines and 27 paths. A follow-up is never on offer without its doctrine, and it replaces the standard doctrine of its kind for that nation only (after Conscription the Industrial attack choice is Mass Levy, not Supply Lines).
 
-The numbers and the branching table (`DOCTRINE`, `DOCTRINES`, `DOCTRINE_NEXT`) live in `src/config.js`, and every description is built from those numbers. `doctrineOffer(doctrines, age)` in `src/sim/ages.js` is a pure function of the doctrines already picked; the doctrine command refuses anything else with a reason, the dialog shows exactly its three, and the AI chooses from it. Each card says what it leads to next age, and the age card's "{age} brings" list ends with the three doctrines you will be offered. The AI follows a path for its personality (Warlord: Conscription, Mass Levy, Total Mobilisation; Architect: Fortified Towns, Star Forts, Bunker Line; Merchant: Mercantilism, Trading Companies, World Trade; Opportunist: Conscription, Heavy Industry, Mass Production) and takes whatever defence doctrine is on offer when it is losing land under attack. Saves keep the list of picks as before, so older saves load, also with the choice open; a pair of picks that 2.9 allowed but 2.10 does not keeps working.
+The numbers and the branching table (`DOCTRINE`, `DOCTRINES`, `DOCTRINE_NEXT`) live in `src/config.js`, and every description is built from those numbers. `doctrineOffer(doctrines, age)` in `src/sim/ages.js` is a pure function of the doctrines already picked; the doctrine command refuses anything else with a reason, the dialog shows exactly its three, and the AI chooses from it. Each card says what it leads to next age, and the age card's "{age} brings" list ends with the three doctrines you will be offered. The AI weighs the three on offer by its personality and its situation (see AI rivals below), and takes whatever defence doctrine is on offer when it is losing land under attack. Saves keep the list of picks as before, so older saves load, also with the choice open; a pair of picks that 2.9 allowed but 2.10 does not keeps working.
 
 In saves from before 2.9, Barrage keeps working. Railways (25% faster in your own land) is now what every Industrial nation gets, so it adds nothing on top.
 
-## AI rivals (since 2.10.1)
+## AI rivals (since 2.11)
 
 Each AI has a personality and a difficulty. The difficulty sets how fast it thinks, how well it counters your troops and how much it earns; the personality (`PERSONALITIES` in `src/config.js`) sets how it plays: how big an army it keeps, how far it expands, how keen it is on new ages, forts and markets, which troops it favours, how much stronger than a neighbour it must be before it declares war, when it asks for peace, and how readily it makes allies.
 
 | Personality | Plays | Weak spot |
 |---|---|---|
-| Warlord | Large army from the start, attack doctrines, the first war of most matches | Thin economy, slow through the ages |
-| Architect | Expands widely, builds forts, takes each age as soon as it can pay | Spreads its army over a lot of land |
-| Merchant | Markets and trade doctrines, offers trade alliances | Slow to go to war |
-| Opportunist | Balanced; also strikes a nation already at war | Strong at nothing in particular |
+| Warlord | Large army from the start, leans to attack doctrines, the first war of most matches | Thin economy, slow through the ages |
+| Architect | Expands widely, builds forts, leans to defence doctrines, takes each age as soon as it can pay | Spreads its army over a lot of land |
+| Merchant | Markets, leans to trade doctrines, offers trade alliances | Slow to go to war |
+| Opportunist | Balanced; also strikes a nation already at war, and picks doctrines mostly by its situation | Strong at nothing in particular |
 
 The personalities should win about equally often. The test is four Normal AIs on Medium, one of each personality, over 96 matches: 24 maps, each played four times with the personalities rotated through the starting seats, so a seat's advantage cancels out. In 2.10 the Opportunist won 55 of 96. Two experiments showed that its balanced numbers did it: removing its "strike a nation already at war" rule or giving it the Warlord's doctrines changed nothing, while giving the Warlord the Opportunist's numbers raised the Warlord's wins from 13% to 31%. So 2.10.1 removed the other personalities' weak spots rather than adding one to the Opportunist:
 
@@ -73,6 +73,12 @@ The personalities should win about equally often. The test is four Normal AIs on
 - An alliance of every nation left no longer holds; its members treat each other like any other nation. Before, nations that had allied against a common enemy sat at peace from that enemy's fall until Total War, for up to ten minutes.
 
 Result: wins 22, 18, 29 and 27 (Warlord, Architect, Merchant, Opportunist), and a median match of 8.5 minutes instead of 10.5. Tuning by numbers alone made matches longer: evenly matched AIs fought to a draw and made peace, so a match waited for Total War. Finishing wars and breaking up blocs brought the length back down.
+
+### Doctrine choice (2.11)
+
+Each doctrine on offer gets a score, and the AI takes the highest. The score adds four things: the personality's lean towards the doctrine's kind (`lean` in `PERSONALITIES`: 1 for its favourite kind, 0.62 for the others; the Opportunist 0.8 attack, 0.6 defence, 0.75 economy), how well the doctrine's line suits the nation now (`doctrineFit` in `src/sim/ai_match.js`, 0 to about 0.8), 0.1 for a follow-up, and up to 0.25 of chance. Each fit stays near 0 in an ordinary match and rises only when its reason is plain: a neighbour's army is bigger (Conscription, Home Guard), enemy troops are inside the borders (Fortified Towns, Trench Warfare, Home Guard), most of the army is in enemy land (Supply Lines, and Blitzkrieg when also winning a war), the nation is large (Heavy Industry), it owns markets and harbours (Mercantilism), or it is short of food or holds more land than is free (Planned Economy). With every fit at 0 the favourite kind wins, because its lead of 0.38 is larger than the chance. A nation losing land under attack still takes the defence doctrine, as before.
+
+The fits were tuned on 235 logged AI choices before any match was played. In the survey Warlords took an attack doctrine 92% of the time, and Architects and Merchants their favourite kind 83%. The 2.10.1 survey on 96 matches had looked even, but a second set of 24 maps gave 17, 16, 29 and 34 for 2.10.2, so 2.11 judges balance on both sets together (192 matches). With situational choice and the old army sizes, Merchants won 41 of the first 96. Smaller Merchant armies alone moved those wins to the Opportunist, which picks on whoever is weakest; two diagnostics showed that the Opportunist's own doctrine choices made no difference (33 wins with situational choice switched off for it, 35 with it switched off for everyone else). The final numbers: Merchant army ×0.82 (was 0.85), Architect ×0.95 (was 0.9), Opportunist ×1.0 (was 1.05). Wins over 192 matches 47, 37, 55 and 53 (2.10.2: 39, 34, 58 and 61).
 
 ## Art direction: "Painted Toy Diorama"
 
@@ -136,7 +142,7 @@ Tells as of December 2026, and where Warbox stands:
 - **Simulation:** fixed-step (20 ticks per second), deterministic, seeded, with no `Math.random` or trigonometry. It runs unchanged in the browser and in Node, for tests and AI-vs-AI balancing. Every player and AI action is a command.
 - **Rendering** is Canvas 2D at 60 FPS, interpolating between ticks, using pre-rendered sprite atlases and a terrain plate drawn once.
 - **Multiplayer:** a lockstep relay server. Clients send only commands; the server stamps them into 50 ms turns and keeps the command log, so reconnecting is a snapshot plus replay. Desyncs are caught with state checksums, and only the client that diverged reloads. Each client plays turns on a steady clock that trails their arrival just enough to absorb network jitter, so armies move smoothly over real connections. Maps are exact mirrors (rotated for 1v1, mirrored both ways for 2v2), and every unit placement is mirrored too.
-- **Unlocks** are sideways: map types and the Large map size. Nothing unlocked makes an army stronger.
+- **Unlocks** are sideways: map types and the Large map size up to rank 4, then looks for the toy box (two more chest woods, two rugs, two banner shapes for your own squads) up to rank 10. Nothing unlocked makes an army stronger.
 - **Balance:** every number lives in `src/config.js`.
 - **Movement:** whole-map flow fields with a clearance margin, small local fields round corners, and string-pulled waypoints. Soldiers steer around friends and give way by firmness; armies march as a block behind a lead squad. `tests/pathing_bench.mjs` measures it.
 - **Scale:** a Large map holds 8 nations (120×80 tiles, about 66 regions). Enemy searches use a spatial grid with a per-cell nation mask, so a tick stays near 2 ms with 1,000 soldiers.

@@ -534,7 +534,7 @@ export class Hud {
     const s = N.stats;
     this.modal(`<h2 class="${won ? 'win' : 'lose'}">${won ? 'Victory' : 'Defeat'}</h2><p class="lead">${lead}</p>
       <div class="stats"><div><b>${fmtTime(st.tick, TICK_RATE)}</b><small>Match time</small></div><div><b>${s.kills || 0}</b><small>Enemies defeated</small></div><div><b>${s.losses || 0}</b><small>Soldiers lost</small></div><div><b>${s.peak || 0}</b><small>Most regions</small></div><div><b>${AGES[N.age].name}</b><small>Final age</small></div></div>
-      ${this.game.reward ? `<p class="reward">${icon('crown', 18)} +${this.game.reward.gain} rank points, rank ${this.game.reward.level}.${this.game.reward.newly.length ? ' Unlocked: ' + this.game.reward.newly.map(k => UNLOCK_NAMES[k] || k).join(', ') + '.' : ''}</p>` : ''}
+      ${this.game.reward ? `<p class="reward">${icon('crown', 18)} +${this.game.reward.gain} rank points, rank ${this.game.reward.level}.${this.game.reward.newly.length ? ' Unlocked: ' + this.game.reward.newly.map(k => UNLOCK_NAMES[k] || k).join(', ') + '.' + ({ 0: '', 1: ' Pick it in Settings.' }[this.game.reward.newly.filter(k => !/^(map|size):/.test(k)).length] ?? ' Pick them in Settings.') : ''}</p>` : ''}
       <div class="col"><button class="btn gold" data-act="rematch">${st.mode === 'mp' ? 'Rematch' : 'Play again'}</button><button class="btn" data-act="quit">Title screen</button></div>`, false);
     this.game.audio && this.game.audio.ui(won ? 'victory' : 'defeat');
   }

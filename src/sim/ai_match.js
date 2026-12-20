@@ -5,8 +5,8 @@ import { next } from '../core/rng.js';
 import { setMatchAI, issue } from './ai.js';
 import { validate } from './commands.js';
 import { hostile, atWar } from './units.js';
-import { incomeOf, ownedRegions, claimCost, recruitCost, ageCost, developCost, canAfford, feed, nameOf, setWar, enemyNearTown, towardCentre, claimDistance, has as hasB, freeSlots, econYield, markBetrayal } from './world.js';
-import { maxLevel, claimsAtOnce, queueSize, upkeepMult, doctrineOffer } from './ages.js';
+import { incomeOf, ownedRegions, claimCost, recruitCost, ageCost, developCost, canAfford, feed, nameOf, setWar, enemyNearTown, towardCentre, claimDistance, has as hasB, freeSlots, econYield, markBetrayal, regionAtPoint } from './world.js';
+import { maxLevel, claimsAtOnce, queueSize, upkeepMult, doctrineOffer, doctrineParent, freeRegions } from './ages.js';
 const m0 = state => state.map;
 const AI_HOARD_MAX = 2;   // a gold hoard at most doubles the army an AI is willing to keep
 
@@ -53,25 +53,62 @@ export function matchAI(state, N, ai, D, P) {
 }
 
 // ------------------------------------------------------------ doctrines
-// Each personality follows its own path through the doctrines: the first of its list that is on offer (doctrineOffer)
-// wins, so committed personalities take every follow-up of their line. Any nation that is losing land under attack
-// digs in instead, taking whatever defence doctrine it is offered.
-const DOCTRINE_PATH = {
-  // attack all the way: Conscription, Mass Levy, Total Mobilisation
-  warlord: ['mobilisation', 'motorised', 'levy', 'conscription', 'supply', 'blitz', 'production', 'industry', 'planned', 'depth', 'trenches', 'homeguard'],
-  // forts all the way: Fortified Towns, Star Forts, Bunker Line
-  architect: ['bunkers', 'depth', 'starforts', 'fortified', 'trenches', 'homeguard', 'production', 'worldtrade', 'industry', 'planned', 'motorised', 'blitz'],
-  // trade all the way: Mercantilism, Trading Companies, World Trade
-  merchant: ['worldtrade', 'production', 'companies', 'industry', 'mercantile', 'planned', 'depth', 'bunkers', 'trenches', 'homeguard', 'motorised', 'blitz'],
-  // cheap troops, then industry: Conscription, Heavy Industry, Mass Production
-  opportunist: ['production', 'industry', 'conscription', 'motorised', 'mobilisation', 'blitz', 'supply', 'worldtrade', 'planned', 'depth', 'trenches', 'homeguard'],
-};
+// Each of the three doctrines on offer scores the personality's lean towards its kind (PERSONALITIES[].lean), plus how
+// well it suits the nation right now (doctrineFit), plus a little for a follow-up, so a nation tends to stay on a line
+// it started, plus a little chance, so two matches don't play out alike. With nothing pulling elsewhere each
+// personality takes its favourite kind (the lean leads by more than the chance can make up); an army out in enemy land,
+// a shortage of food or an enemy inside the borders can tip it to another. Any nation that is losing land under attack
+// digs in, taking whatever defence doctrine it is offered.
+const FOLLOW_UP = 0.1, CHANCE = 0.25;
+
+// How well each line of doctrines (named by its first doctrine) suits the nation's situation, 0 to about 0.8. Each one
+// stays near 0 in an ordinary match and rises only when its reason is plain to see, so it can outweigh a personality's lean.
+export function doctrineFit(state, N, ctx = analyze(state, N)) {
+  let mine = 0, abroad = 0, shock = 0, count = 0;
+  for (const s of state.soldiers) {
+    if (s.n !== N.id) continue;
+    mine += power(s); count++;
+    if (s.role === 'shock') shock++;
+    const R = regionAtPoint(state, s.x, s.y);
+    if (R && R.owner > 0 && R.owner !== N.id) abroad++;
+  }
+  if (count) { abroad /= count; shock /= count; }                           // shares of our army
+  const rivals = new Set(ctx.enemies.map(o => o.id));                       // our neighbours and anyone at war with us
+  for (const R of ctx.frontier) for (const a of state.map.regions[R.id].adj) { const o = state.regions[a].owner; if (o > 0 && o !== N.id) rivals.add(o); }
+  let rival = 0; for (const o of rivals) rival = Math.max(rival, armyPower(state, o));
+  const outmatched = Math.min(4, rival / (mine + 1));                       // above 1: one of them has the bigger army
+  const threat = Math.min(3, ctx.threats.reduce((a, t) => a + t.p, 0) / (mine + 1));   // enemy strength inside our land, against our army
+  const war = ctx.enemies.some(o => atWar(state, N.id, o.id));
+  let trade = 0, forts = 0; for (const R of ctx.own) { trade += hasB(R, 'market') + hasB(R, 'harbour'); forts += hasB(R, 'fort'); }
+  const hungry = ctx.inc.food < ctx.inc.upkeep * 0.1;                        // the army eats nearly all the food we grow
+  const over = Math.max(0, ctx.own.length - freeRegions(state, N.id));
+  return {
+    conscription: Math.min(0.6, Math.max(0, outmatched - 1.15) * 0.7),       // a neighbour's army is bigger: more troops, sooner
+    fortified: Math.min(0.6, threat * 0.7) + Math.min(0.2, forts * 0.1),      // walls where the enemy already is
+    mercantile: Math.min(0.35, trade * 0.12),                                 // markets and harbours to make the most of
+    supply: Math.min(0.7, Math.max(0, abroad - 0.2) * 1.3),                   // an army fighting far from home
+    trenches: Math.min(0.7, threat * 0.9),                                    // the fighting is on our own land
+    industry: Math.min(0.5, Math.max(0, ctx.own.length - 8) * 0.07),          // a big nation
+    blitz: Math.min(0.3, Math.max(0, shock - 0.1) * 3) + (war && outmatched < 0.8 ? Math.min(0.5, 0.1 + abroad * 0.6) : 0),   // horse and tanks, and the upper hand in enemy land
+    homeguard: outmatched > 1.3 ? Math.min(0.7, (outmatched - 1.2) * 0.5 + threat * 0.5) : 0,   // outnumbered at home
+    planned: (hungry ? 0.6 : 0) + Math.min(0.5, over * 0.12),                 // short of food, or more land than is free
+  };
+}
+const lineOf = id => { while (doctrineParent(id)) id = doctrineParent(id); return id; };
+
 function chooseDoctrine(state, N, ai, ctx) {
-  const opts = doctrineOffer(N.doctrines, N.pending), path = DOCTRINE_PATH[ai.personality] || [];
+  const opts = doctrineOffer(N.doctrines, N.pending);
   if (!opts.length) return;
   const losing = ctx.threats.length > 0 && ctx.own.length < (N.stats.peak || 0) * 0.7;
-  const ranked = id => { const i = path.indexOf(id); return i < 0 ? path.length : i; };
-  const pick = (losing && opts.find(d => d.kind === 'defence')) || [...opts].sort((a, b) => ranked(a.id) - ranked(b.id))[0];
+  let pick = losing && opts.find(d => d.kind === 'defence');
+  if (!pick) {
+    const lean = (PERSONALITIES[ai.personality] || PERSONALITIES.opportunist).lean, fit = doctrineFit(state, N, ctx);
+    let best = -1;
+    for (const d of opts) {
+      const score = lean[d.kind] + (fit[lineOf(d.id)] || 0) + (doctrineParent(d.id) ? FOLLOW_UP : 0) + CHANCE * next(state.rng);
+      if (score > best) { best = score; pick = d; }
+    }
+  }
   tryCmd(state, N, { type: 'doctrine', id: pick.id });
 }
 

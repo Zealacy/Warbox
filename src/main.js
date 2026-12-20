@@ -7,7 +7,8 @@ import { Game } from './client/game.js';
 import { Audio } from './audio/audio.js';
 import { Screens, rivalColors } from './ui/screens.js';
 import { saveTo, loadFrom, deleteSave, exportSave } from './client/save.js';
-import { award } from './client/profile.js';
+import { award, looksOf } from './client/profile.js';
+import { setLooks } from './render/palette.js';
 import { PERSONALITIES, TICK_RATE } from './config.js';
 
 const NAMES = ['Valdoria', 'Kesh', 'Orrin', 'Talmark', 'Brenna', 'Ulvan', 'Corvane', 'Dresh', 'Hallow', 'Mirren', 'Sarn', 'Tovak', 'Esk', 'Lornhold'];
@@ -26,6 +27,15 @@ class App {
     this.showTitle();
   }
 
+  // the toy-box looks go into the palette before a board is painted; changing one repaints the board behind Settings
+  applyLooks() {
+    const looks = looksOf(this.settings); setLooks(looks);
+    const g = this.game; if (!g) return looks;
+    const r = g.renderer, cam = { ...r.cam };
+    r.bannerShape = looks.banner; r.setMap(g.state.map, g.colorOf); Object.assign(r.cam, cam);
+    return looks;
+  }
+
   setSetting(k, v) { this.settings[k] = v; try { localStorage.setItem('warbox2-settings', JSON.stringify(this.settings)); } catch (e) { /* ignore */ } this.audio.apply(this.settings); }
 
   stopGame() { if (this.game) { this.game.stop(); this.game = null; } this.hud.innerHTML = ''; }
@@ -33,8 +43,9 @@ class App {
   run(state, me, opts = {}) {
     this.stopGame();
     const session = opts.session || new LocalSession(state, me);
+    const looks = looksOf(this.settings); setLooks(looks);
     this.game = new Game({ canvas: this.canvas, hudRoot: opts.attract ? null : this.hud, session, colorOf: state.nations.map(n => n.color), audio: this.audio,
-      onExit: kind => this.onExit(kind), options: { ...opts, shake: this.settings.shake } });
+      onExit: kind => this.onExit(kind), options: { ...opts, shake: this.settings.shake, looks } });
     this.game.onFrame = () => this.everyFrame();
     this.game.start();
     window.__game = this.game; // for automated browser checks; every client already sees the whole match
@@ -52,6 +63,9 @@ class App {
     }
   }
 
+  // behind Settings the title battle stops wandering and shows the whole box, so a new chest or rug can be seen
+  showWholeBox() { const g = this.game; if (g && g.attract) { g.drift = null; g.renderer.fitCamera(); } }
+
   showTitle() {
     this.stopGame();
     const st = attractWorld();
@@ -68,7 +82,7 @@ class App {
       case 'tutorial': import('./ui/tutorial.js').then(m => m.startTutorial(this)); break;
       case 'mp': import('./net/lobby.js').then(m => m.openLobby(this)); break;
       case 'load': this.screens.load(false); break;
-      case 'settings': this.screens.settings(this.settings); break;
+      case 'settings': this.screens.settings(this.settings); this.showWholeBox(); break;
       case 'loadSlot': {
         try { const { state, me } = loadFrom(data.slot); this.lastSetup = { ...(this.lastSetup || {}), difficulty: state.nations.find(n => n.ai)?.ai.difficulty || 'normal' }; this.run(state, me); }
         catch (e) { alert('Could not load: ' + e.message); }

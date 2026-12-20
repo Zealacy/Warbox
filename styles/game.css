@@ -296,6 +296,8 @@ kbd { display: inline-block; min-width: 21px; text-align: center; font: 400 12px
 .more summary small { font: 700 13px var(--font); color: var(--text-3); }
 .more .grid2 { margin-top: 14px; }
 .seg.colors button { padding: 6px 7px 9px; } .seg.colors .sw { width: 20px; height: 20px; }
+.seg .flag { width: 20px; height: 16px; flex: none; }
+.seg button[aria-disabled="true"] .sw, .seg button[aria-disabled="true"] .flag { opacity: .45; }
 .grid2 { display: grid; grid-template-columns: 120px 1fr; gap: 12px 14px; align-items: center; }
 .grid2 label { font: 400 15px var(--head); color: var(--ink-2); }
 .grid2 input[type=range] { width: 100%; accent-color: #e09a12; }

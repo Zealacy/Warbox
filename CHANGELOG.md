@@ -2,6 +2,16 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.11: rivals who read the map (December 2026)
+
+AI rivals now pick each doctrine by what is happening in their match, with their personality as a leaning rather than a fixed path. A Warlord still usually takes the attack line and a Merchant the trade line, but a nation whose neighbour has the bigger army may take Conscription, one with enemy troops inside its borders may dig in with Trench Warfare or Home Guard, one with most of its army in enemy land may take Supply Lines or Blitzkrieg, and one whose army eats nearly all its food may switch to Planned Economy. Over 192 matches, Warlords took an attack doctrine 92% of the time and Architects and Merchants their favourite kind 83%; the Opportunist, which leans least, played 26 different lines. In 2.10, 7 of the 18 doctrines were never picked by an AI and each personality played the same 3 lines; now every doctrine turns up.
+
+To keep the personalities even after that change, Merchants keep a slightly smaller army (82% of the usual size, was 85%), Architects a larger one (95%, was 90%), and the Opportunist keeps a 5% smaller army and waits a little longer before it attacks. Over the same 192 matches (two sets of 24 maps, each personality in each seat), wins were Warlord 47, Architect 37, Merchant 55 and Opportunist 53. 2.10.2 on the same maps gave 39, 34, 58 and 61: its own 96-match test looked more even than it was. About 11% fewer nations reach the Modern Age, mostly because the Opportunist now takes Heavy Industry only once it is large.
+
+Ranks keep giving after rank 4. Ranks 5 to 10 unlock new looks for the toy box: a walnut chest at rank 5 and a red painted one at rank 8, a moss-green rug at rank 7 and a navy one at rank 10, and pennant (rank 6) or square (rank 9) banners for your own squads. Pick them in Settings under Toy box. Each button shows a small picture of its look, locked ones say which rank they need, and the board behind Settings shows the whole box so you can see the change. The end-of-match screen tells you when you unlock one. Nothing here changes how a match plays. Maps still unlock at ranks 2 to 4 as before.
+
+Fixed: clicking On or Off for Screen shake in Settings jumped to the New game screen.
+
 ## Warbox 2.10.2: tidy corners (December 2026)
 
 Every panel, button, chip and bar now takes its corners from one set of sizes, chosen by the size of the piece: 6 px for keys, 11 for small buttons and chips, 14 for buttons, 18 for trays, 24 for the setup tray, and fully round for bars and the hint strip. About half the interface used sizes in between (anything from 4 to 17 px), so pieces sitting side by side were rounded slightly differently. Most corners moved by a pixel or two.

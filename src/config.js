@@ -281,11 +281,12 @@ export const DIFFICULTY = {
   hard:   { label: 'Hard',   income: 1.15, think: 1.0, counterSkill: 0.95, attackRatio: 1.1, expand: 1.2 },
 };
 export const DIPLOMACY = { truce: 120, minWar: 60, declareChance: 0.35 };   // seconds of truce after peace; seconds before peace talks
+// lean: how much each personality likes each kind of doctrine; the situation can still tip the choice (src/sim/ai_match.js)
 export const PERSONALITIES = {
-  warlord:     { label: 'Warlord',     blurb: 'Builds armies early and attacks the weakest neighbour.', aggression: 1.35, expand: 0.85, tech: 0.7, forts: 0.3, markets: 0.6, favour: 'shock', warRatio: 1.3, peaceRatio: 0.35, allyBias: 0.3 },
-  architect:   { label: 'Architect',   blurb: 'Expands, fortifies and races through the ages.',        aggression: 0.9, expand: 1.25, tech: 1.5, forts: 1.2, markets: 1.0, favour: 'siege', warRatio: 1.7, peaceRatio: 0.6, allyBias: 0.6 },
-  merchant:    { label: 'Merchant',    blurb: 'Grows rich, seeks allies, fights when provoked.',        aggression: 0.85, expand: 1.05, tech: 1.0, forts: 0.6, markets: 1.8, favour: 'ranged', warRatio: 2.0, peaceRatio: 0.8, allyBias: 1.5 },
-  opportunist: { label: 'Opportunist', blurb: 'Strikes whoever is already at war or left undefended.',   aggression: 1.05, expand: 1.0, tech: 1.0, forts: 0.5, markets: 0.9, favour: 'line', warRatio: 1.25, peaceRatio: 0.5, allyBias: 0.8 },
+  warlord:     { label: 'Warlord',     blurb: 'Builds armies early and attacks the weakest neighbour.', aggression: 1.35, expand: 0.85, tech: 0.7, forts: 0.3, markets: 0.6, favour: 'shock', warRatio: 1.3, peaceRatio: 0.35, allyBias: 0.3, lean: { attack: 1, defence: 0.62, economy: 0.62 } },
+  architect:   { label: 'Architect',   blurb: 'Expands, fortifies and races through the ages.',        aggression: 0.95, expand: 1.25, tech: 1.5, forts: 1.2, markets: 1.0, favour: 'siege', warRatio: 1.7, peaceRatio: 0.6, allyBias: 0.6, lean: { attack: 0.62, defence: 1, economy: 0.62 } },
+  merchant:    { label: 'Merchant',    blurb: 'Grows rich, seeks allies, fights when provoked.',        aggression: 0.82, expand: 1.05, tech: 1.0, forts: 0.6, markets: 1.8, favour: 'ranged', warRatio: 2.0, peaceRatio: 0.8, allyBias: 1.5, lean: { attack: 0.62, defence: 0.62, economy: 1 } },
+  opportunist: { label: 'Opportunist', blurb: 'Strikes whoever is already at war or left undefended.',   aggression: 1.0, expand: 1.0, tech: 1.0, forts: 0.5, markets: 0.9, favour: 'line', warRatio: 1.25, peaceRatio: 0.5, allyBias: 0.8, lean: { attack: 0.8, defence: 0.6, economy: 0.75 } },
 };
 // Nation ids index war and relation tables; bandits are 0 and a match has at most 8 nations besides.
 export const NATION_SLOTS = 16;

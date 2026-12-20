@@ -1,8 +1,27 @@
 // Commander profile: rank from experience, and what it unlocks. Stored on this device only.
-// Unlocks add variety (new map types); nothing is ever sold and nothing gives a stronger army.
+// Unlocks add variety: new maps up to rank 4, then looks for the toy box (a chest, a rug, banner shapes) that the
+// player picks in Settings. Nothing is ever sold and nothing gives a stronger army.
 const KEY = 'warbox2-profile';
-const UNLOCKS = { 'map:highlands': 2, 'map:rivers': 3, 'size:large': 4 };
-export const UNLOCK_NAMES = { 'map:highlands': 'Highlands maps', 'map:rivers': 'Twin Rivers maps', 'size:large': 'Large maps' };
+const UNLOCKS = { 'map:highlands': 2, 'map:rivers': 3, 'size:large': 4,
+  'chest:walnut': 5, 'banner:pennant': 6, 'rug:moss': 7, 'chest:red': 8, 'banner:square': 9, 'rug:navy': 10 };
+export const UNLOCK_NAMES = { 'map:highlands': 'Highlands maps', 'map:rivers': 'Twin Rivers maps', 'size:large': 'Large maps',
+  'chest:walnut': 'the walnut toy chest', 'banner:pennant': 'pennant banners', 'rug:moss': 'the moss-green rug',
+  'chest:red': 'the red painted chest', 'banner:square': 'square banners', 'rug:navy': 'the navy rug' };
+// The looks, in the order Settings shows them; the first of each is what everyone starts with.
+export const LOOK_CHOICES = {
+  chest: [['honey', 'Honey'], ['walnut', 'Walnut'], ['red', 'Red paint']],
+  rug: [['plum', 'Plum'], ['moss', 'Moss'], ['navy', 'Navy']],
+  banner: [['swallow', 'Swallowtail'], ['pennant', 'Pennant'], ['square', 'Square']],
+};
+// the looks to show: each picked one if it is unlocked, otherwise the first
+export function looksOf(settings, p = profile()) {
+  const out = {};
+  for (const [kind, opts] of Object.entries(LOOK_CHOICES)) {
+    const v = settings[kind];
+    out[kind] = opts.some(([k]) => k === v) && unlocked(p, kind + ':' + v) ? v : opts[0][0];
+  }
+  return out;
+}
 
 export function profile() {
   try { const p = JSON.parse(localStorage.getItem(KEY)); if (p && typeof p.xp === 'number') return { wins: 0, matches: 0, ...p }; } catch (e) { /* fresh profile */ }

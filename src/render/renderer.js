@@ -1,7 +1,7 @@
 // Draws the board, the territory, towns, every soldier, projectiles, effects and squad banners.
 // Positions are interpolated between simulation ticks so movement is smooth at any frame rate.
 import { NATION_COLORS, ROLES, TICK_RATE, BOATS } from '../config.js';
-import { INK, CREAM, TABLE, rgba, shade } from './palette.js';
+import { INK, CREAM, RUG, rgba, shade } from './palette.js';
 import { TILE, MARGIN, renderPlate, renderTerritory, paintBoard, paintTerritory, setColorTable } from './terrain.js';
 import { UnitSprites, PX, roleGlyph } from './sprites.js';
 import { Particles } from './particles.js';
@@ -112,7 +112,7 @@ export class Renderer {
     this.time += dt;
     this.fx.update(dt);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.fillStyle = TABLE; g.fillRect(0, 0, this.w, this.h);
+    g.fillStyle = RUG.color; g.fillRect(0, 0, this.w, this.h);
     if (!this.map) return;
     let ox = 0, oy = 0;
     if (this.shake > 0) { if (this.shakeOn !== false) { ox = (Math.random() - 0.5) * this.shake; oy = (Math.random() - 0.5) * this.shake; } this.shake = Math.max(0, this.shake - dt * 20); }
@@ -316,7 +316,7 @@ export class Renderer {
       const missing = want.filter(w => w[2] < 1000).length, complete = exact && have.length > 0 && missing === 0;
       gg.setTransform(d, 0, 0, d, 0, 0); gg.imageSmoothingEnabled = true;
       if (!complete) {
-        gg.fillStyle = TABLE; gg.fillRect(0, 0, this.w, this.h);
+        gg.fillStyle = RUG.color; gg.fillRect(0, 0, this.w, this.h);
         gg.drawImage(this.plate, px0, py0, pw, ph);
         if (territory && this.owners) { this.updateTerritory(); gg.drawImage(this.territoryCanvas, px0, py0, pw, ph); }
         gg.setTransform(1, 0, 0, 1, 0, 0);
@@ -328,7 +328,7 @@ export class Renderer {
         if (this.chunkLvl && !exact) scaled(this.chunks, this.chunkLvl);
       } else {
         // the dark shows round the map's edges
-        gg.fillStyle = TABLE; gg.fillRect(0, 0, this.w, this.h);
+        gg.fillStyle = RUG.color; gg.fillRect(0, 0, this.w, this.h);
         gg.setTransform(1, 0, 0, 1, 0, 0);
         this.oldChunks = null;
       }
@@ -503,6 +503,8 @@ export class Renderer {
   // finial and a strength bar. Selected standards lift and get a white edge and a soft glow.
   drawBanner(g, sq, x, y, sel, state, s = 1) {
     const col = NATION_COLORS[this.colorOf[sq.n] ?? 0];
+    // the player's own banners take the shape they picked (everyone's, on the title screen behind the settings)
+    const shape = this.bannerShape && (this.bannerOwner < 0 || sq.n === this.bannerOwner) ? this.bannerShape : 'swallow';
     const w = 25, h = 18, frac = sq._m.length / sq.size, routing = sq.st === 'rout';
     const t = this.time * 3.2 + sq.id * 0.7, wave = k => Math.sin(t + k * 2.4) * 1.3 * k;
     g.save();
@@ -519,13 +521,18 @@ export class Renderer {
     const detail = s * this.dpr > 0.75;
     g.fillStyle = grad('fin', () => { const f = g.createLinearGradient(-3, top - 9, 3, top - 3); f.addColorStop(0, '#fff3b0'); f.addColorStop(1, '#d39a1c'); return f; }); g.strokeStyle = INK; g.lineWidth = 1.6;
     g.beginPath(); g.moveTo(0, top - 10); g.lineTo(3.2, top - 4.5); g.lineTo(0, top - 1.5); g.lineTo(-3.2, top - 4.5); g.closePath(); g.fill(); g.stroke();
-    // cloth: a swallow-tailed flag whose free edge ripples
+    // cloth: a swallow-tailed flag, a pennant that tapers to a point, or a square standard; the free edge ripples
     const cloth = () => {
       g.beginPath(); g.moveTo(1.5, top);
-      g.bezierCurveTo(9, top + wave(0.4), 17, top - wave(0.7), w + 1, top + wave(1));
-      g.lineTo(w - 4 + wave(1) * 0.3, top + h / 2 + wave(1) * 0.5);
-      g.lineTo(w + 1, top + h + wave(1));
-      g.bezierCurveTo(17, top + h - wave(0.7), 9, top + h + wave(0.4), 1.5, top + h);
+      if (shape === 'pennant') {
+        g.bezierCurveTo(9, top + 2 + wave(0.4), 17, top + h / 2 - 4 - wave(0.7), w + 4, top + h / 2 + wave(1));
+        g.bezierCurveTo(17, top + h / 2 + 4 - wave(0.7), 9, top + h - 2 + wave(0.4), 1.5, top + h);
+      } else {
+        g.bezierCurveTo(9, top + wave(0.4), 17, top - wave(0.7), w + 1, top + wave(1));
+        if (shape === 'square') g.bezierCurveTo(w + 1 + wave(1) * 0.5, top + h / 3, w + 1 - wave(1) * 0.5, top + h * 2 / 3, w + 1, top + h + wave(1));
+        else { g.lineTo(w - 4 + wave(1) * 0.3, top + h / 2 + wave(1) * 0.5); g.lineTo(w + 1, top + h + wave(1)); }
+        g.bezierCurveTo(17, top + h - wave(0.7), 9, top + h + wave(0.4), 1.5, top + h);
+      }
       g.closePath();
     };
     if (sel) { g.save(); g.shadowColor = 'rgba(255,255,255,0.9)'; g.shadowBlur = 10; cloth(); g.fillStyle = '#ffffff'; g.fill(); g.restore(); }
@@ -539,7 +546,8 @@ export class Renderer {
     }
     cloth(); g.strokeStyle = sel ? '#ffffff' : INK; g.lineWidth = sel ? 2.6 : 1.8; g.lineJoin = 'round'; g.stroke();
     if (sel) { g.strokeStyle = INK; g.lineWidth = 0.9; g.stroke(); }
-    roleGlyph(g, sq.role, 1 + w / 2 - 1.5, top + h / 2 + wave(0.55) * 0.6, 12.5, routing ? col.dark : '#ffffff');
+    const pen = shape === 'pennant';   // a pennant narrows, so its emblem sits nearer the pole
+    roleGlyph(g, sq.role, pen ? 9.5 : 1 + w / 2 - 1.5, top + h / 2 + wave(pen ? 0.4 : 0.55) * 0.6, pen ? 11 : 12.5, routing ? col.dark : '#ffffff');
     // strength bar
     const by = 3;
     g.fillStyle = INK; g.beginPath(); g.roundRect(-1, by, w + 3, 6, 3); g.fill();

@@ -14,6 +14,8 @@ import { incomeOf, hooks, econYield, harbourYield, slotsOf, freeSlots, claimDist
 import { perk, squadSize, towerOf, wallScale, tradeGet, recruitTicks, moveMult, militiaSize, militiaCooldown, freeRegions, doctrineOffer, doctrineRefusal,
   doctrineInfo, doctrineAge, doctrineParent, wallDamageMult, fieldRefillTime, homeDefence } from '../src/sim/ages.js';
 import { NetSession } from '../src/net/client.js';
+import { doctrineFit } from '../src/sim/ai_match.js';
+import { looksOf, rankOf } from '../src/client/profile.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let failed = 0;
@@ -286,7 +288,7 @@ await check('the AI reaches the late ages and picks the new doctrines', () => {
   for (let t = 0; t < 11 * 60 * TICK_RATE; t++) { step(st, null); if (t % TICK_RATE === 0) for (const R of st.regions) top = Math.max(top, R.owner > 0 ? R.level : 0); }
   const ages = st.nations.slice(1).map(N => N.age), docs = st.nations.slice(1).flatMap(N => N.doctrines);
   const all = Object.values(DOCTRINES).flat(), kinds = new Set(docs.map(id => all.find(d => d.id === id).kind));
-  assert(ages.filter(a => a === 3).length >= 2, 'fewer than two AIs reached the Modern Age: ' + ages.join(','));
+  assert(ages.includes(3), 'no AI reached the Modern Age: ' + ages.join(','));   // two did before 2.11, when the Opportunist always took Heavy Industry
   assert(top >= 4, 'no AI grew a town to level 4');
   assert(docs.every(id => all.some(d => d.id === id)) && kinds.size === 3, 'the AIs did not use attack, defence and economy doctrines: ' + docs.join(','));
   const follow = docs.filter(id => doctrineParent(id)).length;
@@ -620,14 +622,28 @@ await check('saves replay identically across a doctrine branch, and saves with t
   return 'branches split and each replays; 2.9 and version 4 saves load with the choice open';
 });
 
-await check('the AI follows its doctrine path on every difficulty, and digs in when it is losing', () => {
-  const PATH = { warlord: 'conscription,levy,mobilisation', architect: 'fortified,starforts,bunkers', merchant: 'mercantile,companies,worldtrade', opportunist: 'conscription,industry,production' };
-  const notes = [];
-  for (const difficulty of ['easy', 'normal', 'hard']) for (const personality of Object.keys(PATH)) for (const losing of [false, true]) {
-    const st = createMatch({ seed: `path-${personality}-${difficulty}`, mode: 'sp', size: 'small', players: [{ name: 'AI', team: 1, color: 1, ai: { personality, difficulty } }, { name: 'Foe', team: 2, color: 2, human: true }] });
-    const N = st.nations[1], M = st.map.regions[N.capital];
+await check('rank rewards: toy-box looks unlock from rank 5, and a locked or unknown pick falls back', () => {
+  const xpFor = level => { let xp = 0; while (rankOf(xp).level < level) xp += 10; return xp; };
+  const want = { chest: 'red', rug: 'navy', banner: 'pennant' };
+  const at4 = looksOf(want, { xp: xpFor(4) }), at8 = looksOf(want, { xp: xpFor(8) }), at10 = looksOf(want, { xp: xpFor(10) });
+  assert(JSON.stringify(at4) === JSON.stringify({ chest: 'honey', rug: 'plum', banner: 'swallow' }), 'rank 4 already had looks: ' + JSON.stringify(at4));
+  assert(at8.chest === 'red' && at8.banner === 'pennant' && at8.rug === 'plum', 'rank 8 looks are wrong: ' + JSON.stringify(at8));
+  assert(JSON.stringify(at10) === JSON.stringify(want), 'rank 10 looks are wrong: ' + JSON.stringify(at10));
+  const odd = looksOf({ chest: 'gold', rug: undefined, banner: 'square' }, { xp: xpFor(10) });
+  assert(odd.chest === 'honey' && odd.rug === 'plum' && odd.banner === 'square', 'unknown looks did not fall back: ' + JSON.stringify(odd));
+  return `rank 4 ${Object.values(at4).join('/')}, rank 8 ${Object.values(at8).join('/')}, rank 10 ${Object.values(at10).join('/')}`;
+});
+
+await check('the AI picks doctrines by personality and situation, and digs in when it is losing', () => {
+  // with nothing pulling elsewhere, the Warlord, Architect and Merchant each take their favourite line all the way
+  const LINE = { warlord: 'conscription,levy,mobilisation', architect: 'fortified,starforts,bunkers', merchant: 'mercantile,companies,worldtrade' };
+  const notes = [], ai = (personality, difficulty = 'normal') => createMatch({ seed: `path-${personality}-${difficulty}`, mode: 'sp', size: 'small',
+    players: [{ name: 'AI', team: 1, color: 1, ai: { personality, difficulty } }, { name: 'Foe', team: 2, color: 2, human: true }] });
+  const war = st => { setWar(st, 1, 2, true); st.nations[1].rel[2] = st.nations[2].rel[1] = 'war'; };
+  for (const difficulty of ['easy', 'normal', 'hard']) for (const personality of ['warlord', 'architect', 'merchant', 'opportunist']) for (const losing of [false, true]) {
+    const st = ai(personality, difficulty), N = st.nations[1], M = st.map.regions[N.capital];
     if (losing) {   // it once held far more land, and an enemy army stands at its capital
-      setWar(st, 1, 2, true); N.rel[2] = st.nations[2].rel[1] = 'war';
+      war(st);
       for (let k = 0; k < 3; k++) spawnSquad(st, 2, 'line', M.cx + 2, M.cy + 2 + k, {});
     }
     for (let age = 1; age <= 3; age++) {
@@ -637,11 +653,38 @@ await check('the AI follows its doctrine path on every difficulty, and digs in w
       assert(!N.pending, `the ${difficulty} ${personality} did not pick a doctrine in the ${AGES[age].name} Age`);
     }
     const got = N.doctrines.join(',');
-    if (!losing) assert(got === PATH[personality], `the ${difficulty} ${personality} took ${got}, not ${PATH[personality]}`);
-    else assert(N.doctrines.every(id => doctrineInfo(id).kind === 'defence'), `the ${difficulty} ${personality} did not dig in when losing: ${got}`);
-    if (difficulty === 'normal') notes.push(`${personality} ${losing ? 'losing' : 'at peace'}: ${N.doctrines.map(id => doctrineInfo(id).name).join(' > ')}`);
+    if (losing) assert(N.doctrines.every(id => doctrineInfo(id).kind === 'defence'), `the ${difficulty} ${personality} did not dig in when losing: ${got}`);
+    else if (LINE[personality]) assert(got === LINE[personality], `the ${difficulty} ${personality} took ${got}, not ${LINE[personality]}`);
+    if (difficulty === 'normal' && (!losing || personality === 'warlord')) notes.push(`${personality}${losing ? ' losing' : ''}: ${N.doctrines.map(id => doctrineInfo(id).name).join(' > ')}`);
   }
-  return notes.filter(n => !/losing/.test(n)).join(' · ') + ' · losing: ' + notes.find(n => /losing/.test(n)).split(': ')[1];
+  // an army out in enemy land: an Opportunist on the trade line takes Supply Lines rather than Trading Companies
+  {
+    const st = ai('opportunist'), N = st.nations[1], F = st.map.regions[st.nations[2].capital];
+    war(st);
+    for (let k = 0; k < 8; k++) spawnSquad(st, 1, 'line', F.cx + 1 + (k % 2), F.cy - 2 + (k >> 1), {});
+    const fit = doctrineFit(st, N);
+    assert(fit.supply > 0.4, `an army in enemy land did not count towards Supply Lines (${fit.supply.toFixed(2)})`);
+    N.doctrines = ['mercantile']; N.age = 1; completeAge(st, N);
+    for (let t = 0; t < 10 * TICK_RATE && N.pending; t++) step(st, null);
+    assert(N.doctrines[1] === 'supply', `the Opportunist with its army abroad took ${N.doctrines[1]}, not Supply Lines`);
+    notes.push(`army abroad: ${doctrineInfo(N.doctrines[1]).name}`);
+  }
+  // an army too big to feed leans to the Planned Economy; an enemy army inside the borders to Trench Warfare and Home Guard
+  {
+    const st = ai('merchant'), N = st.nations[1], M = st.map.regions[N.capital];
+    const calm = doctrineFit(st, N);
+    for (let k = 0; k < 24; k++) spawnSquad(st, 1, 'line', M.cx - 3 + (k % 6), M.cy + 3 + (k / 6 | 0), {});
+    step(st, null);   // the nation's income is worked out as the match runs
+    const hungry = doctrineFit(st, N);
+    assert(calm.planned === 0 && hungry.planned >= 0.45, `hunger did not count towards the Planned Economy (${calm.planned} then ${hungry.planned})`);
+    const st2 = ai('merchant'), M2 = st2.map.regions[st2.nations[1].capital];
+    war(st2);
+    for (let k = 0; k < 6; k++) spawnSquad(st2, 2, 'line', M2.cx + 2, M2.cy - 2 + k, {});
+    const invaded = doctrineFit(st2, st2.nations[1]);
+    assert(invaded.trenches > 0.3 && invaded.homeguard > 0.2, `an invasion did not count towards Trench Warfare and Home Guard (${invaded.trenches.toFixed(2)}, ${invaded.homeguard.toFixed(2)})`);
+    notes.push(`fit when hungry: Planned Economy ${hungry.planned.toFixed(2)}; invaded: Trench Warfare ${invaded.trenches.toFixed(2)}, Home Guard ${invaded.homeguard.toFixed(2)}`);
+  }
+  return notes.join(' · ');
 });
 
 await check('an alliance of every nation left breaks up, so the match can end', () => {
