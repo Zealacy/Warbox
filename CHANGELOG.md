@@ -2,6 +2,14 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.12: the war room (December 2026)
+
+When an enemy army reaches one of your towns, a line says so ("Kesh is attacking Foxridge."), a red ring pulses over the town on the minimap, and the alarm sounds unless the town is already on screen. It speaks up when an attack starts, after 20 quiet seconds at that town, so a long siege doesn't keep repeating itself. Until now you heard about a lost town only once it was gone. Any message about a place, whether a town attacked, claimed, captured or built in, a bandit camp cleared or troops landing, moves the camera there when you click it.
+
+The music changes band with your age. The Medieval Age has a pipe over a drone and a hand drum, the Gunpowder Age a fife and snare march, the Industrial Age a brass band with a tuba, and the Modern Age a driving bass, timpani, strings and brass. Each has its own key and tempo, and the new band comes in at the start of a phrase after a snare roll. The tune is now built from short phrases that repeat and come home, where before it wandered at random, and it plays faster at Total War and faster again at the Last Stand. Battles still bring in more drums.
+
+The end screen shows how the match went: a chart of the land every nation held, minute by minute. Your line marks the ages you reached and each war and peace you made; a cross marks where each capital fell; dashed lines mark Total War and the Last Stand. Hover over (or tap) a mark for what happened and when. The match keeps this history itself, so a loaded save or a rejoined multiplayer match still has the whole chart, at a cost of about 2 KB for a typical match; a save from before 2.12 starts its chart when it is loaded. "Most regions" left the stats under it, as the chart shows it.
+
 ## Warbox 2.11.1: say it once (December 2026)
 
 Menus and tooltips say less. Buttons whose names already say what they do, such as Pause, Sound, Menu, Nations, Whole army and the colour swatches, now show just their name and shortcut on hover, and the icon-only ones have names for screen readers. Resource, unit, region, Claim and Develop tooltips are a line or two, without the parts that repeated the tooltip beside them.

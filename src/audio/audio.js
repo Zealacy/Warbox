@@ -1,15 +1,34 @@
 // Procedural audio: every sound effect and the music are synthesised with WebAudio, no sound files.
-// The march follows the war: calm when at peace, drums and brass when battles start.
+// The match music changes band with the player's age and follows the war: calm at peace, busier in battle.
 
 const NOTE = n => 440 * Math.pow(2, (n - 69) / 12);
-const CHORDS = [[48, 52, 55], [45, 48, 52], [41, 45, 48], [43, 47, 50]];   // C, Am, F, G
+const CHORDS = [[48, 52, 55], [45, 48, 52], [41, 45, 48], [43, 47, 50]];   // title: C, Am, F, G
 const SCALE = [60, 62, 64, 67, 69, 72, 74, 76];                            // C major pentatonic, two octaves
+
+// A match's band changes with the player's age. Each age has its own key, tempo, four-chord phrase, scale for
+// the tune, and rhythms the tune is cut from (16 sixteenths a bar, 1 = a note starts). `leap` is the widest step.
+const AGE_MUSIC = [
+  { bpm: 96, leap: 1, chords: [[50, 53, 57], [48, 52, 55], [43, 47, 50], [45, 48, 52]],   // Medieval, D dorian: Dm C G Am
+    scale: [62, 64, 65, 67, 69, 71, 72, 74, 76, 77],
+    rhythms: [[1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0], [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0], [1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0]] },
+  { bpm: 112, leap: 1, chords: [[43, 47, 50], [48, 52, 55], [50, 54, 57], [43, 47, 50]],   // Gunpowder, G major march: G C D G
+    scale: [67, 69, 71, 72, 74, 76, 78, 79, 81, 83],
+    rhythms: [[1, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0], [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0], [1, 0, 0, 0, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0]] },
+  { bpm: 116, leap: 2, chords: [[46, 50, 53], [43, 46, 50], [51, 55, 58], [41, 45, 48]],   // Industrial, B flat brass band: Bb Gm Eb F
+    scale: [65, 67, 69, 70, 72, 74, 75, 77, 79, 81],
+    rhythms: [[1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0], [1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0], [1, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0]] },
+  { bpm: 124, leap: 2, chords: [[40, 43, 47], [48, 52, 55], [43, 47, 50], [50, 54, 57]],   // Modern, E minor: Em C G D
+    scale: [64, 66, 67, 69, 71, 72, 74, 76, 78, 79],
+    rhythms: [[1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0], [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0], [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]] },
+];
+const PRESSURE_BPM = [0, 6, 12];   // faster at Total War, faster again at the Last Stand
 
 export class Audio {
   constructor(settings) {
     this.settings = { music: 0.5, sfx: 0.8, ...settings };
     this.muted = false; this.ctx = null; this.track = null; this.want = null;
     this.last = new Map(); this.intensity = 0; this.step = 0;
+    this.arr = 0; this.wantArr = 0; this.pressure = 0; this.motif = null;
   }
 
   unlock() {
@@ -120,35 +139,141 @@ export class Audio {
   music(name) {
     this.want = name;
     if (!this.ctx) return;
-    this.track = { name, bpm: name === 'title' ? 92 : 104, start: this.ctx.currentTime + 0.1 };
-    this.nextT = this.track.start; this.step = 0; this.melody = 4;
+    this.track = { name, start: this.ctx.currentTime + 0.1 };
+    this.nextT = this.track.start; this.step = 0; this.melody = 4; this.motif = null;
+    if (name === 'match') { this.arr = this.wantArr = 0; this.pressure = 0; }
   }
   tick(st, game) {
     // battle intensity drives the drums: share of squads currently fighting
     let f = 0; for (const sq of st.squads) if (sq.st === 'fight') f++;
     const target = Math.min(1, f / 6);
     this.intensity += (target - this.intensity) * 0.02;
+    const N = st.nations[game.me];
+    this.wantArr = N ? Math.min(AGE_MUSIC.length - 1, N.age) : 0;
+    this.pressure = st.lastStand ? 2 : st.totalWar ? 1 : 0;
   }
-  schedule() {
+  // `ahead` is how far past now to schedule; an offline render passes the whole length.
+  schedule(ahead = 0.12) {
     if (!this.ctx || !this.track || this.muted) return;
-    const c = this.ctx, spb = 60 / this.track.bpm / 4, bus = this.musicBus;
-    while (this.nextT < c.currentTime + 0.12) {
-      const t = this.nextT, s = this.step % 16, bar = Math.floor(this.step / 16), chord = CHORDS[bar % 4], hot = this.intensity;
-      if (s % 8 === 0) for (const n of chord) this.pad(n + 12, t, spb * 7.5, 0.035);
-      if (s % 4 === 0) this.tone('triangle', NOTE(chord[0] - 12), t, 0.005, spb * 3, 0.16, bus);
-      if (s % 8 === 0) this.tone('sine', 120, t, 0.002, 0.18, 0.35 * (0.5 + hot * 0.5), bus, 45);
-      if (s % 8 === 4) this.hiss(t, 0.001, 0.09, 0.08 + 0.12 * hot, 'bandpass', 1800, 0.8, bus);
-      if (hot > 0.35 && (s % 2 === 1)) this.hiss(t, 0.001, 0.04, 0.05 * hot, 'bandpass', 2000, 1, bus);
-      if (s % 2 === 0) this.hiss(t, 0.001, 0.02, 0.03, 'highpass', 7000, 1, bus);
-      // melody: a gentle random walk on the pentatonic scale, louder and busier in battle
-      if (s % (hot > 0.4 ? 2 : 4) === 0 && Math.random() < 0.75) {
-        this.melody = Math.max(0, Math.min(SCALE.length - 1, this.melody + Math.floor(Math.random() * 3) - 1));
-        const n = SCALE[this.melody];
-        if (hot > 0.5) this.brass(n, t, spb * 1.6, 0.05, bus); else this.tone('square', NOTE(n), t, 0.01, spb * 1.8, 0.035, bus);
-      }
+    const c = this.ctx, bus = this.musicBus, title = this.track.name === 'title';
+    while (this.nextT < c.currentTime + ahead) {
+      const t = this.nextT, s = this.step % 16, bar = Math.floor(this.step / 16);
+      if (title) { const spb = 60 / 92 / 4; this.titleStep(t, s, bar, spb, bus); this.nextT += spb; this.step++; continue; }
+      // a new age's band comes in at the start of a four-bar phrase, after a snare roll
+      if (s === 0 && bar % 4 === 0 && this.arr !== this.wantArr) { this.arr = this.wantArr; this.motif = null; }
+      const A = AGE_MUSIC[this.arr], spb = 60 / (A.bpm + PRESSURE_BPM[this.pressure]) / 4;
+      const hot = Math.max(this.intensity, this.pressure * 0.25), chord = A.chords[bar % 4];
+      if (this.arr !== this.wantArr && bar % 4 === 3 && s >= 8) this.snare(t, 0.05 + (s - 8) * 0.012, bus);
+      [this.medieval, this.gunpowder, this.industrial, this.modern][this.arr].call(this, t, s, bar, spb, chord, hot, bus);
       this.nextT += spb; this.step++;
     }
   }
+  titleStep(t, s, bar, spb, bus) {
+    const chord = CHORDS[bar % 4], hot = this.intensity;
+    if (s % 8 === 0) for (const n of chord) this.pad(n + 12, t, spb * 7.5, 0.035);
+    if (s % 4 === 0) this.tone('triangle', NOTE(chord[0] - 12), t, 0.005, spb * 3, 0.16, bus);
+    if (s % 8 === 0) this.tone('sine', 120, t, 0.002, 0.18, 0.35 * (0.5 + hot * 0.5), bus, 45);
+    if (s % 8 === 4) this.hiss(t, 0.001, 0.09, 0.08 + 0.12 * hot, 'bandpass', 1800, 0.8, bus);
+    if (s % 2 === 0) this.hiss(t, 0.001, 0.02, 0.03, 'highpass', 7000, 1, bus);
+    // melody: a gentle random walk on the pentatonic scale
+    if (s % 4 === 0 && Math.random() < 0.75) {
+      this.melody = Math.max(0, Math.min(SCALE.length - 1, this.melody + Math.floor(Math.random() * 3) - 1));
+      this.tone('square', NOTE(SCALE[this.melody]), t, 0.01, spb * 1.8, 0.035, bus);
+    }
+  }
+
+  // Medieval: a pipe over a drone, a hand drum and a tambourine.
+  medieval(t, s, bar, spb, chord, hot, bus) {
+    if (s === 0) { this.pad(50, t, spb * 16, 0.024); this.pad(57, t, spb * 16, 0.019); for (const n of chord) this.pad(n + 12, t, spb * 15, 0.014); }
+    if (s === 0 || s === 8) this.tone('triangle', NOTE(chord[0] - 12), t, 0.006, spb * 5, 0.13, bus);
+    const tabor = { 0: 0.3, 6: 0.17, 8: 0.24, 10: hot > 0.3 ? 0.14 : 0, 14: hot > 0.55 ? 0.12 : 0 }[s];
+    if (tabor) this.tabor(t, tabor, bus);
+    if (s === 4 || s === 12 || (hot > 0.45 && s % 4 === 2)) this.hiss(t, 0.001, 0.07, 0.025 + 0.04 * hot, 'highpass', 6500, 2, bus);
+    this.tune(AGE_MUSIC[0], t, s, bar, spb, chord, hot, (n, d, v) => this.lead(n, t, d, 0.05 * v, 'triangle', 5.2, 4000));
+  }
+  // Gunpowder: a fife and snare march, with a plucked bass going root and fifth.
+  gunpowder(t, s, bar, spb, chord, hot, bus) {
+    if (s === 0) for (const n of chord) this.pad(n + 12, t, spb * 15, 0.016);
+    if (s === 0) this.tone('triangle', NOTE(chord[0] - 12), t, 0.004, spb * 3, 0.16, bus);
+    if (s === 8) this.tone('triangle', NOTE(chord[0] - 5), t, 0.004, spb * 3, 0.14, bus);
+    if (s === 0 || s === 8) this.kick(t, 0.3, bus);
+    if (s === 4 || s === 12) this.snare(t, 0.1 + 0.14 * hot, bus);
+    if (hot > 0.3 && (s === 14 || s === 15)) this.snare(t, 0.06, bus);
+    if (hot > 0.6 && (s === 2 || s === 10)) this.snare(t, 0.04, bus);
+    this.tune(AGE_MUSIC[1], t, s, bar, spb, chord, hot, (n, d, v) => this.lead(n, t, d, 0.03 * v, 'square', 6.4, 2600));
+  }
+  // Industrial: a brass band. Tuba on the beat, horns on the off-beat, a cornet on the tune.
+  industrial(t, s, bar, spb, chord, hot, bus) {
+    if (s === 0) this.brass(chord[0] - 12, t, spb * 2.6, 0.1, bus);
+    if (s === 8) this.brass(chord[0] - 5, t, spb * 2.6, 0.088, bus);
+    if (s === 4 || s === 12 || (hot > 0.5 && s % 4 === 2)) for (const n of chord) this.brass(n + 12, t, spb * 1.2, 0.038, bus);
+    if (s === 0 || s === 8) this.kick(t, 0.3, bus);
+    if (s === 4 || s === 12) this.snare(t, 0.09 + 0.12 * hot, bus);
+    if (hot > 0.5 && (s === 14 || s === 15)) this.snare(t, 0.06, bus);
+    if (s === 0 && (bar % 4 === 0 || (hot > 0.5 && bar % 2 === 0))) this.hiss(t, 0.002, 1.1, 0.06, 'highpass', 5200, 0.7, bus);
+    this.tune(AGE_MUSIC[2], t, s, bar, spb, chord, hot, (n, d, v) => this.brass(n, t, d, 0.09 * v, bus));
+  }
+  // Modern: a driving bass in eighths, timpani, a snare backbeat, hi-hats, strings and brass.
+  modern(t, s, bar, spb, chord, hot, bus) {
+    if (s === 0) for (const n of chord) this.pad(n + 12, t, spb * 16, 0.026);
+    if (s % 2 === 0) this.bassSaw(chord[0] - 12 + (s % 4 === 2 ? 12 : 0), t, spb * 1.5, 0.085, bus);
+    if (s === 0 || s === 8 || (hot > 0.4 && s === 10)) this.kick(t, 0.32, bus);
+    if (s === 4 || s === 12) this.snare(t, 0.11 + 0.08 * hot, bus);
+    if (s % 2 === 1 || hot > 0.5) this.hiss(t, 0.001, 0.025, 0.02 + 0.03 * hot, 'highpass', 7000, 1, bus);
+    if (s === 0 && (bar % 4 === 0 || hot > 0.5)) this.tone('sine', NOTE(chord[0] - 12), t, 0.004, 0.7, 0.3, bus, NOTE(chord[0] - 12) * 0.96);
+    this.tune(AGE_MUSIC[3], t, s, bar, spb, chord, hot, (n, d, v) => this.brass(n, t, d, 0.05 * v, bus));
+  }
+
+  // The tune: a one-bar motif made at the start of each phrase, played, moved up a step, played again, then
+  // brought home to the chord's root. Notes on the strong beats are pulled to the chord. Calm play leaves out
+  // the off-beats and plays softer.
+  tune(A, t, s, bar, spb, chord, hot, play) {
+    const pb = bar % 4, sc = A.scale;
+    if (!this.motif || (s === 0 && pb === 0)) {
+      const rh = A.rhythms[Math.floor(Math.random() * A.rhythms.length)];
+      let d = Math.floor(sc.length / 2) - 2 + Math.floor(Math.random() * 3);
+      this.motif = rh.map(on => {
+        if (!on) return -1;
+        let st = Math.random() < 0.15 ? 0 : (1 + Math.floor(Math.random() * A.leap)) * (Math.random() < 0.5 ? -1 : 1);
+        if (d + st < 0 || d + st > sc.length - 1) st = -st;   // turn back at the ends of the range
+        return (d += st);
+      });
+    }
+    let k = this.motif[s];
+    if (k < 0 || (hot < 0.25 && s % 4 !== 0)) return;
+    let len = 1; while (s + len < 16 && this.motif[s + len] < 0) len++;
+    if (hot < 0.25) len = Math.min(len + (4 - len % 4) % 4, 16 - s);
+    k = Math.min(sc.length - 1, k + (pb === 1 ? 1 : 0));
+    const pcs = chord.map(n => n % 12), last = pb === 3 && s + len >= 16;
+    if (s === 0 || s === 8 || last) {
+      let best = k, bd = 99;
+      for (let j = 0; j < sc.length; j++) {
+        const fit = last ? sc[j] % 12 === pcs[0] : pcs.includes(sc[j] % 12);
+        if (fit && Math.abs(j - k) < bd) { bd = Math.abs(j - k); best = j; }
+      }
+      k = best;
+    }
+    play(sc[k], spb * len * 0.92, hot < 0.25 ? 0.75 : 1);
+  }
+
+  // ------------------------------------------------------------ instruments
+  // a pipe, fife or whistle: one oscillator with a little vibrato through a soft filter
+  lead(n, t, d, vol, type, vib, cut) {
+    const c = this.ctx, o = c.createOscillator(), lfo = c.createOscillator(), lg = c.createGain(), f = c.createBiquadFilter(), g = c.createGain();
+    o.type = type; o.frequency.value = NOTE(n);
+    lfo.frequency.value = vib; lg.gain.value = NOTE(n) * 0.007; lfo.connect(lg).connect(o.frequency);
+    f.type = 'lowpass'; f.frequency.value = cut;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.025); g.gain.setValueAtTime(vol, t + d * 0.7); g.gain.linearRampToValueAtTime(0.0001, t + d);
+    o.connect(f).connect(g).connect(this.musicBus); o.start(t); lfo.start(t); o.stop(t + d + 0.05); lfo.stop(t + d + 0.05);
+  }
+  bassSaw(n, t, d, vol, bus) {
+    const c = this.ctx, o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
+    o.type = 'sawtooth'; o.frequency.value = NOTE(n); f.type = 'lowpass'; f.frequency.value = 480; f.Q.value = 2;
+    this.env(g, t, 0.004, vol, d); o.connect(f).connect(g).connect(bus); o.start(t); o.stop(t + d + 0.05);
+  }
+  kick(t, vol, bus) { this.tone('sine', 120, t, 0.002, 0.18, vol, bus, 45); }
+  snare(t, vol, bus) { this.hiss(t, 0.001, 0.11, vol, 'bandpass', 2400, 0.9, bus); this.tone('triangle', 200, t, 0.001, 0.05, vol * 0.5, bus, 150); }
+  tabor(t, vol, bus) { this.tone('sine', 190, t, 0.002, 0.14, vol, bus, 110); this.hiss(t, 0.001, 0.05, vol * 0.3, 'bandpass', 900, 1.5, bus); }
   pad(n, t, d, vol) {
     const c = this.ctx, o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
     o.type = 'sawtooth'; o.frequency.value = NOTE(n); o.detune.value = (Math.random() - 0.5) * 12;

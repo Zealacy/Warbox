@@ -109,7 +109,9 @@ kbd { display: inline-block; min-width: 21px; text-align: center; font: 400 12px
 .feed { position: fixed; left: 12px; top: 82px; display: flex; flex-direction: column; gap: 4px; pointer-events: none; z-index: 4; max-width: 350px; }
 .fi { background: rgba(35, 29, 46, .84); color: #fff8ea; font-size: 13.5px; font-weight: 600; padding: 4px 11px 5px 8px; border-radius: var(--r-sm); display: flex; gap: 7px; align-items: flex-start; transition: opacity .8s; }
 .fi i { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; flex: none; border: 2px solid #fff8ea; }
-.fi.old { opacity: 0; }
+.fi.old { opacity: 0; pointer-events: none; }
+.fi.go { pointer-events: auto; cursor: pointer; }
+.fi.go:hover { background: rgba(35, 29, 46, .97); }
 .banner { position: fixed; left: 50%; top: 21%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; z-index: 6; }
 .modal-open .banner, .screen-open .banner { visibility: hidden; }
 /* big plastic letters: white with a fat ink outline and a deep ink bottom */
@@ -195,6 +197,23 @@ kbd { display: inline-block; min-width: 21px; text-align: center; font: 400 12px
 .btn.doc:hover { --face: #fff6d6; }
 /* the doctrine dialog: what the new age changed, then three doctrines side by side */
 .dlg.wide { width: min(780px, 100%); }
+.dlg.end { width: min(660px, 100%); }
+.dlg.end .stats b { font-size: 20px; }
+.chart { display: block; width: 100%; height: auto; margin: 4px 0 2px; overflow: visible; }
+.chart text { font: 700 11px var(--font); fill: var(--text-3); }
+.chart .g { stroke: var(--tray-3); stroke-width: 1.5; stroke-dasharray: 3 4; }
+.chart .mark { stroke: var(--red); stroke-width: 1.6; stroke-dasharray: 5 4; }
+.chart .mk { fill: var(--red-lip); }
+.chart .ln { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.chart .ln.ink { stroke: var(--ink); }
+.chart .fall circle, .chart .warm circle:first-child, .chart .peacem circle:first-child, .chart .agem path { stroke: var(--ink); stroke-width: 2; }
+.chart .fall path { stroke: #fff; stroke-width: 2; stroke-linecap: round; }
+.chart .agem path { fill: #ffd24a; }
+.chart .warm circle:first-child { fill: var(--red); }
+.chart .peacem circle:first-child { fill: #fff; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 12px; font-size: 13px; font-weight: 700; color: var(--text-2); }
+.legend i { display: inline-block; width: 11px; height: 11px; margin-right: 5px; vertical-align: -1px; border-radius: 50%; background: var(--c); border: 2px solid var(--ink); }
+.legend small { font-weight: 600; color: var(--text-3); }
 .dlg h3 { margin: 18px 0 4px; font: 400 22px/1.1 var(--head); }
 .changes { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 6px; }
 .changes li { display: flex; align-items: flex-start; gap: 9px; font: 600 14.5px/1.35 var(--font); color: var(--text); padding: 2px 4px; border-radius: var(--r-key); }

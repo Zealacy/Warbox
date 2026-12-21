@@ -58,8 +58,8 @@ export const hooks = {
       R.hp = 0;
       const p = townPos(state, R);
       hooks.event(state, { type: 'fortFall', x: p.x, y: p.y, n, owner: R.owner, capital: R.capital });
-      if (!R.capital) { drop(R, 'fort'); R.mhp = 0; feed(state, n, `${nameOf(state, n)} broke the fort at ${state.map.regions[rid].name}.`, 'war'); }
-      else feed(state, n, `The keep of ${nameOf(state, R.owner)} has fallen! Its capital can now be taken.`, 'war');
+      if (!R.capital) { drop(R, 'fort'); R.mhp = 0; feed(state, n, `${nameOf(state, n)} broke the fort at ${state.map.regions[rid].name}.`, 'war', rid); }
+      else feed(state, n, `The keep of ${nameOf(state, R.owner)} has fallen! Its capital can now be taken.`, 'war', rid);
     }
   },
   kill(state, t, src) {
@@ -78,7 +78,7 @@ export const hooks = {
           const N = state.nations[who]; for (const [k, v] of Object.entries(BANDITS.loot)) N.res[k] += v;
           const M = state.map.regions[camp.id];
           hooks.event(state, { type: 'loot', n: who, x: M.cx, y: M.cy, text: `+${BANDITS.loot.gold} gold +${BANDITS.loot.wood} wood` });
-          feed(state, who, `${nameOf(state, who)} cleared the bandit camp at ${M.name}.`, 'loot');
+          feed(state, who, `${nameOf(state, who)} cleared the bandit camp at ${M.name}.`, 'loot', camp.id);
         }
       }
     }
@@ -87,10 +87,11 @@ export const hooks = {
 
 // ------------------------------------------------------------ helpers
 export const nameOf = (state, n) => (state.nations[n] ? state.nations[n].name : 'Someone');
-export function feed(state, n, text, kind) {
-  state.feed.push({ t: state.tick, n, text, kind });
+// `at` is the region the line is about, if any: the interface moves the camera there when the line is clicked.
+export function feed(state, n, text, kind, at = -1) {
+  state.feed.push({ t: state.tick, n, text, kind, at });
   if (state.feed.length > 40) state.feed.shift();
-  hooks.event(state, { type: 'feed', n, text, kind });
+  hooks.event(state, { type: 'feed', n, text, kind, at });
 }
 export function townPos(state, R) { const M = state.map.regions[R.id]; return { x: M.cx, y: M.cy, region: R.id }; }
 export function regionAtPoint(state, x, y) {
@@ -271,7 +272,33 @@ export function spawnCamps(state) {
 // unit placement offsets point toward the map centre, so mirrored starts get mirrored layouts
 export function towardCentre(map, M) { return [M.cx < map.w / 2 ? 1 : -1, M.cy < map.h / 2 ? 1 : -1]; }
 
-export function setWar(state, a, b, on) { state.war[a * NATION_SLOTS + b] = state.war[b * NATION_SLOTS + a] = on ? 1 : 0; }
+export function setWar(state, a, b, on) {
+  if (!state.war[a * NATION_SLOTS + b] !== !on) history(state).ev.push([state.tick, on ? 'war' : 'peace', a, b]);
+  state.war[a * NATION_SLOTS + b] = state.war[b * NATION_SLOTS + a] = on ? 1 : 0;
+}
+
+// ------------------------------------------------------------ history, for the chart on the end screen
+// Every 5 seconds, the regions each nation holds; and the moments that shaped the match: wars and peace (from
+// setWar), ages, capitals falling, Total War and the Last Stand. It lives in the state, so saves and rejoins keep
+// it; a save from before 2.12 starts its history when loaded (`from`).
+const HISTORY_EVERY = 5 * TICK_RATE;
+const history = state => state.hist || (state.hist = { from: state.tick, land: [], ev: [] });
+export function recordHistory(state) {
+  const h = history(state);
+  if (h.done) return;
+  for (const e of state.events) {
+    if (e.type === 'age') h.ev.push([state.tick, 'age', e.n, e.age]);
+    else if (e.type === 'eliminated') h.ev.push([state.tick, 'fall', e.n, e.by]);
+    else if (e.type === 'totalWar') h.ev.push([state.tick, 'tw']);
+    else if (e.type === 'lastStand') h.ev.push([state.tick, 'ls']);
+  }
+  if (state.tick % HISTORY_EVERY === 0 || state.over) {   // and once more as the match ends
+    const held = new Array(state.nations.length).fill(0);
+    for (const R of state.regions) if (R.owner > 0) held[R.owner]++;
+    h.land.push([state.tick, ...held.slice(1)]);
+    if (state.over) h.done = true;
+  }
+}
 
 // ------------------------------------------------------------ per tick
 export function tickWorld(state) {
@@ -343,7 +370,7 @@ function tickRegion(state, R) {
     else if (!enemyNearTown(state, R, by, CAPTURE.radius + 1) && --R.claim.left <= 0) {
       R.claim = null; R.owner = by; R.level = 1; R.grow = 0; R.capture = null; state.terrVer++;
       hooks.event(state, { type: 'claimed', n: by, x: M.cx, y: M.cy, region: R.id });
-      feed(state, by, `${nameOf(state, by)} claimed ${M.name}.`, 'claim');
+      feed(state, by, `${nameOf(state, by)} claimed ${M.name}.`, 'claim', R.id);
     }
   }
   if (R.owner <= 0) return;
@@ -359,7 +386,7 @@ function tickRegion(state, R) {
     const kind = R.build.kind; R.build = null; R.buildings.push(kind);
     if (kind === 'fort') { R.mhp = R.hp = FORT.hp * wallScale(state, R.owner, false) * (state.totalWar ? TOTAL_WAR.wallMult : 1) * (state.lastStand ? TOTAL_WAR.lastStandWallMult : 1); }
     hooks.event(state, { type: 'built', n: R.owner, x: M.cx, y: M.cy, kind });
-    feed(state, R.owner, `${BUILDINGS[kind].name} finished at ${M.name}.`, 'build');
+    feed(state, R.owner, `${BUILDINGS[kind].name} finished at ${M.name}.`, 'build', R.id);
   }
   // recruitment queue
   if (R.queue.length && !enemyNearTown(state, R, R.owner, CAPTURE.radius)) {
@@ -454,11 +481,12 @@ function transfer(state, R, by) {
   if (has(R, 'fort')) { drop(R, 'fort'); R.hp = R.mhp = 0; }
   R.owner = by; R.level = Math.max(1, R.level - 1); R.grow = 0; state.terrVer++;
   const O = state.nations[old]; if (O) { O.grudges = O.grudges || {}; O.grudges[by] = (O.grudges[by] || 0) + 1; }
-  feed(state, by, `${nameOf(state, by)} captured ${M.name} from ${nameOf(state, old)}.`, 'capture');
+  feed(state, by, `${nameOf(state, by)} captured ${M.name} from ${nameOf(state, old)}.`, 'capture', R.id);
 }
 
 export function eliminate(state, n, by) {
   const N = state.nations[n]; if (!N || !N.alive) return;
+  const cap = state.regions.find(R => R.owner === n && R.capital);
   N.alive = false; N.ageUp = null; N.broke = {};
   for (const X of state.nations) if (X.broke && X.broke[n] !== undefined) delete X.broke[n];
   for (const R of state.regions) {
@@ -468,7 +496,7 @@ export function eliminate(state, n, by) {
   for (const s of state.soldiers) if (s.n === n && s.hp > 0) { s.hp = 0; hooks.event(state, { type: 'die', x: s.x, y: s.y, n, role: s.role, face: s.face, age: N.age, by }); }
   state.terrVer++;
   hooks.event(state, { type: 'eliminated', n, by });
-  feed(state, by, by > 0 ? `${nameOf(state, by)} took the capital of ${N.name}. ${N.name} is no more.` : N.surrendered === 'left' ? `${N.name} left the match.` : N.surrendered ? `${N.name} surrendered.` : `${N.name} has been eliminated.`, 'fall');
+  feed(state, by, by > 0 ? `${nameOf(state, by)} took the capital of ${N.name}. ${N.name} is no more.` : N.surrendered === 'left' ? `${N.name} left the match.` : N.surrendered ? `${N.name} surrendered.` : `${N.name} has been eliminated.`, 'fall', by > 0 && cap ? cap.id : -1);
 }
 
 // Apply a change to a nation (a new age or doctrine) and bring its soldiers' health, its walls and its squad sizes in

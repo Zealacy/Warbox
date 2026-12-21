@@ -5,7 +5,7 @@ import { ROLES, ROLE_ORDER, ROLE_INFO, UNIT_NAMES, BUILDINGS, AGES, NATION_COLOR
 import { icon } from './icons.js';
 import { MARGIN } from '../render/terrain.js';
 import { validate } from '../sim/commands.js';
-import { atWar } from '../sim/units.js';
+import { atWar, hostile } from '../sim/units.js';
 import { claimCost, buildingCost, recruitCost, ageCost, ageDiscounts, developCost, nameOf, dominationShare, dominationHold, has, slotsOf, freeSlots, econYield, harbourYield, bigTownSlot, allied } from '../sim/world.js';
 import { squadSize, maxLevel, perk, tradeGet, claimTicks, buildingYieldMult, doctrineOffer, doctrineInfo, doctrineParent, doctrineNext, tradeGoods, fieldRefillTime } from '../sim/ages.js';
 import { ageChanges } from './ageinfo.js';
@@ -62,6 +62,7 @@ export class Hud {
     this.mini = this.$('hMini').querySelector('canvas');
     this.miniG = this.mini.getContext('2d');
     this.miniDirty = true;
+    this.pings = [];   // minimap rings over towns under attack
     this.bindTips();
     this.buildButtons();
     this.$('hMini').addEventListener('pointerdown', e => this.miniClick(e));
@@ -117,7 +118,8 @@ export class Hud {
     const st = this.st, N = this.N;
     if (!N) return;
     if (this.t - (this.lastKey.res || 0) > 200) { this.lastKey.res = this.t; this.renderTop(); this.renderTrade(); this.renderCtx(); this.renderHint(); this.refreshTip(); }
-    if (this.t - (this.lastKey.mini || 0) > 250) { this.lastKey.mini = this.t; this.drawMini(); }
+    if (this.t - (this.lastKey.watch || 0) > 500) { this.lastKey.watch = this.t; this.watchTowns(); }
+    if (this.t - (this.lastKey.mini || 0) > (this.pings.length ? 60 : 250)) { this.lastKey.mini = this.t; this.drawMini(); }
     if (st.over && !this.endShown) { this.endShown = true; this.later(1600, () => this.showEnd()); }
     if (N.pending && !this.doctrineShown && !st.over) this.showDoctrine();
     this.feedTick();
@@ -319,6 +321,7 @@ export class Hud {
       case 'pause': g.session.paused = !g.session.paused; this.pauseChanged(); break;
       case 'sound': if (g.audio) { g.audio.toggle(); this.$('hSound').innerHTML = icon(g.audio.muted ? 'mute' : 'sound', 22); } break;
       case 'menu': this.openMenu(); break;
+      case 'goto': { const M = this.st.map.regions[+b.dataset.at]; if (M) { g.renderer.centerOn(M.cx, M.cy); g.cameraMoved(); } break; }
       case 'diplo': this.openDiplomacy(); break;
       case 'ageList': this.ageList = !this.ageList; rememberAgeList(this.ageList); break;
       case 'doctrine': g.send({ type: 'doctrine', id: b.dataset.id }); this.closeModal(); this.doctrineShown = false; this.doctrineDone = this.N.age; break;
@@ -395,7 +398,7 @@ export class Hud {
   events(list) {
     const st = this.st, me = this.me;
     for (const e of list) {
-      if (e.type === 'feed') this.pushFeed(e.text, e.kind, e.n);
+      if (e.type === 'feed') this.pushFeed(e.text, e.kind, e.n, e.at);
       else if (e.type === 'refused' && e.p === me) this.toast(e.why, 'bad');
       else if (e.type === 'age' && e.n === me) this.announce(`${AGES[e.age].name.toUpperCase()} AGE`, 'New powers for your nation. Choose a doctrine.');
       else if (e.type === 'age' && e.n !== me) this.announce(`${nameOf(st, e.n)} reaches the ${AGES[e.age].name} Age`, '', 'small');
@@ -418,15 +421,46 @@ export class Hud {
     this._landed = this._landed || new Map();
     if (this.t - (this._landed.get(rid) || -1e9) < 20000) return;
     this._landed.set(rid, this.t);
-    this.pushFeed(`${nameOf(st, e.n)} landed troops at ${m.regions[rid].name}.`, 'war', e.n);
+    this.pushFeed(`${nameOf(st, e.n)} landed troops at ${m.regions[rid].name}.`, 'war', e.n, rid);
+    this.ping(rid, e.n);
     this.game.audio && this.game.audio.ui('alarm');
   }
-  pushFeed(text, kind, n) {
+  // A town of ours with an enemy at the gates: say so when the attack starts (after 20 quiet seconds there),
+  // ring it on the minimap, and sound the alarm unless the town is already on screen.
+  watchTowns() {
+    const st = this.st, me = this.me, m = st.map;
+    if (st.mode === 'battle' || st.over || !this.N.alive) return;
+    const quiet = this._quiet || (this._quiet = new Map());
+    for (const R of st.regions) {
+      if (R.owner !== me || st.tick - R.fight > TICK_RATE) continue;
+      const M = m.regions[R.id];
+      let foe = null, best = 8 * 8;
+      for (const sq of st.squads) {
+        if (sq.ab || !hostile(st, me, sq.n)) continue;
+        const d = (sq.x - M.cx) ** 2 + (sq.y - M.cy) ** 2;
+        if (d < best) { best = d; foe = sq; }
+      }
+      if (!foe) continue;
+      const last = quiet.get(R.id); quiet.set(R.id, this.t);
+      if (last !== undefined && this.t - last < 20000) continue;
+      this.pushFeed(foe.n === 0 ? `Bandits are raiding ${M.name}.` : `${nameOf(st, foe.n)} is attacking ${M.name}.`, 'war', foe.n, R.id);
+      this.ping(R.id, foe.n);
+      if (!this.onScreen(M.cx, M.cy) && this.t - (this._alarmAt || -1e9) > 6000) { this._alarmAt = this.t; this.game.audio && this.game.audio.ui('alarm'); }
+    }
+  }
+  onScreen(x, y) { const r = this.game.renderer, [sx, sy] = r.toScreen(x, y); return sx > 0 && sy > 0 && sx < r.w && sy < r.h; }
+  ping(rid, n) {
+    const M = this.st.map.regions[rid];
+    this.pings.push({ x: M.cx, y: M.cy, t: this.t, c: n > 0 ? this.col(n).base : '#5d554a' });
+    if (this.pings.length > 6) this.pings.shift();
+  }
+  pushFeed(text, kind, n, at = -1) {
     const f = this.$('hFeed');
     const d = document.createElement('div');
     d.className = 'fi ' + (kind || '');
     const c = n > 0 ? this.col(n).base : '#ffd24a';
     d.innerHTML = `<i style="background:${c}"></i>${esc(text)}`;
+    if (at >= 0) { d.classList.add('go'); d.dataset.act = 'goto'; d.dataset.at = at; }
     d._t = this.t;
     f.prepend(d);
     while (f.children.length > 6) f.lastChild.remove();
@@ -480,6 +514,17 @@ export class Hud {
       g.beginPath(); g.arc(sq.x * sx, sq.y * sy, 2.3, 0, 6.283); g.fill();
       g.strokeStyle = 'rgba(20,18,26,0.75)'; g.lineWidth = 1; g.stroke();
     }
+    // towns under attack: a red ring with the attacker's colour inside, and a pulse going out every second,
+    // for six seconds
+    this.pings = this.pings.filter(p => this.t - p.t < 6000);
+    const ring = (x, y, r, a) => { g.globalAlpha = a; g.beginPath(); g.arc(x, y, r, 0, 6.283); g.strokeStyle = '#231d2e'; g.lineWidth = 4.5; g.stroke(); g.strokeStyle = '#f0574a'; g.lineWidth = 2.5; g.stroke(); };
+    for (const p of this.pings) {
+      const age = this.t - p.t, f = (age % 1000) / 1000, fade = Math.min(1, (6000 - age) / 1500), x = p.x * sx, y = p.y * sy;
+      ring(x, y, 7 + f * 16, (1 - f) * fade);
+      ring(x, y, 7, fade);
+      g.beginPath(); g.arc(x, y, 3.4, 0, 6.283); g.fillStyle = p.c; g.fill(); g.strokeStyle = '#fff8ea'; g.lineWidth = 1.4; g.stroke();
+      g.globalAlpha = 1;
+    }
     const r = this.game.renderer, [x0, y0] = r.toWorld(0, 0), [x1, y1] = r.toWorld(r.w, r.h);
     g.strokeStyle = 'rgba(20,18,26,0.45)'; g.lineWidth = 3; g.strokeRect(x0 * sx, y0 * sy, (x1 - x0) * sx, (y1 - y0) * sy);
     g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = 1.2; g.strokeRect(x0 * sx, y0 * sy, (x1 - x0) * sx, (y1 - y0) * sy);
@@ -531,12 +576,54 @@ export class Hud {
     const winner = st.winner === -1 ? 'Nobody won.' : `${esc(teamLabel(st, st.winner))} won.`;
     const lead = won ? how : st.endHow === 'battle' ? 'Your army was destroyed.' : N.surrendered ? `You surrendered. ${winner}` : !N.alive ? `Your capital has fallen. ${winner}`
       : st.endHow === 'surrender' ? `Your ally surrendered. ${winner}` : st.endHow === 'time' ? `Time ran out. ${winner}` : st.endHow === 'domination' ? `${winner} They held the map long enough.` : winner;
-    const s = N.stats;
+    const s = N.stats, chart = this.matchChart();
     this.modal(`<h2 class="${won ? 'win' : 'lose'}">${won ? 'Victory' : 'Defeat'}</h2><p class="lead">${lead}</p>
-      <div class="stats"><div><b>${fmtTime(st.tick, TICK_RATE)}</b><small>Match time</small></div><div><b>${s.kills || 0}</b><small>Enemies defeated</small></div><div><b>${s.losses || 0}</b><small>Soldiers lost</small></div><div><b>${s.peak || 0}</b><small>Most regions</small></div><div><b>${AGES[N.age].name}</b><small>Final age</small></div></div>
+      ${chart}
+      <div class="stats"><div><b>${fmtTime(st.tick, TICK_RATE)}</b><small>Match time</small></div><div><b>${s.kills || 0}</b><small>Enemies defeated</small></div><div><b>${s.losses || 0}</b><small>Soldiers lost</small></div>${chart ? '' : `<div><b>${s.peak || 0}</b><small>Most regions</small></div>`}<div><b>${AGES[N.age].name}</b><small>Final age</small></div></div>
       ${this.game.reward ? `<p class="reward">${icon('crown', 18)} +${this.game.reward.gain} rank points, rank ${this.game.reward.level}.${this.game.reward.newly.length ? ' Unlocked: ' + this.game.reward.newly.map(k => UNLOCK_NAMES[k] || k).join(', ') + '.' + ({ 0: '', 1: ' Pick it in Settings.' }[this.game.reward.newly.filter(k => !/^(map|size):/.test(k)).length] ?? ' Pick them in Settings.') : ''}</p>` : ''}
-      <div class="col"><button class="btn gold" data-act="rematch">${st.mode === 'mp' ? 'Rematch' : 'Play again'}</button><button class="btn" data-act="quit">Title screen</button></div>`, false);
+      <div class="col"><button class="btn gold" data-act="rematch">${st.mode === 'mp' ? 'Rematch' : 'Play again'}</button><button class="btn" data-act="quit">Title screen</button></div>`, false, chart ? 'end' : '');
     this.game.audio && this.game.audio.ui(won ? 'victory' : 'defeat');
+  }
+  // The match as a chart: regions held by each nation over time. On your line, the ages you reached and the wars
+  // you joined or ended; a cross where each capital fell; dashed lines for Total War and the Last Stand.
+  matchChart() {
+    const st = this.st, h = st.hist, me = this.me;
+    if (!h || st.mode === 'battle' || h.land.length < 3) return '';
+    const small = window.innerWidth < 560, W = small ? 340 : 600, H = small ? 180 : 220, L = 28, R = 12, T = 24, B = 20;
+    const t0 = h.from, t1 = h.land[h.land.length - 1][0], span = Math.max(1, t1 - t0);
+    const ids = st.nations.filter(n => n.id > 0).map(n => n.id);
+    let top = 1; for (const row of h.land) for (let k = 1; k < row.length; k++) top = Math.max(top, row[k]);
+    const stepY = top > 40 ? 20 : top > 20 ? 10 : 5; top = Math.ceil(top / stepY) * stepY;
+    const X = t => (L + (t - t0) / span * (W - L - R)).toFixed(1), Y = v => (T + (1 - v / top) * (H - T - B)).toFixed(1);
+    const at = (n, t) => { let v = 0; for (const row of h.land) { if (row[0] > t) break; v = row[n] || 0; } return v; };
+    const when = t => fmtTime(t, TICK_RATE), name = n => n === me ? 'You' : esc(nameOf(st, n));
+    let svg = `<text x="${L}" y="${T - 10}">Regions</text>`;
+    for (let v = 0; v <= top; v += stepY) svg += `<line class="g" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${L - 6}" y="${+Y(v) + 4}" text-anchor="end">${v}</text>`;
+    const mins = span / TICK_RATE / 60, stepM = mins > 24 ? 5 : mins > (small ? 8 : 12) ? 2 : 1;
+    for (let m = Math.ceil(t0 / TICK_RATE / 60 / stepM) * stepM; m * 60 * TICK_RATE <= t1; m += stepM) svg += `<text x="${X(m * 60 * TICK_RATE)}" y="${H - 4}" text-anchor="middle">${m}:00</text>`;
+    for (const [t, k] of h.ev) if (k === 'tw' || k === 'ls') svg += `<line class="mark" x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${H - B}"/><text class="mk" x="${+X(t) + 4}" y="${T - 10}">${k === 'tw' ? 'Total War' : 'Last Stand'}</text>`;
+    // one line per nation, yours drawn last so it sits on top
+    const marks = [];
+    for (const n of ids.filter(n => n !== me).concat(ids.includes(me) ? [me] : [])) {
+      const fall = h.ev.find(e => e[1] === 'fall' && e[2] === n), end = fall ? fall[0] : t1, pts = [];
+      for (const row of h.land) if (row[0] <= end) pts.push(`${X(row[0])},${Y(row[n] || 0)}`);
+      if (fall) { pts.push(`${X(end)},${Y(at(n, end - 1))}`, `${X(end)},${Y(0)}`); }
+      const c = this.col(n).base, w = n === me ? 4.2 : 2.6, most = Math.max(...h.land.map(r => r[n] || 0));
+      svg += `<g data-title="${name(n)}" data-tip="Most land: ${plural(most, 'region')}."><polyline class="ln ink" stroke-width="${w + 2.4}" points="${pts.join(' ')}"/><polyline class="ln" stroke="${c}" stroke-width="${w}" points="${pts.join(' ')}"/></g>`;
+      if (fall) { const by = fall[3]; marks.push(`<g class="fall" transform="translate(${X(end)},${Y(at(n, end - 1))})" data-title="${n === me ? 'Your capital fell' : `${name(n)} fell`}" data-tip="${by > 0 ? `To ${name(by)}, at ${when(end)}.` : `At ${when(end)}.`}"><circle r="6.5" fill="${c}"/><path d="M-2.6,-2.6L2.6,2.6M2.6,-2.6L-2.6,2.6"/></g>`); }
+    }
+    // your ages, and your wars and peace treaties
+    for (const [t, k, a, b] of h.ev) {
+      if (t <= t0 + TICK_RATE) continue;   // sides set at the start of a team match
+      const x = X(t), y = Y(at(me, t));
+      if (k === 'age' && a === me) marks.push(`<g class="agem" transform="translate(${x},${y})" data-title="${AGES[b].name} Age" data-tip="At ${when(t)}."><path d="M0,-6.5L6.5,0L0,6.5L-6.5,0Z"/></g>`);
+      else if ((k === 'war' || k === 'peace') && (a === me || b === me)) {
+        const foe = a === me ? b : a;
+        marks.push(`<g class="${k}m" transform="translate(${x},${y})" data-title="${k === 'war' ? 'War with' : 'Peace with'} ${name(foe)}" data-tip="At ${when(t)}."><circle r="5.5"/><circle r="2.3" fill="${this.col(foe).base}" stroke="none"/></g>`);
+      }
+    }
+    const legend = ids.filter(n => n === me).concat(ids.filter(n => n !== me)).map(n => `<span><i style="--c:${this.col(n).base}"></i>${n === me ? `${esc(nameOf(st, n))} <small>(you)</small>` : name(n)}</span>`).join('');
+    return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Regions held by each nation during the match">${svg}${marks.join('')}</svg><div class="legend">${legend}</div>`;
   }
   openDiplomacy() {
     const st = this.st, me = this.me;

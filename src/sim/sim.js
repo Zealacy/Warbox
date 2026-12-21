@@ -3,7 +3,7 @@
 import { TICK_RATE, MAP_SIZES, TOTAL_WAR, MATCH_LIMIT, NATION_COLORS, ROLES } from '../config.js';
 import { blankState } from './state.js';
 import { rebuildIndex, buildGrid, updateSquads, updateSoldiers, updateProjectiles, cleanup, spawnSquad, orderSquads } from './units.js';
-import { hooks, tickWorld, postWorld, addNation, setCapital, spawnCamps, setWar, towardCentre } from './world.js';
+import { hooks, tickWorld, postWorld, recordHistory, addNation, setCapital, spawnCamps, setWar, towardCentre } from './world.js';
 import { applyCommand } from './commands.js';
 import { aiTick, initAI } from './ai.js';
 import './ai_match.js';
@@ -22,6 +22,7 @@ export function step(state, commands) {
   cleanup(state, hooks);
   rebuildIndex(state);
   postWorld(state);
+  recordHistory(state);
   state.tick++;
   return state.events;
 }

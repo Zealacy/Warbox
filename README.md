@@ -33,6 +33,7 @@ New players should start with **Tutorial** on the title screen. It is a short gu
 | Trade a surplus | Click a resource at the top: 100 of it buys 50 of another |
 | Rally flag for new squads | **R**, then click |
 | Nations and diplomacy | **N** (single player) |
+| Go to the place a message is about | Click the message |
 | Move the camera | Drag, WASD or arrow keys; scroll to zoom; click the minimap |
 | Pause, sound, menu, save | **Space**, **M**, **Esc**, **Ctrl+S** |
 

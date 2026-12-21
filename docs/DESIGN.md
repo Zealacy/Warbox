@@ -87,7 +87,7 @@ The fits were tuned on 235 logged AI choices before any match was played. In the
 - **Units** are shaded painted figurines on round team-coloured bases, in the same three-quarter view and upper-left light as the buildings. Each role keeps a clear silhouette per age (spear, bow, knight, catapult; pike, musket, cuirassier, cannon; rifle, machine gun, armoured car, howitzer; assault rifle, launcher, tank, rocket truck), and each age has its own uniform and headgear. They step as they march, strike when they attack, flash when hit and topple over when killed.
 - **Effects** are cartoon smoke puffs, sparks and arcing shells; captures throw confetti and new ages sweep a shockwave of colour.
 - **The interface** is described in its own section below.
-- **Sound** is all procedural: drum and fife marches that swell when battles start, wooden clacks, musket pops and cannon booms.
+- **Sound** is all procedural: wooden clacks, musket pops and cannon booms, and music that changes band with your age (since 2.12): a pipe and hand drum in the Medieval Age, a fife and snare march in the Gunpowder Age, a brass band in the Industrial Age, a driving bass with timpani and brass in the Modern Age. It swells when battles start and speeds up at Total War and the Last Stand.
 
 ## Interface (since 2.8): the toy box
 
@@ -101,6 +101,8 @@ The owner's brief for 2.8: the game is toys fighting in a toy box, so the interf
 - **Big plastic letters for events.** Banners (WAR, TOTAL WAR) and Victory / Defeat are white or yellow Titan One with a fat ink outline and a deep ink bottom edge.
 - **Your colour** still marks your nation (`src/ui/theme.js`) where it means "you": the colour swatch, your tag on the map.
 - **Keys look like keys** (little white keycaps), in the hint bar and the pause menu.
+- **The end screen tells the match** (since 2.12): a chart of every nation's land over time, with your ages, wars and peace, each capital's fall, Total War and the Last Stand marked on it, details on hover.
+- **Alerts point somewhere.** A town under attack gets a message, a ring on the minimap and the alarm (not when it is already on screen); any message about a place moves the camera there when clicked.
 - **Words do the work of decoration.** Separate facts are separate sentences or rows, not strings joined by dots.
 
 ## Keeping clear of the AI look
