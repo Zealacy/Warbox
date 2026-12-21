@@ -53,22 +53,33 @@ Every button that cannot be used says why when you hover over it (or tap it).
 
 ## Multiplayer
 
-1. Someone runs the server with `npm start` on a computer the other players can reach. The port defaults to 8080 and can be changed with `PORT=9000 npm start`. The server has no dependencies, and it serves the game files as well as the multiplayer connection.
-2. Everyone opens that server's address in a browser and chooses **Multiplayer**.
-3. One player creates a 1v1 or 2v2 room and shares the four-letter code. The others join with it. Empty slots can be filled with AI.
-4. Everyone presses **Ready**, and the host presses **Start**.
+Multiplayer works wherever the game runs: on GitHub Pages, from the one-file build, or from `npm start`. Nobody needs to run a server.
 
-Each team's half of the map is an exact mirror of the other. A player who drops can rejoin from the title screen with **Multiplayer**, then **Rejoin**, and the match pauses for up to 45 seconds while they reconnect. After that, an AI takes over their nation in 2v2 and hands it back when they return; in 1v1 the absent player concedes. A rematch is one click on the end screen.
+1. Choose **Multiplayer**, type your name, and create a 1v1 or 2v2 room.
+2. Share the four-letter code. The others choose **Multiplayer**, type it in and press **Join room**. Empty slots can be filled with AI.
+3. Everyone presses **Ready**, and the player who created the room presses **Start**.
 
-The game can also be played from GitHub Pages against a separately hosted server: enter its address under **Multiplayer → Server**. Pages is served over `https`, so the server must then be reachable over `wss://`, for example behind a TLS reverse proxy such as Caddy or nginx, or on a host that provides TLS.
+Each team's half of the map is an exact mirror of the other. A player who drops can rejoin from the title screen with **Multiplayer**, then **Rejoin**, and the match pauses for up to 45 seconds while they reconnect. After that, an AI takes over their nation in 2v2 and hands it back when they return; in 1v1 the absent player concedes. If the player who created the room drops or leaves, the next player in slot order takes the room over and the match carries on. A rematch is one click on the end screen.
+
+### How it is hosted
+
+Rooms run on [Supabase Realtime](https://supabase.com/docs/guides/realtime), on a free Supabase project set up for Warbox. Everyone in a room joins one broadcast channel named after its code, and the room itself (`src/net/relay.js`) runs in the browser of the player who created it. The project's address and its publishable key are in `src/net/cloud.js`; a publishable key is meant to be shipped in web pages, and the project stores nothing but one row the lobby reads so the free project counts as in use.
+
+The free plan allows 100 Realtime messages a second across every match being played, and 2 million a month. A message counts once when sent and once more for each player who receives it. Turns go out four at a time and each player sends at most one message per 25 ms beat, so a 1v1 match uses about 11 messages a second and a 2v2 with four people about 25. That is room for seven or eight 1v1 matches at once, and about 50 hours of 1v1 play a month. Going over the per-second limit disconnects players until traffic drops; the Supabase Pro plan raises the limits fivefold.
+
+A free project is paused after a week without use. Opening the multiplayer screen counts as use. If the project is paused anyway, it can be resumed from the Supabase dashboard.
+
+### Playing on a local network
+
+`npm start` also runs the same rooms itself, for play without the internet. Open <http://localhost:8080/?server=local> on that computer, or its network address with `?server=local` on the end on the others. Any address of the form `?server=ws://host:port/ws` points the game at a Warbox server elsewhere.
 
 ### Why lockstep
 
 The simulation is deterministic: fixed 20 ticks per second, seeded random numbers, and no floating-point functions that differ between machines. Every action is a command. Clients therefore send only their commands, and every client runs the same match.
 
-The server never simulates anything. It stamps commands into 50 ms turns, broadcasts them and keeps the log. This keeps traffic tiny, even with a thousand soldiers on the map, and the server cheap to run. The log also makes reconnecting simple: a snapshot from a player who is still connected, plus the turns since it.
+The room never simulates anything. It stamps commands into 50 ms turns, sends them to everyone and keeps the log. This keeps traffic tiny, even with a thousand soldiers on the map. The log also makes reconnecting simple: a snapshot from a player who is still connected, plus the turns since it.
 
-Turns leave the server on an exact 50 ms beat but reach players unevenly, and TCP holds every later packet behind a lost one. A client that ran each turn the moment it landed would make armies stutter. Instead, each client measures how unevenly turns arrive and plays them on its own steady clock, just late enough that 97% arrive in time. That costs almost no delay on a good connection and stays smooth on a bad one. Your own orders still show at once, with a marker and a sound. A client that falls far behind, for example after its tab was hidden, catches up at full speed.
+Turns fall due on an exact 50 ms beat but reach players unevenly, four at a time online, and TCP holds every later packet behind a lost one. A client that ran each turn the moment it landed would make armies stutter. Instead, each client measures how unevenly turns arrive and plays them on its own steady clock, just late enough that 97% arrive in time. Online, an order takes effect a little under half a second after the click. The host's own turns wait as long as they take to reach the others, so the host's orders land no sooner than anyone else's. Your own orders still show at once, with a marker and a sound. A client that falls far behind, for example after its tab was hidden, catches up at full speed.
 
 Clients exchange state checksums every five seconds. If one ever disagrees, the majority state wins and only the diverged client reloads.
 
@@ -76,8 +87,8 @@ Clients exchange state checksums every five seconds. If one ever disagrees, the 
 
 | Command | What it does |
 | --- | --- |
-| `npm start` | Game and multiplayer server on port 8080 |
-| `npm test` | Determinism, map symmetry, save/load in mid-battle, eight nations on Large and Huge maps, AI-vs-AI, network playout and server checks |
+| `npm start` | Serves the game on port 8080, with rooms for local network play |
+| `npm test` | Determinism, map symmetry, save/load in mid-battle, eight nations on Large and Huge maps, AI-vs-AI, network playout, online rooms (against a stand-in for Supabase) and server checks |
 | `npm run build` | One-file offline build in `dist/Warbox.html` (no dependencies) |
 | `node tests/ai_match.mjs <seed> <size> <minutes>` | One headless four-AI match with a timeline |
 | `node tests/mp_fairness.mjs <games> <1v1/2v2> <personality>` | Mirrored AI duels: win rates per side and match lengths |
@@ -91,9 +102,9 @@ Every balance number lives in `src/config.js`.
 | `src/render/` | Canvas renderer: terrain plate, sprite atlas, towns, particles |
 | `src/ui/` | HUD, title and setup screens, icons, tutorial |
 | `src/client/` | Game loop, input, local session, saves, profile and unlocks |
-| `src/net/` | Multiplayer connection, lockstep session and lobby |
+| `src/net/` | Multiplayer: the room (`relay.js`), the Supabase connection (`cloud.js`), the lockstep session and the lobby |
 | `src/audio/` | Procedural sound effects and music |
-| `server/` | Static file and lockstep relay server |
+| `server/` | Static file server that also runs rooms for local network play |
 | `docs/` | Audit of the old version, design, progress checklist |
 | `legacy/` | The original v10 single file and v11, kept untouched |
 

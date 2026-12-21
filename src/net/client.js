@@ -1,12 +1,13 @@
-// Multiplayer client: a WebSocket connection that reconnects, and a lockstep session that advances
-// the simulation only with turns received from the server (same interface as LocalSession).
+// Multiplayer client: a WebSocket connection to a Warbox server (online play uses CloudConnection in
+// cloud.js, which has the same shape), and a lockstep session that advances the simulation only with turns
+// received from the room (same interface as LocalSession).
 import { TICK_RATE } from '../config.js';
 import { createMatch, step } from '../sim/sim.js';
 import { serialize, deserialize, checksum } from '../sim/state.js';
 
 const TICK_MS = 1000 / TICK_RATE;
-// Playout buffer. Turns leave the server exactly every TICK_MS but reach players unevenly (jitter, and TCP
-// holding later packets behind a lost one). Running each turn the moment it lands makes armies stutter, so
+// Playout buffer. Turns fall due exactly every TICK_MS but reach players unevenly (jitter, TCP holding later
+// packets behind a lost one, and online play sending them four at a time). Running each turn the moment it lands makes armies stutter, so
 // the client plays turns on its own steady clock, just late enough to absorb nearly all of that unevenness.
 export const PLAYOUT = {
   samples: 200,    // recent turn arrivals measured (10 s)
@@ -17,11 +18,23 @@ export const PLAYOUT = {
   jump: 20,        // ticks behind (a hidden tab, a rejoin): jump instead of fast-forwarding
 };
 
-export function defaultServer() {
-  const saved = (() => { try { return localStorage.getItem('warbox2-server'); } catch { return null; } })();
-  if (saved) return saved;
-  if (location.protocol === 'http:' || location.protocol === 'https:') return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
-  return 'ws://localhost:8080/ws';
+// A Warbox server named in the page address (?server=local for the server that served the page, or a
+// ws:// address) is used instead of online play.
+export function serverFromAddress() {
+  try {
+    const v = new URLSearchParams(location.search).get('server');
+    if (!v) return null;
+    if (v === 'local') return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
+    return v;
+  } catch { return null; }
+}
+
+// keep turns in order whatever order they arrive in, once each
+function put(q, t) {
+  let i = q.length;
+  while (i > 0 && q[i - 1].n > t.n) i--;
+  if (i > 0 && q[i - 1].n === t.n) return;
+  q.splice(i, 0, t);
 }
 
 export class Connection {
@@ -60,6 +73,7 @@ export class NetSession {
     this.offsets = [];      // recent arrival offsets: arrival time minus n × TICK_MS
     this.lead = null;       // when turn 0 should run on this clock, given the measured jitter
     this.lastArrival = -Infinity;
+    this.newest = -1;       // the latest turn number received
     this.notice = start.resume ? 'Rejoining the match…' : null; this.onReplace = null; this.onNotice = null;
     this.off = conn.on(m => this.handle(m));
   }
@@ -70,7 +84,16 @@ export class NetSession {
 
   handle(m) {
     switch (m.t) {
-      case 'turn': this.arrived(m.n); (this.waiting ? this.buffer : this.queue).push(m); break;
+      case 'turns': {
+        if (!Array.isArray(m.c)) break;
+        if (this.quiet) { this.quiet = false; this.say(null); }
+        for (let i = 0; i < m.c.length; i++) {
+          const t = { n: m.n + i, c: m.c[i] };
+          if (t.n > this.newest) { this.newest = t.n; this.arrived(t.n); } // turns sent again say nothing about timing
+          put(this.waiting ? this.buffer : this.queue, t);
+        }
+        break;
+      }
       case 'snapreq': this.conn.send({ t: 'snap', tick: this.state.tick, data: serialize(this.state) }); break;
       case 'snap': {
         const st = deserialize(m.data);
@@ -89,12 +112,13 @@ export class NetSession {
       case 'resumed': this.say(null); break;
       case 'desync': this.say('The game fell out of sync; restoring from the host…'); this.waiting = true; break;
       case 'rematchVotes': this.say('Rematch requested. Waiting for everyone to accept…'); break;
+      case '_quiet': this.quiet = true; this.say('No word from the host. Waiting…'); break;
       case '_closed': if (!this.conn.closedByUs) this.say('Connection lost. Reconnecting…'); break;
     }
   }
   replace(st) { this.state = st; if (this.onReplace) this.onReplace(); }
 
-  // Each turn's arrival is measured against the server's steady clock. The spread of those offsets is the
+  // Each turn's arrival is measured against the room's steady clock. The spread of those offsets is the
   // network's jitter, and the playout clock trails far enough behind to absorb nearly all of it.
   arrived(n) {
     const t = this.now(), o = this.offsets;

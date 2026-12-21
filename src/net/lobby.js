@@ -1,11 +1,14 @@
-// Multiplayer screens: name and server, create a 1v1 or 2v2 room, join with a code,
-// pick teams, fill empty slots with AI, ready up, start, rejoin after a drop, rematch.
+// Multiplayer screens: name, create a 1v1 or 2v2 room, join with a code, pick teams, fill empty slots
+// with AI, ready up, start, rejoin after a drop, rematch. Rooms live online (cloud.js) unless the page
+// address names a Warbox server.
 import { NATION_COLORS, MAP_TYPES } from '../config.js';
-import { Connection, NetSession, defaultServer } from './client.js';
+import { Connection, NetSession, serverFromAddress } from './client.js';
+import { CloudConnection } from './cloud.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 const store = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v)); } catch { /* storage off */ } };
 const read = (k, json) => { try { const v = localStorage.getItem(k); return json ? JSON.parse(v) : v; } catch { return null; } };
+const connection = server => server ? new Connection(server) : new CloudConnection();
 
 let lobby = null;
 export function openLobby(app) { if (!lobby) lobby = new Lobby(app); lobby.app = app; lobby.home(); }
@@ -14,7 +17,7 @@ class Lobby {
   constructor(app) {
     this.app = app; this.root = document.getElementById('screens');
     this.name = read('warbox2-name') || 'Player';
-    this.server = defaultServer();
+    this.server = serverFromAddress();
     this.conn = null; this.room = null; this.status = ''; this.mapType = 'continent'; this.session = null;
   }
 
@@ -22,7 +25,6 @@ class Lobby {
     this.root.className = 'screen dim'; this.root.innerHTML = `<div class="card setup lobby">${html}</div>`;
     this.root.onclick = e => this.click(e);
     const n = this.root.querySelector('#mpName'); if (n) n.oninput = () => { this.name = n.value.slice(0, 16); store('warbox2-name', this.name); };
-    const s = this.root.querySelector('#mpServer'); if (s) s.onchange = () => { this.server = s.value.trim(); store('warbox2-server', this.server); this.disconnect(); };
     const c = this.root.querySelector('#mpCode'); if (c) { c.oninput = () => { c.value = c.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4); }; c.onkeydown = e => { if (e.key === 'Enter') this.join(c.value); }; }
   }
 
@@ -41,20 +43,19 @@ class Lobby {
       </div>
       <div class="row"><input id="mpCode" class="inp code" placeholder="CODE" maxlength="4" aria-label="Room code"><button class="btn" data-mp="join">Join room</button></div>
       ${canRejoin ? `<div class="row"><button class="btn red" data-mp="rejoin">Rejoin match ${esc(rejoin.code)}</button></div>` : ''}
-      <details class="srv"><summary>Server</summary><div class="row"><input id="mpServer" class="inp" value="${esc(this.server)}" aria-label="Server address"></div>
-        <div class="tiny">Multiplayer needs a Warbox server. Anyone can run one with <b>npm start</b> (see the README); everyone then opens the address it prints, or enters it here.</div></details>
+      ${this.server ? `<div class="tiny">Playing through the Warbox server at ${esc(this.server)}.</div>` : ''}
       <div class="status ${this.statusBad ? 'bad' : ''}">${esc(this.status)}</div>
       <div class="row end"><button class="btn" data-mp="back">Back</button></div>`);
   }
 
   async connect() {
     if (this.conn && this.conn.status === 'open') return this.conn;
-    this.setStatus('Connecting to ' + this.server + '…');
-    const conn = new Connection(this.server);
+    this.setStatus('Connecting…');
+    const conn = connection(this.server);
     try { await conn.open(); }
-    catch (e) { this.setStatus(e.message + ' Is a Warbox server running at ' + this.server + '? See Server below.', true); throw e; }
+    catch (e) { this.setStatus(this.server ? e.message + ' Is a Warbox server running at ' + this.server + '?' : e.message, true); throw e; }
     this.conn = conn; this.setStatus('');
-    conn.on(m => this.message(m));
+    conn.on(m => { if (this.conn === conn) this.message(m); });
     return conn;
   }
   disconnect() { if (this.conn) { this.conn.close(); this.conn = null; } }
@@ -69,9 +70,9 @@ class Lobby {
     const act = b.dataset.mp;
     try {
       if (act === 'back') { this.leave(); this.app.showTitle(); }
-      else if (act === 'create') { const c = await this.connect(); c.send({ t: 'create', mode: b.dataset.mode, mapType: this.mapType, name: this.name }); }
+      else if (act === 'create') { const c = await this.connect(); this.setStatus('Opening a room…'); c.send({ t: 'create', mode: b.dataset.mode, mapType: this.mapType, name: this.name }); }
       else if (act === 'join') this.join(this.root.querySelector('#mpCode').value);
-      else if (act === 'rejoin') { const r = read('warbox2-rejoin', true); if (r) { this.server = r.server || this.server; const c = await this.connect(); c.send({ t: 'join', code: r.code, token: r.token, name: this.name }); } }
+      else if (act === 'rejoin') { const r = read('warbox2-rejoin', true); if (r) { if (r.server !== this.server) { this.disconnect(); this.server = r.server || null; } const c = await this.connect(); c.send({ t: 'join', code: r.code, token: r.token, name: this.name }); } }
       else if (act === 'ready') this.conn.send({ t: 'ready', on: b.dataset.on === '1' });
       else if (act === 'slot') this.conn.send({ t: 'slot', slot: +b.dataset.slot });
       else if (act === 'ai') this.conn.send({ t: 'ai', slot: +b.dataset.slot, on: b.dataset.on === '1', difficulty: 'normal' });
@@ -83,17 +84,24 @@ class Lobby {
   async join(code) {
     code = String(code || '').toUpperCase();
     if (code.length !== 4) { this.setStatus('Room codes have four letters.', true); return; }
-    try { const c = await this.connect(); c.send({ t: 'join', code, name: this.name }); } catch { /* status shown */ }
+    try { const c = await this.connect(); this.setStatus('Looking for room ' + code + '…'); c.send({ t: 'join', code, name: this.name }); } catch { /* status shown */ }
   }
   leave() { if (this.conn) this.conn.send({ t: 'leave' }); store('warbox2-rejoin', null); this.room = null; this.disconnect(); }
 
   message(m) {
     switch (m.t) {
       case 'error': this.setStatus(m.msg, true); this.app.audio.ui('deny'); break;
-      case 'welcome': this.token = m.token; store('warbox2-rejoin', { code: m.code, token: m.token, server: this.server, at: Date.now() }); break;
-      case 'room': this.room = m.room; if (!this.session || this.room.phase === 'lobby') { if (!this.inMatch) this.renderRoom(); } break;
+      case 'welcome': this.status = ''; this.statusBad = false; this.token = m.token; this.pid = m.pid; store('warbox2-rejoin', { code: m.code, token: m.token, server: this.server, at: Date.now() }); break;
+      case 'room':
+        this.room = m.room;
+        for (const s of this.room.slots) s.you = !!s.pid && s.pid === this.pid;
+        if (!this.session || this.room.phase === 'lobby') { if (!this.inMatch) this.renderRoom(); }
+        break;
       case 'start': this.begin(m); break;
-      case '_closed': if (this.inMatch && !this.conn.closedByUs) this.reconnect(); else if (!this.inMatch) { this.room = null; this.setStatus('Disconnected from the server.', true); } break;
+      case '_closed':
+        if (this.inMatch && !this.conn.closedByUs) this.reconnect();
+        else if (!this.inMatch) { this.room = null; this.conn = null; this.home(); this.setStatus(m.busy ? 'Online play is busy right now. Try again in a minute.' : 'Disconnected. Check your connection and try again.', true); }
+        break;
     }
   }
 
@@ -141,7 +149,7 @@ class Lobby {
     const r = read('warbox2-rejoin', true); if (!r) return;
     for (let i = 0; i < 30 && this.inMatch; i++) {
       await new Promise(res => setTimeout(res, 2000));
-      try { const conn = new Connection(this.server); await conn.open(); this.conn = conn; conn.on(m => this.message(m)); conn.send({ t: 'join', code: r.code, token: r.token, name: this.name }); return; }
+      try { const conn = connection(this.server); await conn.open(); this.conn = conn; conn.on(m => { if (this.conn === conn) this.message(m); }); conn.send({ t: 'join', code: r.code, token: r.token, name: this.name }); return; }
       catch { /* keep trying */ }
     }
     if (this.app.game && this.app.game.hud.notice) this.app.game.hud.notice('Could not reconnect. Quit to the title screen and use Rejoin when you are back online.');

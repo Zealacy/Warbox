@@ -2,6 +2,14 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.14: online at last (December 2026)
+
+Multiplayer now works from GitHub Pages, from the one-file build and from anywhere else the game runs, with nothing to install or host. Create a room, share the four-letter code, and your friends join from their own browsers. Until now it needed someone to run the Warbox server on a machine everyone could reach, which the Pages version could never do, so the multiplayer screen there only ever said it could not connect. The Server box is gone from that screen.
+
+Rooms run on Supabase Realtime. The player who creates a room runs it in their browser: everyone sends their orders there, and it sends the turns back to all. If that player leaves the lobby or closes the tab, the next player in slot order takes the room over within a second, or within about ten seconds if their connection just dies, and the match carries on from where it was. The departed player gets the usual 45 seconds to come back before an AI takes over their nation in 2v2, or they concede in 1v1.
+
+Online turns travel four at a time to stay inside the free Supabase plan's message limits, so an order takes effect a little under half a second after the click, and the room's own player waits as long for their turns as everyone else. Dropping out, rejoining, the desync check and rematches work as they did with the server. `npm start` still serves the game and runs rooms for play on a local network: open it with `?server=local` on the end of the address.
+
 ## Warbox 2.13: the huge map (December 2026)
 
 Huge joins the map sizes: 160 by 106 tiles, about 116 regions, room for 8 nations. It holds 1.8 times the land of a Large map, so every nation has more to claim before it meets a neighbour. Three bandit strongholds hold the wilds instead of two, six regions between nations hold two buildings, and an Archipelago spreads over 24 islands. Huge maps unlock at rank 5, along with the walnut toy chest. In test matches with eight AIs a Huge map lasted about 22 minutes against 18 on Large, with the first war and the first fallen capital coming at about the same time.

@@ -1,5 +1,5 @@
-// npm test: the checks that must always hold. Takes about ten seconds.
-//   determinism · save/load · fair mirrored maps · command validation · ages and doctrines · AI matches · network playout · multiplayer server
+// npm test: the checks that must always hold. Takes about a minute and a half.
+//   determinism · save/load · fair mirrored maps · command validation · ages and doctrines · AI matches · network playout · online rooms · multiplayer server
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -13,7 +13,9 @@ import { TICK_RATE, ECON_YIELD, LEVEL_MULT, HARBOUR_YIELD, ALLIANCE, AGES, AGE_P
 import { incomeOf, hooks, econYield, harbourYield, slotsOf, freeSlots, claimDistance, completeAge, recruitCost, buildingCost, setWar } from '../src/sim/world.js';
 import { perk, squadSize, towerOf, wallScale, tradeGet, recruitTicks, moveMult, militiaSize, militiaCooldown, freeRegions, doctrineOffer, doctrineRefusal,
   doctrineInfo, doctrineAge, doctrineParent, wallDamageMult, fieldRefillTime, homeDefence } from '../src/sim/ages.js';
-import { NetSession } from '../src/net/client.js';
+import { NetSession, matchFromStart } from '../src/net/client.js';
+import { CloudConnection, NET } from '../src/net/cloud.js';
+import { FakeRealtime } from './fake_realtime.mjs';
 import { doctrineFit } from '../src/sim/ai_match.js';
 import { looksOf, rankOf } from '../src/client/profile.js';
 
@@ -924,7 +926,7 @@ await check('multiplayer playout absorbs network jitter', () => {
   for (let n = 0, last = 0; n < TURNS; n++) { last = Math.max(last, n * 50 + 80 + 40 * rnd() + (rnd() < 0.02 ? 200 : 0)); arrive.push(last); }
   let next = 0, frames = 0, stalls = 0, prev = 0, backlog = 0; const delay = [];
   for (let t = 0; t < TURNS * 50 + 1000; t += FRAME) {
-    while (next < TURNS && arrive[next] <= t) { clock = arrive[next]; conn.h({ t: 'turn', n: next, c: [] }); next++; }
+    while (next < TURNS && arrive[next] <= t) { clock = arrive[next]; conn.h({ t: 'turns', n: next, c: [[]] }); next++; }
     if (t >= HIDE[0] && t < HIDE[1]) continue;
     clock = t; const before = s.state.tick; s.update(FRAME);
     for (let k = before; k < s.state.tick; k++) if (t < HIDE[0]) delay.push(t - k * 50);
@@ -940,6 +942,162 @@ await check('multiplayer playout absorbs network jitter', () => {
   assert(med < 300, `turns ran ${Math.round(med)} ms after the server sent them`);
   assert(backlog < 10, `still ${backlog} turns behind 2 s after the tab came back`);
   return `${(100 * stalls / frames).toFixed(1)}% frames held, turns shown ${Math.round(med)} ms after sending (network 80-120 ms)`;
+});
+
+await check('online playout absorbs turns sent four at a time', () => {
+  // Online, the room sends four turns every 200 ms, and they reach the player 40-140 ms later, in order.
+  let clock = 0, seed = 11;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const conn = { h: null, on(h) { this.h = h; return () => {}; }, send() {} };
+  const s = new NetSession(conn, { seed: 'net4', mode: '1v1', mapType: 'continent', code: 'TEST', you: 1,
+    players: [{ slot: 1, name: 'A', ai: null }, { slot: 2, name: 'B', ai: null }] }, () => clock);
+  const TURNS = 1200, FRAME = 1000 / 60, batches = [];
+  for (let n = 0, last = 0; n < TURNS; n += 4) { last = Math.max(last, (n + 4) * 50 + 40 + 100 * rnd()); batches.push([last, n]); }
+  let next = 0, frames = 0, stalls = 0, prev = 0; const delay = [];
+  for (let t = 0; t < TURNS * 50 + 1500; t += FRAME) {
+    while (next < batches.length && batches[next][0] <= t) { clock = batches[next][0]; conn.h({ t: 'turns', n: batches[next][1], c: [[], [], [], []] }); next++; }
+    clock = t; const before = s.state.tick; s.update(FRAME);
+    for (let k = before; k < s.state.tick; k++) delay.push(t - k * 50);
+    const vis = s.state.tick - 1 + s.alpha();
+    if (t > 3000 && next < batches.length) { frames++; if (vis <= prev) stalls++; }
+    prev = vis;
+  }
+  assert(s.state.tick === TURNS, `ran ${s.state.tick} of ${TURNS} turns`);
+  assert(stalls / frames < 0.02, `the picture froze on ${stalls} of ${frames} frames`);
+  delay.sort((a, b) => a - b);
+  const med = delay[delay.length >> 1];
+  assert(med < 420, `turns ran ${Math.round(med)} ms after they fell due`);
+  return `${(100 * stalls / frames).toFixed(1)}% frames held, turns shown ${Math.round(med)} ms after falling due`;
+});
+
+// ---- online rooms, against a stand-in for Supabase Realtime
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function until(pred, ms, what) { const end = Date.now() + ms; while (!pred()) { if (Date.now() > end) throw new Error('timed out waiting for ' + what); await sleep(10); } }
+async function onlinePlayer(rt) {
+  const conn = new CloudConnection({ cfg: { url: 'https://test.invalid', key: 'k' }, WebSocket: rt.WebSocket });
+  await conn.open();
+  const p = { conn, ws: rt.last, inbox: [], session: null };
+  conn.on(m => {
+    p.inbox.push(m);
+    if (m.t === 'welcome') p.pid = m.pid;
+    if (m.t === 'start') { if (p.session) p.session.dispose(); p.session = new NetSession(conn, m); }
+  });
+  return p;
+}
+const got = (p, pred) => p.inbox.find(pred);
+async function playFor(players, ms) { const end = Date.now() + ms; while (Date.now() < end) { for (const p of players) if (p.session) p.session.update(1000 / 60); await sleep(16); } }
+// every player's match matches the turns it was sent, and everyone was sent the same turns
+function sameMatch(players) {
+  const logs = players.map(p => p.conn.host ? [...p.conn.host.relay.rooms.values()][0].log : p.conn.log);
+  const upto = Math.min(...players.map(p => p.session.state.tick));
+  for (const p of players) {
+    const st = matchFromStart(p.session.start);
+    const log = logs[players.indexOf(p)];
+    for (let n = 0; n < p.session.state.tick; n++) step(st, log[n] || []);
+    assert(checksum(st) === checksum(p.session.state), 'a player\'s match does not follow its turns');
+  }
+  for (let n = 0; n < upto; n++) assert(JSON.stringify(logs[0][n] || []) === JSON.stringify(logs[1][n] || []), `players were sent different turn ${n}`);
+  return upto;
+}
+async function onlineRoom(rt, mode, n) {
+  const ps = [];
+  for (let i = 0; i < n; i++) ps.push(await onlinePlayer(rt));
+  ps[0].conn.send({ t: 'create', mode, mapType: 'continent', name: 'P1' });
+  await until(() => got(ps[0], m => m.t === 'welcome'), 3000, 'the room to open');
+  const code = got(ps[0], m => m.t === 'welcome').code;
+  for (let i = 1; i < n; i++) {
+    ps[i].conn.send({ t: 'join', code, name: 'P' + (i + 1) });
+    await until(() => got(ps[i], m => m.t === 'welcome'), 3000, 'player ' + (i + 1) + ' to join');
+  }
+  return { ps, code };
+}
+const timing = { ...NET };
+
+await check('online rooms: create, join, play in lockstep', async () => {
+  const rt = new FakeRealtime({ delay: () => 20 + Math.random() * 40 });
+  const { ps: [a, b], code } = await onlineRoom(rt, '1v1', 2);
+  try {
+    await until(() => got(b, m => m.t === 'room' && m.room.slots.every(s => !s.empty)), 3000, 'a full room');
+    a.conn.send({ t: 'start' });
+    await until(() => got(a, m => m.t === 'error'), 2000, 'the not-ready refusal');
+    a.conn.send({ t: 'ready', on: true }); b.conn.send({ t: 'ready', on: true });
+    await sleep(150);
+    a.conn.send({ t: 'start' });
+    await until(() => a.session && b.session, 3000, 'the match to start');
+    assert(a.session.start.seed === b.session.start.seed && a.session.me === 1 && b.session.me === 2, 'start messages disagree');
+    await playFor([a, b], 1000);
+    const t0 = Date.now(), e0 = rt.events.length;
+    b.session.send({ type: 'trade', give: 'food', get: 'gold' });
+    b.conn.send({ t: 'cmd', c: { type: 'grant', gold: 9999 } });
+    a.session.send({ type: 'recruit', region: a.session.state.nations[1].capital, role: 'line' });
+    await playFor([a, b], 5000);
+    const rate = (rt.events.length - e0) / ((Date.now() - t0) / 1000);
+    const cmds = b.conn.log.flat();
+    assert(cmds.some(c => c.type === 'trade' && c.p === 2) && cmds.some(c => c.type === 'recruit' && c.p === 1) && !cmds.some(c => c.type === 'grant'),
+      'the room must stamp each sender and drop unknown commands: ' + JSON.stringify(cmds));
+    assert(!a.inbox.concat(b.inbox).some(m => m.t === 'desync'), 'the players fell out of sync');
+    assert(a.inbox.concat(b.inbox).every(m => m.t !== 'paused'), 'the match paused');
+    const upto = sameMatch([a, b]);
+    assert(rate < 16, `${rate.toFixed(1)} messages a second for one 1v1 match`);
+    assert(!rt.tooBig, 'a message was over the 256 KB limit');
+    return `room ${code}, ${upto} turns in step, ${rate.toFixed(1)} messages a second`;
+  } finally { for (const p of [a, b]) p.conn.close(); }
+});
+
+await check('online rooms: a dropped player rejoins from a snapshot sent in pieces', async () => {
+  Object.assign(NET, { quiet: 300, lost: 1500, part: 4000 });
+  const rt = new FakeRealtime({ delay: () => 25 });
+  const { ps: [a, b], code } = await onlineRoom(rt, '1v1', 2);
+  let b2;
+  try {
+    a.conn.send({ t: 'ready', on: true }); b.conn.send({ t: 'ready', on: true }); await sleep(150); a.conn.send({ t: 'start' });
+    await until(() => a.session && b.session, 3000, 'the match to start');
+    await playFor([a, b], 2000);
+    b.ws.kill();
+    await until(() => got(a, m => m.t === 'paused'), 4000, 'the room to notice the drop');
+    b2 = await onlinePlayer(rt);
+    const pieces = rt.pieces || 0;
+    b2.conn.send({ t: 'join', code, token: b.pid, name: 'P2' });
+    await until(() => b2.session && !b2.session.waiting, 5000, 'the snapshot');
+    assert(b2.session.start.resume && b2.session.me === 2, 'the rejoin was not a resume of slot 2');
+    await until(() => got(a, m => m.t === 'resumed'), 3000, 'the match to resume');
+    await playFor([a, b2], 2000);
+    const sent = (rt.pieces || 0) - pieces;
+    assert(sent >= 2, 'the snapshot went in one piece');
+    assert(!rt.tooBig, 'a message was over the 256 KB limit');
+    assert(!a.inbox.concat(b2.inbox).some(m => m.t === 'desync'), 'the players fell out of sync');
+    // after the snapshot, b2's match must equal the host's at the same tick
+    const host = [...a.conn.host.relay.rooms.values()][0], st = matchFromStart(a.session.start);
+    for (let n = 0; n < b2.session.state.tick; n++) step(st, host.log[n]);
+    assert(checksum(st) === checksum(b2.session.state), 'the rejoined match differs from the room\'s');
+    return `snapshot in ${sent} pieces, back in step at turn ${b2.session.state.tick}`;
+  } finally { for (const p of [a, b, b2]) if (p) p.conn.close(); Object.assign(NET, timing); }
+});
+
+await check('online rooms: the next player runs the room when the host goes silent', async () => {
+  Object.assign(NET, { quiet: 300, hostLost: 900, lost: 1500, grace: 1500 });
+  const rt = new FakeRealtime({ delay: () => 20 + Math.random() * 20 });
+  const { ps: [a, b, c] } = await onlineRoom(rt, '2v2', 3);
+  try {
+    a.conn.send({ t: 'ai', slot: 4, on: true });
+    for (const p of [a, b, c]) p.conn.send({ t: 'ready', on: true });
+    await sleep(200); a.conn.send({ t: 'start' });
+    await until(() => a.session && b.session && c.session, 3000, 'the match to start');
+    await playFor([a, b, c], 2000);
+    a.ws.freeze();
+    await until(() => b.conn.host && c.conn.hostId === b.conn.id, 6000, 'player 2 to take over the room');
+    assert(!c.conn.host, 'two players took over the room');
+    await until(() => got(c, m => m.t === 'paused'), 2000, 'the match to wait for the old host');
+    await playFor([b, c], 3500);
+    const took = c.conn.log.flat().some(cmd => cmd.type === 'aiControl' && cmd.p === 1 && cmd.on);
+    assert(took, 'the AI never took over the old host\'s nation');
+    c.session.send({ type: 'trade', give: 'food', get: 'gold' });
+    await playFor([b, c], 1500);
+    assert(c.conn.log.flat().some(cmd => cmd.type === 'trade' && cmd.p === 3), 'the new room does not take orders');
+    assert(!b.inbox.concat(c.inbox).some(m => m.t === 'desync'), 'the players fell out of sync');
+    const upto = sameMatch([b, c]);
+    return `player 2 took over, AI runs slot 1, ${upto} turns in step`;
+  } finally { for (const p of [a, b, c]) p.conn.close(); Object.assign(NET, timing); }
 });
 
 await check('multiplayer server: rooms, lockstep turns, commands', async () => {
@@ -963,12 +1121,14 @@ await check('multiplayer server: rooms, lockstep turns, commands', async () => {
     send(b, { t: 'cmd', c: { type: 'recruit', region: 3, role: 'line', p: 1 } });
     send(b, { t: 'cmd', c: { type: 'grant', gold: 9999 } });
     send(b, { t: 'cmd', c: { type: 'trade', give: 'food', get: 'gold' } });
-    await wait(a, m => m.t === 'turn' && m.c.some(c => c.type === 'trade'));
-    const cmds = a.inbox.filter(m => m.t === 'turn').flatMap(m => m.c), turn = a.inbox.find(m => m.t === 'turn' && m.c.length);
+    const turnsOf = ws => ws.inbox.filter(m => m.t === 'turns').flatMap(m => m.c.map((c, i) => ({ n: m.n + i, c })));
+    await wait(a, m => m.t === 'turns' && m.c.some(cs => cs.some(c => c.type === 'trade')));
+    const cmds = turnsOf(a).flatMap(t => t.c), turn = turnsOf(a).find(t => t.c.length);
     assert(cmds.length === 2 && cmds[0].type === 'recruit' && cmds[0].p === 2 && cmds[1].give === 'food' && cmds[1].get === 'gold',
       'the server must stamp the sender, keep known commands and drop unknown ones: ' + JSON.stringify(cmds));
-    const tb = await wait(b, m => m.t === 'turn' && m.n === turn.n);
-    assert(JSON.stringify(tb.c) === JSON.stringify(turn.c), 'clients received different turns');
+    await wait(b, m => m.t === 'turns' && m.n + m.c.length > turn.n);
+    const tb = turnsOf(b).find(t => t.n === turn.n);
+    assert(tb && JSON.stringify(tb.c) === JSON.stringify(turn.c), 'clients received different turns');
     a.close(); b.close();
     return `room ${code}, turn ${turn.n}`;
   } finally { srv.kill(); }
