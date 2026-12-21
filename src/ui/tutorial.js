@@ -89,7 +89,7 @@ class Tutorial {
         done: () => g.ui.selected.size > 0 },
       { title: 'Give an order', text: `${T ? 'Tap' : 'Right-click'} the land to march there. Squads fight anything hostile they meet on the way.`,
         done: () => this.sent.order > 0 },
-      { title: 'The whole army', text: T ? 'Tap the <b>army count</b> at the top to select every squad at once. You will use it all the time.' : 'Press <b>Q</b> (or click the army count at the top) to select every squad at once. You will use it all the time.',
+      { title: 'The whole army', text: T ? 'Tap the <b>army count</b> at the top to select every squad at once.' : 'Press <b>Q</b> (or click the army count at the top) to select every squad at once.',
         highlight: '[data-act="selall"]',
         done: () => { const m = this.mine(); return m.length > 0 && m.every(q => g.ui.selected.has(q.id)); } },
       { title: 'Claim land', text: `${Tap} <b>${esc(this.name(sp.claim))}</b> in the gold ring, then press <b>Claim</b>${T ? '' : ' (or <b>C</b>)'}.`,
@@ -99,7 +99,7 @@ class Tutorial {
       { title: 'Land is income', text: 'Your flag goes up in a few seconds. Every region adds <b>food</b>, <b>wood</b> or <b>gold</b> to your income, shown at the top. Food feeds your army.',
         region: sp.claim, highlight: '#hRes', skipIf: () => sp.claim < 0,
         done: () => owned(sp.claim) },
-      { title: 'Build a Barracks', text: `${Tap} <b>${esc(this.name(sp.claim))}</b> again and press <b>Barracks</b>${T ? '' : ' (or <b>B</b>)'}. Most regions hold one building (contested land holds two, bandit strongholds three); barracks train troops near the front.`,
+      { title: 'Build a Barracks', text: `${Tap} <b>${esc(this.name(sp.claim))}</b> again and press <b>Barracks</b>${T ? '' : ' (or <b>B</b>)'}. Most regions hold one building. A Barracks trains troops near the front.`,
         region: sp.claim, highlight: '[data-act="build"][data-kind="barracks"]', skipIf: () => !owned(sp.claim),
         enter: () => this.ensure(buildingCost(this.st, me, 'barracks')),
         done: () => { const R = this.st.regions[sp.claim]; return R.buildings.includes('barracks') || (R.build && R.build.kind === 'barracks'); } },
@@ -207,8 +207,7 @@ class Tutorial {
     const won = this.st.winner === this.N.team;
     this.game.hud.later(1400, () => {
       this.game.hud.modal(`<h2 class="${won ? 'win' : 'lose'}">${won ? 'Tutorial complete' : 'Not this time'}</h2>
-        <p class="lead">${won ? 'You claimed land, built, recruited, cleared bandits, advanced an age and took a capital. That is the whole game; the rest is strategy.' : 'Your capital fell. Try again: keep your army together and recruit counters to what you face.'}</p>
-        <div class="tiny">In a real match, rival nations expand, make alliances and declare war for their own reasons. Total War raises the stakes as time runs on.</div>
+        <p class="lead">${won ? 'You took their capital. A full match has several rivals, and they expand, make alliances and declare war too.' : 'Your capital fell. Try again: keep your army together and recruit counters to what you face.'}</p>
         <div class="col">${won ? `<button class="btn gold" data-tut="play">${icon('play', 18)} Play a match</button>` : `<button class="btn gold" data-tut="again">Try again</button>`}<button class="btn" data-tut="title">Title screen</button></div>`, false);
       const m = this.game.hud.$('hModal'); m.addEventListener('click', e => this.click(e));
       this.game.audio && this.game.audio.ui(won ? 'victory' : 'defeat');

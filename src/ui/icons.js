@@ -28,6 +28,7 @@ const I = {
   skull: '<path d="M12 3c-4.5 0-7.5 3-7.5 7 0 2.4 1.2 4 2.5 5v3h10v-3c1.3-1 2.5-2.6 2.5-5 0-4-3-7-7.5-7z" fill="currentColor"/><circle cx="9" cy="11" r="1.7" fill="#f6e7c8" stroke="none"/><circle cx="15" cy="11" r="1.7" fill="#f6e7c8" stroke="none"/>',
   flag: '<path d="M6 21V3" stroke-width="2.4"/><path d="M6 4h11l-2.5 3.5L17 11H6z" fill="currentColor"/>',
   close: '<path d="M6 6l12 12M18 6L6 18" stroke-width="2.6"/>',
+  lock: '<path d="M7.5 11V8a4.5 4.5 0 0 1 9 0v3" fill="none" stroke-width="2.6"/><rect x="5" y="11" width="14" height="10" rx="2.5" fill="currentColor"/>',
   star: '<path d="M12 3l2.4 5.6 6 .6-4.6 4 1.4 6-5.2-3.2L6.8 19l1.4-6-4.6-4 6-.6z" fill="currentColor"/>',
   timer: '<circle cx="12" cy="13" r="8" fill="none" stroke-width="2.2"/><path d="M12 13V8.5M9.5 2.5h5" stroke-width="2.2"/>',
   map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" fill="currentColor"/><path d="M9 4v14M15 6v14" stroke-width="1.4" stroke="#f6e7c8"/>',

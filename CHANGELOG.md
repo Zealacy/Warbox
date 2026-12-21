@@ -2,9 +2,17 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.14.1: fits the screen (December 2026)
+
+The top bar now fits on small laptops and tablets. At 1024 px wide the age button stuck out of its card and the clock broke onto three lines, and on a tablet held upright the clock and buttons floated in the middle of the map. Between 1024 and 1279 px the income figures now sit under each stock; below that the age card takes a second row on the right. The hint strip along the bottom no longer runs under the minimap, and on narrower screens it drops the hints that don't fit instead of cutting one off halfway.
+
+In a multiplayer room the paragraph above the players is gone, apart from the map's name: the buttons and team names beside each slot already said the rest. An AI reads "Normal AI" where it read "AI Normal AI Ready", and the button that takes back Ready says Unready. The Copy button now tells you when the browser blocks copying; before, it said "Code copied." either way. Messages about room codes no longer call them four letters, because they can have numbers in them.
+
+Locked choices carry a small padlock where they had a cross that looked like a remove button. A squad's marker is called a flag everywhere (some hints and Settings said banner). When Total War or the Last Stand begins, the message list only says so, as the big announcement already gives the details, and the end of the tutorial says what a full match adds.
+
 ## Warbox 2.14: online at last (December 2026)
 
-Multiplayer now works from GitHub Pages, from the one-file build and from anywhere else the game runs, with nothing to install or host. Create a room, share the four-letter code, and your friends join from their own browsers. Until now it needed someone to run the Warbox server on a machine everyone could reach, which the Pages version could never do, so the multiplayer screen there only ever said it could not connect. The Server box is gone from that screen.
+Multiplayer now works from GitHub Pages, from the one-file build and from anywhere else the game runs, with nothing to install or host. Create a room, share its code, and your friends join from their own browsers. Until now it needed someone to run the Warbox server on a machine everyone could reach, which the Pages version could never do, so the multiplayer screen there only ever said it could not connect. The Server box is gone from that screen.
 
 Rooms run on Supabase Realtime. The player who creates a room runs it in their browser: everyone sends their orders there, and it sends the turns back to all. If that player leaves the lobby or closes the tab, the next player in slot order takes the room over within a second, or within about ten seconds if their connection just dies, and the match carries on from where it was. The departed player gets the usual 45 seconds to come back before an AI takes over their nation in 2v2, or they concede in 1v1.
 

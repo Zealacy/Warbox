@@ -6,7 +6,7 @@ Claim land, choose what each region builds, send your armies at the enemy and ra
 
 Warbox runs in the browser. Single player needs nothing installed.
 
-![Amber armoured cars and infantry storm Wolfhaven while green line infantry march in to meet them, at minute 4:41](docs/screenshots/battle.jpg)
+![Green and amber musketeers fight over Thorncrag while amber cannons wait near Bramblewood, at minute 4:28](docs/screenshots/battle.jpg)
 
 ## Play
 
@@ -56,7 +56,7 @@ Every button that cannot be used says why when you hover over it (or tap it).
 Multiplayer works wherever the game runs: on GitHub Pages, from the one-file build, or from `npm start`. Nobody needs to run a server.
 
 1. Choose **Multiplayer**, type your name, and create a 1v1 or 2v2 room.
-2. Share the four-letter code. The others choose **Multiplayer**, type it in and press **Join room**. Empty slots can be filled with AI.
+2. Share the room code. The others choose **Multiplayer**, type it in and press **Join room**. Empty slots can be filled with AI.
 3. Everyone presses **Ready**, and the player who created the room presses **Start**.
 
 Each team's half of the map is an exact mirror of the other. A player who drops can rejoin from the title screen with **Multiplayer**, then **Rejoin**, and the match pauses for up to 45 seconds while they reconnect. After that, an AI takes over their nation in 2v2 and hands it back when they return; in 1v1 the absent player concedes. If the player who created the room drops or leaves, the next player in slot order takes the room over and the match carries on. A rematch is one click on the end screen.
@@ -67,7 +67,7 @@ Rooms run on [Supabase Realtime](https://supabase.com/docs/guides/realtime), on 
 
 The free plan allows 100 Realtime messages a second across every match being played, and 2 million a month. A message counts once when sent and once more for each player who receives it. Turns go out four at a time and each player sends at most one message per 25 ms beat, so a 1v1 match uses about 11 messages a second and a 2v2 with four people about 25. That is room for seven or eight 1v1 matches at once, and about 50 hours of 1v1 play a month. Going over the per-second limit disconnects players until traffic drops; the Supabase Pro plan raises the limits fivefold.
 
-A free project is paused after a week without use. Opening the multiplayer screen counts as use. If the project is paused anyway, it can be resumed from the Supabase dashboard.
+A free project is paused after a week without use. Creating or joining a room counts as use. If the project is paused anyway, it can be resumed from the Supabase dashboard.
 
 ### Playing on a local network
 

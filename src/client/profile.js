@@ -5,8 +5,8 @@ const KEY = 'warbox2-profile';
 const UNLOCKS = { 'map:highlands': 2, 'map:rivers': 3, 'size:large': 4, 'size:huge': 5,
   'chest:walnut': 5, 'banner:pennant': 6, 'rug:moss': 7, 'chest:red': 8, 'banner:square': 9, 'rug:navy': 10 };
 export const UNLOCK_NAMES = { 'map:highlands': 'Highlands maps', 'map:rivers': 'Twin Rivers maps', 'size:large': 'Large maps', 'size:huge': 'Huge maps',
-  'chest:walnut': 'the walnut toy chest', 'banner:pennant': 'pennant banners', 'rug:moss': 'the moss-green rug',
-  'chest:red': 'the red painted chest', 'banner:square': 'square banners', 'rug:navy': 'the navy rug' };
+  'chest:walnut': 'the walnut toy chest', 'banner:pennant': 'pennant flags', 'rug:moss': 'the moss-green rug',
+  'chest:red': 'the red painted chest', 'banner:square': 'square flags', 'rug:navy': 'the navy rug' };
 // The looks, in the order Settings shows them; the first of each is what everyone starts with.
 export const LOOK_CHOICES = {
   chest: [['honey', 'Honey'], ['walnut', 'Walnut'], ['red', 'Red paint']],

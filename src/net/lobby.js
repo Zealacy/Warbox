@@ -1,7 +1,7 @@
 // Multiplayer screens: name, create a 1v1 or 2v2 room, join with a code, pick teams, fill empty slots
 // with AI, ready up, start, rejoin after a drop, rematch. Rooms live online (cloud.js) unless the page
 // address names a Warbox server.
-import { NATION_COLORS, MAP_TYPES } from '../config.js';
+import { NATION_COLORS, MAP_TYPES, DIFFICULTY } from '../config.js';
 import { Connection, NetSession, serverFromAddress } from './client.js';
 import { CloudConnection } from './cloud.js';
 
@@ -78,12 +78,16 @@ class Lobby {
       else if (act === 'ai') this.conn.send({ t: 'ai', slot: +b.dataset.slot, on: b.dataset.on === '1', difficulty: 'normal' });
       else if (act === 'start') this.conn.send({ t: 'start' });
       else if (act === 'leave') { this.leave(); this.home(); }
-      else if (act === 'copy') { navigator.clipboard && navigator.clipboard.writeText(this.room.code); this.setStatus('Code copied.'); }
+      else if (act === 'copy') {
+        // the clipboard is missing on plain http addresses, and a browser can refuse it
+        const ok = await Promise.resolve().then(() => navigator.clipboard.writeText(this.room.code)).then(() => true, () => false);
+        this.setStatus(ok ? 'Code copied.' : 'Your browser blocked copying.', !ok);
+      }
     } catch (err) { /* status already explains */ }
   }
   async join(code) {
     code = String(code || '').toUpperCase();
-    if (code.length !== 4) { this.setStatus('Room codes have four letters.', true); return; }
+    if (code.length !== 4) { this.setStatus('Room codes are four characters long.', true); return; }
     try { const c = await this.connect(); this.setStatus('Looking for room ' + code + '…'); c.send({ t: 'join', code, name: this.name }); } catch { /* status shown */ }
   }
   leave() { if (this.conn) this.conn.send({ t: 'leave' }); store('warbox2-rejoin', null); this.room = null; this.disconnect(); }
@@ -113,17 +117,18 @@ class Lobby {
       const col = NATION_COLORS[s.slot];
       let body;
       if (s.empty) body = `<span class="muted">Waiting for a player…</span>${you && !you.ready ? `<button class="btn sm" data-mp="slot" data-slot="${s.slot}">Take this slot</button>` : ''}${isHost ? `<button class="btn sm" data-mp="ai" data-slot="${s.slot}" data-on="1">Add AI</button>` : ''}`;
-      else body = `<b>${esc(s.name)}</b>${s.you ? ' <small>(you)</small>' : ''}${s.ai ? ' <small>Normal AI</small>' : ''}<span class="rdy ${s.ready ? 'on' : ''}">${s.ready ? 'Ready' : 'Not ready'}</span>${!s.connected ? '<span class="rdy">Offline</span>' : ''}${s.ai && isHost ? `<button class="btn sm" data-mp="ai" data-slot="${s.slot}" data-on="0">Remove</button>` : ''}`;
+      else if (s.ai) body = `<b>${esc((DIFFICULTY[s.difficulty] || DIFFICULTY.normal).label)} AI</b>${isHost ? `<button class="btn sm" data-mp="ai" data-slot="${s.slot}" data-on="0">Remove</button>` : ''}`;
+      else body = `<b>${esc(s.name)}</b>${s.you ? ' <small>(you)</small>' : ''}<span class="rdy ${s.ready ? 'on' : ''}">${s.ready ? 'Ready' : 'Not ready'}</span>${!s.connected ? '<span class="rdy">Offline</span>' : ''}`;
       return `<div class="pslot"><span class="sw" style="--c:${col.base}"></span><span class="team">${team(s.slot)}</span>${body}</div>`;
     }).join('');
     const allReady = r.slots.every(s => !s.empty && s.ready && s.connected);
     this.show(`<h2>${esc(r.mode)} room</h2>
       <div class="codebox"><small>Room code</small><b>${esc(r.code)}</b><button class="btn sm" data-mp="copy">Copy</button></div>
-      <p class="lead">Share the code. ${r.mode === '2v2' ? 'Slots 1 and 3 fight slots 2 and 4. Empty slots can be filled with AI.' : 'Empty slots can be filled with an AI.'} Map: ${esc(MAP_TYPES[r.mapType].label)}.</p>
+      <p class="lead">Map: ${esc(MAP_TYPES[r.mapType].label)}</p>
       ${rows}
       <div class="row end">
         <button class="btn" data-mp="leave">Leave</button>
-        ${you ? `<button class="btn ${you.ready ? '' : 'gold'}" data-mp="ready" data-on="${you.ready ? 0 : 1}">${you.ready ? 'Not ready' : 'Ready'}</button>` : ''}
+        ${you ? `<button class="btn ${you.ready ? '' : 'gold'}" data-mp="ready" data-on="${you.ready ? 0 : 1}">${you.ready ? 'Unready' : 'Ready'}</button>` : ''}
         ${isHost ? `<button class="btn gold big" data-mp="start" ${allReady ? '' : 'aria-disabled="true" data-title="Not yet" data-tip="Every slot needs a ready player or an AI."'}>Start</button>` : '<span class="muted">The host starts the match.</span>'}
       </div><div class="status ${this.statusBad ? 'bad' : ''}">${esc(this.status)}</div>`);
   }

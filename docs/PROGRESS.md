@@ -235,6 +235,14 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - [x] Supabase project "warbox" (free plan, us-east-1): Realtime only, plus a one-row `lobby_ping` table (read-only through row level security) read when a player goes online, so the project counts as in use
 - [x] Tests: a stand-in for Realtime (`tests/fake_realtime.mjs`) runs create, join and lockstep play, a rejoin from a snapshot sent in pieces, and a takeover with the AI stepping in for the old host
 
+## Warbox 2.14.1 (fits the screen)
+- [x] Third AI-look audit (`ai-slop-audit-2026-12-21.md`), centred on what 2.12 to 2.14 added: room text, alerts, end screen, README
+- [x] Room screen: lead cut to the map name, AI rows say "Normal AI", Ready and Unready, Copy reports a failure, room codes no longer described as letters
+- [x] Top bar: cards keep their natural width; income under the stocks from 1024 to 1279 px, age card on a second row from 701 to 1023 px
+- [x] Hint strip clear of the minimap; hints that don't fit wrap out of sight
+- [x] Padlock icon for locked choices; "flag" for a squad's marker in every hint, Settings and unlock names
+- [x] README: what counts as use of the free project corrected, screenshot retaken
+
 ## Verification log
 - `npm test`: determinism, save/load continuation, mirror symmetry (18 maps), command validation (including trade), a four-AI match, an AI duel, the playout buffer under network jitter, and the server's turn and sanitizing logic.
 - Fairness, mirrored AI duels: 80 1v1 games before the economy changes (slot 1 won 41, slot 2 won 39; east side 43, west 37). After the trade and economy changes: 1v1 11 to 9 (median 12.3 min), 2v2 9 to 7 (median 9.7 min).

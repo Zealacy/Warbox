@@ -13,9 +13,9 @@ const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;'
 export const rivalColors = mine => NATION_COLORS.map((_, c) => c).filter(c => c > 0 && c !== mine);
 
 // opts: [value, label, tooltip, locked message, picture (HTML put before the label)]
-const seg = (name, opts, cur) => `<div class="seg" data-seg="${name}">${opts.map(([v, label, extra = '', locked = '', pic = '']) => `<button class="${v === cur ? 'on' : ''}" data-v="${v}" ${locked ? `aria-disabled="true" data-title="Locked" data-tip="${esc(locked)}"` : extra ? `data-title="${esc(label)}" data-tip="${esc(extra)}"` : ''}>${pic}${esc(label)}${locked ? ' ' + icon('close', 12) : ''}</button>`).join('')}</div>`;
+const seg = (name, opts, cur) => `<div class="seg" data-seg="${name}">${opts.map(([v, label, extra = '', locked = '', pic = '']) => `<button class="${v === cur ? 'on' : ''}" data-v="${v}" ${locked ? `aria-disabled="true" data-title="Locked" data-tip="${esc(locked)}"` : extra ? `data-title="${esc(label)}" data-tip="${esc(extra)}"` : ''}>${pic}${esc(label)}${locked ? ' ' + icon('lock', 12) : ''}</button>`).join('')}</div>`;
 
-// A small picture of each toy-box look for its button: the chest's wood, the rug's cloth, the banner's cut.
+// A small picture of each toy-box look for its button: the chest's wood, the rug's cloth, the flag's cut.
 const FLAGS = { swallow: 'M4 2h13l-4 4.5 4 4.5H4z', pennant: 'M4 2l14 4.5L4 11z', square: 'M4 2h12v9H4z' };
 function lookPic(kind, v) {
   if (kind === 'chest') return `<span class="sw" style="--c:${LOOKS.chest[v].rim};border-color:${LOOKS.chest[v].wallShade}"></span>`;
@@ -39,7 +39,7 @@ function mapArt(k) {
   return `<svg class="mapart" viewBox="0 0 120 68" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${defs}${sea}<g fill="none" stroke="#ffffff" stroke-opacity=".35" stroke-width="1"><path d="M6 60q4-3 8 0M100 10q4-3 8 0M96 62q4-3 8 0"/></g>${shapes[k] || ''}</svg>`;
 }
 
-const LOOK_LABELS = { chest: 'Chest', rug: 'Rug', banner: 'Your banners' };
+const LOOK_LABELS = { chest: 'Chest', rug: 'Rug', banner: 'Your flags' };
 
 // The next rank that unlocks something, and what it unlocks, for the title and settings screens.
 function nextUnlock(p, level) {
@@ -160,7 +160,7 @@ export class Screens {
       if (s.broken) return `<div class="slot"><b>${label}</b><small>Unreadable save</small><button class="btn sm" data-go="delSave" data-slot="${s.slot}">Delete</button></div>`;
       const m = s.meta;
       return `<div class="slot"><b>${label}</b><small>${esc(m.nation)} in the ${esc(m.age)} Age with ${esc(m.regions)} ${+m.regions === 1 ? 'region' : 'regions'} after ${esc(m.time)}. Saved ${esc(new Date(m.saved).toLocaleString())}.</small>
-        <span class="acts">${inMatch && s.slot !== 'auto' ? `<button class="btn sm" data-go="saveSlot" data-slot="${s.slot}">Overwrite</button>` : ''}<button class="btn sm ${inMatch ? '' : 'gold'}" data-go="loadSlot" data-slot="${s.slot}">Load</button><button class="btn sm" data-go="exportSave" data-slot="${s.slot}" data-title="Export" data-tip="Download this save as a file.">Export</button><button class="btn sm" data-go="delSave" data-slot="${s.slot}">Delete</button></span></div>`;
+        <span class="acts">${inMatch && s.slot !== 'auto' ? `<button class="btn sm" data-go="saveSlot" data-slot="${s.slot}">Overwrite</button>` : ''}<button class="btn sm ${inMatch ? '' : 'gold'}" data-go="loadSlot" data-slot="${s.slot}">Load</button><button class="btn sm" data-go="exportSave" data-slot="${s.slot}">Export</button><button class="btn sm" data-go="delSave" data-slot="${s.slot}">Delete</button></span></div>`;
     }).join('');
     this.show(`<div class="card setup"><h2>${inMatch ? 'Save or load' : 'Load game'}</h2>${rows}
       <div class="row end"><button class="btn" data-go="${inMatch ? 'resumeMatch' : 'title'}">Back</button><label class="btn file">Import file<input type="file" accept=".json,application/json" id="impFile" hidden></label></div></div>`, 'dim');

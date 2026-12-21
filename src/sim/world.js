@@ -306,13 +306,13 @@ export function tickWorld(state) {
     state.totalWar = true;
     for (const R of state.regions) if (R.hp > 0) { R.hp *= TOTAL_WAR.wallMult; R.mhp *= TOTAL_WAR.wallMult; }
     hooks.event(state, { type: 'totalWar' });
-    feed(state, -1, 'TOTAL WAR: income +50%, every wall weakened. Finish it!', 'war');
+    feed(state, -1, 'Total War has begun.', 'war');
   }
   if (state.totalWar && !state.lastStand && state.tick >= state.settings.totalWarAt + TOTAL_WAR.lastStandAfter * TICK_RATE) {
     state.lastStand = true;
     for (const R of state.regions) if (R.hp > 0) { R.hp *= TOTAL_WAR.lastStandWallMult; R.mhp *= TOTAL_WAR.lastStandWallMult; }
     hooks.event(state, { type: 'lastStand' });
-    feed(state, -1, `LAST STAND: walls crumble and can no longer be repaired. Holding ${Math.round(DOMINATION.lastStandShare * 100)}% of the map for ${DOMINATION.lastStandHold} s wins.`, 'war');
+    feed(state, -1, 'The Last Stand has begun.', 'war');
   }
   // economy (income is recomputed every second, applied every tick)
   if (state.tick % TICK_RATE === 0) for (const N of state.nations) if (N.id > 0 && N.alive) {

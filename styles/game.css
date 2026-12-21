@@ -63,7 +63,7 @@ kbd { display: inline-block; min-width: 21px; text-align: center; font: 400 12px
 
 /* ---------------------------------------------------------------- top bar */
 .hud-top { position: fixed; top: 10px; left: 10px; right: 10px; display: flex; gap: 10px; align-items: flex-start; pointer-events: none; z-index: 5; }
-.hud-top > * { pointer-events: auto; }
+.hud-top > * { pointer-events: auto; flex: none; }
 .res-card { display: flex; gap: 2px; padding: 5px 6px 9px; }
 .res { display: flex; align-items: center; gap: 5px; padding: 3px 9px 3px 5px; border-radius: var(--r-sm); }
 .res .ico.tok { width: 30px; height: 30px; }
@@ -99,9 +99,9 @@ kbd { display: inline-block; min-width: 21px; text-align: center; font: 400 12px
 .bar2 { height: 20px; margin: 8px 0; } .bar2 i { background: #ff8b7a; box-shadow: inset 0 3px 0 #ffb4a8, inset 0 -3px 0 #e0574a; }
 .bar2.gold i { background: var(--sun); box-shadow: inset 0 3px 0 var(--sun-hi), inset 0 -3px 0 var(--sun-lip); }
 .bar2 span { position: relative; display: block; font: 800 12px/15px var(--font); padding-left: 8px; color: var(--ink); }
-.clock-card { padding: 7px 13px 11px; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; max-width: 300px; }
+.clock-card { padding: 7px 13px 11px; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 7px; max-width: 300px; }
 .clock-card b { font: 400 22px/1 var(--head); }
-.clock-card small { flex-basis: 100%; font-size: 12.5px; color: var(--text-2); }
+.clock-card small { grid-column: 1 / -1; font-size: 12.5px; color: var(--text-2); }
 .clock-card .warn, .warn { color: var(--warn); font-weight: 800; }
 .top-btns { display: flex; gap: 7px; }
 
@@ -121,8 +121,8 @@ kbd { display: inline-block; min-width: 21px; text-align: center; font: 400 12px
 .banner .big.red { color: #ff7d6e; } .banner .big.small { font-size: 32px; }
 .banner .subt { background: var(--tray); border: 3px solid var(--ink); border-radius: var(--r-sm); padding: 5px 14px 7px; font-size: 15px; box-shadow: 0 3px 0 var(--ink); max-width: 560px; text-align: center; }
 @keyframes pop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-.hint { position: fixed; left: 384px; right: 244px; width: fit-content; margin: 0 auto; bottom: 12px; background: rgba(35, 29, 46, .84); color: #fff8ea; padding: 6px 14px; border-radius: var(--r-round); font-size: 13.5px; pointer-events: none; z-index: 3;
-  white-space: nowrap; overflow: hidden; display: flex; gap: 14px; align-items: center; }
+.hint { position: fixed; left: 384px; right: 258px; width: fit-content; margin: 0 auto; bottom: 12px; background: rgba(35, 29, 46, .84); color: #fff8ea; padding: 6px 14px; border-radius: var(--r-round); font-size: 13.5px; pointer-events: none; z-index: 3;
+  white-space: nowrap; display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; align-items: center; height: 33px; overflow: hidden; }   /* hints that don't fit wrap out of sight */
 .hint:empty { display: none; }
 .hint kbd { margin-right: 2px; padding: 2px 5px 3px; box-shadow: inset 0 -3px 0 var(--white-lip); }
 .toast { position: fixed; left: 50%; bottom: 58px; transform: translateX(-50%); background: var(--tray); border: 3px solid var(--ink); box-shadow: 0 3px 0 var(--ink); border-radius: var(--r); padding: 7px 16px 9px; font-weight: 700; z-index: 20; animation: pop .22s; transition: opacity .4s; }
@@ -250,6 +250,31 @@ kbd { display: inline-block; min-width: 21px; text-align: center; font: 400 12px
 .list .btn { justify-content: center; font-size: 20px; padding: 12px 18px 15px; }
 .list .btn small { margin-left: 4px; }
 
+/* small laptops and tablets on their side: income goes under each stock, so the four top cards fit in one row */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .hud-top { gap: 7px; }
+  .res { display: grid; grid-template-columns: auto auto; column-gap: 5px; padding-right: 6px; }
+  .res .ico { grid-row: span 2; }
+  .res b { font-size: 18px; align-self: end; } .res small { font-size: 11.5px; }
+  .res.army b { grid-row: span 2; align-self: center; }
+  .clock-card { max-width: 170px; }
+}
+@media (min-width: 1024px) and (max-width: 1120px) {
+  .res b { min-width: 30px; }
+  .age-card { min-width: 0; padding: 8px 9px 12px; }
+  .age-card .btn.sm { padding: 5px 7px 8px; } .age-card .btn.sm > .ico { display: none; }
+  .clock-card { padding: 7px 10px 11px; max-width: 136px; }
+  .top-btns { gap: 4px; }
+}
+/* tablets held upright: the age card moves to a second row on the right, under the buttons */
+@media (min-width: 701px) and (max-width: 1023px) {
+  .hud-top { flex-wrap: wrap; gap: 7px; }
+  .hud-top::after { content: ''; order: 1; flex-basis: 100%; margin-top: -7px; }   /* ends the first row */
+  .hud-top .age-card { order: 2; margin: 0 0 0 auto; }
+  .hud-top .clock-card { margin-left: auto; padding: 7px 10px 11px; max-width: 146px; }
+  .res { padding-right: 5px; } .res b { min-width: 24px; font-size: 19px; } .res small { display: none; }
+  .top-btns { gap: 4px; }
+}
 @media (max-width: 900px) {
   .hud-top { flex-wrap: wrap; }
   .age-card { margin: 0; }
@@ -412,8 +437,8 @@ kbd { display: inline-block; min-width: 21px; text-align: center; font: 400 12px
   .age-card .btn.sm { order: 2; margin-left: auto; } .age-card .btn.sm > .ico:first-child { display: none; }
   .age-tog { order: 1; font-size: 0; gap: 0; padding: 6px 3px; } .age-tog .ico { width: 14px; height: 14px; }
   .age-next { order: 4; flex-basis: 100%; margin: 0; } .age-next li { font-size: 12px; }
-  .clock-card { padding: 4px 10px 8px; max-width: none; flex-wrap: nowrap; gap: 5px; align-items: center; }
-  .clock-card b { font-size: 18px; } .clock-card small { flex-basis: auto; white-space: nowrap; font-size: 11.5px; }
+  .clock-card { padding: 4px 10px 8px; max-width: none; display: flex; gap: 5px; align-items: center; }
+  .clock-card b { font-size: 18px; } .clock-card small { white-space: nowrap; font-size: 11.5px; }
   .top-btns { gap: 5px; } .btn.icon { width: 38px; height: 38px; border-radius: var(--r-sm); } .top-btns .ico { width: 18px; height: 18px; }
   .trade { top: 52px; left: 6px; right: 6px; max-width: none; }
   .feed { top: 140px; left: 6px; max-width: calc(100vw - 12px); } .fi { font-size: 12.5px; padding: 3px 8px 4px; }

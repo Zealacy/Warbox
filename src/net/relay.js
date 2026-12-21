@@ -76,7 +76,7 @@ export class Relay {
         }
         case 'join': {
           const r = relay.rooms.get(String(m.code || '').toUpperCase());
-          if (!r) { ws.send({ t: 'error', msg: 'No room with that code. Check the four letters with your friend.' }); return; }
+          if (!r) { ws.send({ t: 'error', msg: 'No room with that code. Check it with your friend.' }); return; }
           // rejoin with a token (reconnect), or take a free slot in the lobby
           const known = m.token && relay.byToken.get(m.token);
           if (known && known.room === r) {

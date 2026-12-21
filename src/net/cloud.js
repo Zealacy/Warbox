@@ -275,7 +275,7 @@ export class CloudConnection {
     if (this.host) { if (this.joined) this.host.tick(); }
     else if (this.joined && this.hostId && !this.joining && !this.electing && now - this.lastHost > NET.hostLost) this.hostQuiet();
     if (this.joining && now > this.joining.retry) {
-      if (now > this.joining.end) { this.joining = null; this.emit({ t: 'error', msg: 'No room with that code. Check the four letters with your friend.' }); }
+      if (now > this.joining.end) { this.joining = null; this.emit({ t: 'error', msg: 'No room with that code. Check it with your friend.' }); }
       else { this.joining.retry = now + NET.joinRetry; this.queue('host', this.joining.msg); }
     }
     if (!this.out.length && this.joined && (this.host || this.hostId) && now - this.lastSent > NET.quiet) this.queue(this.host ? '*' : 'host', { t: 'alive' });

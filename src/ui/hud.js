@@ -149,7 +149,7 @@ export class Hud {
     this.set('hRes', RES.map(k => {
       const v = inc[k] || 0, low = k === 'food' && v < 0;
       return `<div class="res tradeable ${low ? 'bad' : ''} ${this.tradeOpen === k ? 'on' : ''}" data-act="tradeopen" data-k="${k}" data-title="${k[0].toUpperCase() + k.slice(1)}" data-tip="${RES_TIP[k]}${k === 'food' ? ` Your army eats ${(inc.upkeep || 0).toFixed(1)} per second.` : ''}${inc.allies ? ` Trade with ${plural(inc.allies, 'ally', 'allies')} brings ${(allyTrade(N)[k] * inc.allies).toFixed(1)} per second.` : ''} Click to trade it away.">${icon(k, 22, 'r-' + k)}<b>${fmt(N.res[k])}</b><small class="${v < 0 ? 'neg' : 'pos'}">${v >= 0 ? '+' : ''}${v.toFixed(1)}</small></div>`;
-    }).join('') + `<div class="res army tradeable" data-act="selall" data-title="Army${touch() ? '' : ' (Q)'}" data-tip="${touch() ? 'Tap' : 'Click'} to select every squad. Food income already pays for them.">${icon('people', 22)}<b>${soldiers}</b></div>`);
+    }).join('') + `<div class="res army tradeable" data-act="selall" data-title="Army${touch() ? '' : ' (Q)'}" data-tip="${touch() ? 'Tap' : 'Click'} to select every squad.">${icon('people', 22)}<b>${soldiers}</b></div>`);
     // age, and what the next one brings
     let age = `<div class="age-name">${AGES[N.age].name}<span class="wide-only"> Age</span></div>`;
     if (N.ageUp) { const f = 1 - N.ageUp.left / N.ageUp.total; age += `<div class="prog"><i style="width:${(f * 100).toFixed(1)}%"></i></div><small>Advancing to the ${AGES[N.age + 1].name} Age</small>`; }
@@ -174,7 +174,7 @@ export class Hud {
     const mode = st.settings.victory;
     const lastStandAt = st.settings.totalWarAt + TOTAL_WAR.lastStandAfter * TICK_RATE;
     if (st.dom) goal = `<span class="warn">${esc(teamLabel(st, st.dom.team))} dominates: ${Math.max(0, dominationHold(st) - Math.floor((st.tick - st.dom.since) / TICK_RATE))} s</span>`;
-    else if (st.settings.totalWarAt && !st.totalWar) goal = `<span data-title="Total War" data-tip="At this time incomes rise by half and all walls weaken. Matches always reach a finish.">Total War in ${fmtTime(Math.max(0, st.settings.totalWarAt - st.tick), TICK_RATE)}</span>`;
+    else if (st.settings.totalWarAt && !st.totalWar) goal = `<span data-title="Total War" data-tip="Incomes will rise by half and every wall will weaken.">Total War in ${fmtTime(Math.max(0, st.settings.totalWarAt - st.tick), TICK_RATE)}</span>`;
     else if (st.lastStand) goal = `<span class="warn" data-title="Last Stand" data-tip="Walls cannot be repaired, and holding ${Math.round(dominationShare(st) * 100)}% of the map for ${dominationHold(st)} s wins.">Last Stand${st.settings.limitAt ? ': ends in ' + fmtTime(Math.max(0, st.settings.limitAt - st.tick), TICK_RATE) : ''}</span>`;
     else if (st.totalWar) goal = `<span class="warn" data-title="Total War" data-tip="Incomes are up by half and walls are weaker. Next: the Last Stand, when walls crumble for good.">Total War: Last Stand in ${fmtTime(Math.max(0, lastStandAt - st.tick), TICK_RATE)}</span>`;
     else goal = mode === 'endless' ? 'Endless' : mode === 'domination' ? `Hold ${Math.round(DOMINATION.share * 100)}% of the map` : 'Take every rival capital';
@@ -291,11 +291,11 @@ export class Hud {
     const t = s => `<span>${s}</span>`, k = (keys, what) => `<span>${kbd(keys)} ${what}</span>`;
     let h = '';
     if (touch()) h = this.rallyMode ? t('Tap the map to place your rally flag.') : ui.selected.size ? t('Tap the map to send your squads') + t('Tap a flag to add or swap a squad') : t('Tap a flag to select a squad') + t('Tap the army count to select them all') + t('Drag to move, pinch to zoom');
-    else if (st.mode === 'battle') h = ui.selected.size ? t('Right-click to send your squads') + t('Shift-click adds a squad') + k('H', 'holds') : t('Click a banner to select a squad') + k('Q', 'selects your whole army') + t('Drag to move the map, scroll to zoom');
+    else if (st.mode === 'battle') h = ui.selected.size ? t('Right-click to send your squads') + t('Shift-click adds a squad') + k('H', 'holds') : t('Click a flag to select a squad') + k('Q', 'selects your whole army') + t('Drag to move, scroll to zoom');
     else if (this.rallyMode) h = t('Click the map to place your rally flag.') + k('Esc', 'cancels');
     else if (ui.selected.size) h = t('Right-click to attack-move') + t('Ctrl+right-click to march') + k('H', 'holds') + k('Esc', 'deselects');
     else if (ui.region >= 0) h = k('C', 'claim') + k('E', 'develop') + k('B F K G P O L', 'build') + k('1 2 3 4', 'recruit') + k('T', 'next age');
-    else h = t('Click a region to claim or build') + t('Click a banner to select a squad') + k('Q', 'whole army') + t('Drag to move the map');
+    else h = t('Click a region to claim or build') + t('Click a flag to select a squad') + k('Q', 'whole army') + t('Drag to move');
     this.set('hHint', h);
   }
 
@@ -400,7 +400,7 @@ export class Hud {
     for (const e of list) {
       if (e.type === 'feed') this.pushFeed(e.text, e.kind, e.n, e.at);
       else if (e.type === 'refused' && e.p === me) this.toast(e.why, 'bad');
-      else if (e.type === 'age' && e.n === me) this.announce(`${AGES[e.age].name.toUpperCase()} AGE`, 'New powers for your nation. Choose a doctrine.');
+      else if (e.type === 'age' && e.n === me) this.announce(`${AGES[e.age].name.toUpperCase()} AGE`, 'Choose a doctrine.');
       else if (e.type === 'age' && e.n !== me) this.announce(`${nameOf(st, e.n)} reaches the ${AGES[e.age].name} Age`, '', 'small');
       else if (e.type === 'totalWar') this.announce('TOTAL WAR', 'Incomes +50%. Every wall is weakened.');
       else if (e.type === 'lastStand') this.announce('LAST STAND', `Walls crumble and cannot be repaired. Hold ${Math.round(dominationShare(st) * 100)}% of the map to win.`, 'red');
