@@ -2,6 +2,14 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.13: the huge map (December 2026)
+
+Huge joins the map sizes: 160 by 106 tiles, about 116 regions, room for 8 nations. It holds 1.8 times the land of a Large map, so every nation has more to claim before it meets a neighbour. Three bandit strongholds hold the wilds instead of two, six regions between nations hold two buildings, and an Archipelago spreads over 24 islands. Huge maps unlock at rank 5, along with the walnut toy chest. In test matches with eight AIs a Huge map lasted about 22 minutes against 18 on Large, with the first war and the first fallen capital coming at about the same time.
+
+The AI thinks faster on every map. When it weighs up a town it counts the armies nearby, and it used to go through every soldier on the map to do it; now it looks only at the soldiers close by. Each AI also takes its turn on its own tick, where before two or three could land on the same tick and stall the game for a moment. On a Huge map with eight AIs the slowest AI turn went from 19 ms to under 3 ms, and a match had 3 ticks over 20 ms where it had 68. The AIs decide as before: over 64 four-AI matches each, wins and match pacing came out the same as 2.12.
+
+On phones held upright, the four map sizes sit in a two-by-two block.
+
 ## Warbox 2.12: the war room (December 2026)
 
 When an enemy army reaches one of your towns, a line says so ("Kesh is attacking Foxridge."), a red ring pulses over the town on the minimap, and the alarm sounds unless the town is already on screen. It speaks up when an attack starts, after 20 quiet seconds at that town, so a long siege doesn't keep repeating itself. Until now you heard about a lost town only once it was gone. Any message about a place, whether a town attacked, claimed, captured or built in, a bandit camp cleared or troops landing, moves the camera there when you click it.

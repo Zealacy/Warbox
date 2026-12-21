@@ -320,7 +320,7 @@ function balanceTypes(regions, symmetry, region, w, h) {
 }
 
 // Building slots. Every region holds one building, except: the bandit stronghold (the most central bandit camp; two on
-// a Large map) holds three, and the most contested regions (about as far from two nations, far from every capital)
+// a Large map, three on a Huge one) holds three, and the most contested regions (about as far from two nations, far from every capital)
 // hold two. Decided per mirror group, so multiplayer maps stay fair; draws no random numbers, so terrain is unchanged.
 function assignSlots(regions, starts, symmetry, size, w, h, sea) {
   for (const R of regions) R.slots = 1;

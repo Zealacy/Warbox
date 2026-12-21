@@ -408,6 +408,22 @@ function engageable(state, sq, r) {
   return null;
 }
 
+// Calls fn(s) for each living soldier within r of (x, y) whose nation is in the bit mask `nations`.
+export function eachNear(state, x, y, r, nations, fn) {
+  const g = state._grid || (buildGrid(state), state._grid);
+  const x0 = Math.max(0, Math.floor((x - r) / CELL)), x1 = Math.min(g.gw - 1, Math.floor((x + r) / CELL));
+  const y0 = Math.max(0, Math.floor((y - r) / CELL)), y1 = Math.min(g.gh - 1, Math.floor((y + r) / CELL));
+  const r2 = r * r;
+  for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
+    const c = cy * g.gw + cx;
+    if (!(g.mask[c] & nations)) continue;
+    for (const s of g.cells[c]) {
+      const dx = s.x - x, dy = s.y - y;
+      if ((nations >> s.n) & 1 && s.hp > 0 && dx * dx + dy * dy <= r2) fn(s);
+    }
+  }
+}
+
 export function countNear(state, x, y, r, pred) {
   const g = state._grid;
   const x0 = Math.max(0, Math.floor((x - r) / CELL)), x1 = Math.min(g.gw - 1, Math.floor((x + r) / CELL));

@@ -79,9 +79,9 @@ await check('multiplayer maps are exact mirrors', () => {
 });
 
 await check('a few regions hold two or three buildings; farms, mills and markets grow with the town', () => {
-  // slots: one bandit stronghold with three (two on Large and in multiplayer), three or four contested regions with two
+  // slots: one bandit stronghold with three (two on Large and in multiplayer, three on Huge), three to six contested regions with two
   const seen = [];
-  for (const [mode, size, n, holds, twos] of [['sp', 'small', 4, 1, 3], ['sp', 'medium', 5, 1, 3], ['sp', 'large', 8, 2, 4], ['mp', 'medium', 2, 2, 4], ['mp', 'medium', 4, 2, 4]])
+  for (const [mode, size, n, holds, twos] of [['sp', 'small', 4, 1, 3], ['sp', 'medium', 5, 1, 3], ['sp', 'large', 8, 2, 4], ['sp', 'huge', 8, 3, 6], ['mp', 'medium', 2, 2, 4], ['mp', 'medium', 4, 2, 4]])
     for (const type of ['continent', 'islands']) {
       const st = createMatch({ seed: 'slots-' + size + n, mode, size, type, players: ais(n, mode === 'mp') }), m = st.map;
       const three = m.regions.filter(R => R.slots === 3), two = m.regions.filter(R => R.slots === 2);
@@ -743,20 +743,24 @@ await check('four AIs play a single-player match without errors', () => {
   return `regions after 6 min: ${regions.join(', ')} (peak ${peak.join(', ')})`;
 });
 
-await check('eight nations share a Large map', () => {
+await check('eight nations share a Large or Huge map', () => {
   // every map type makes room for 8 starts at least two regions apart, and 8 AIs then play without errors
-  for (const type of ['continent', 'highlands', 'rivers', 'islands']) {
-    const st = createMatch({ seed: 'eight-' + type, mode: 'sp', size: 'large', type, players: ais(8) }), m = st.map;
+  for (const size of ['large', 'huge']) for (const type of ['continent', 'highlands', 'rivers', 'islands']) {
+    const st = createMatch({ seed: 'eight-' + type, mode: 'sp', size, type, players: ais(8) }), m = st.map;
     const caps = st.nations.slice(1).map(N => N.capital);
-    assert(new Set(caps).size === 8, `${type}: capitals are not distinct`);
-    for (const c of caps) assert(!m.regions[c].adj.some(a => caps.includes(a)), `${type}: two capitals are neighbours`);
-    assert(new Set(st.nations.slice(1).map(N => N.color)).size === 8, `${type}: nation colours repeat`);
+    assert(new Set(caps).size === 8, `${size} ${type}: capitals are not distinct`);
+    for (const c of caps) assert(!m.regions[c].adj.some(a => caps.includes(a)), `${size} ${type}: two capitals are neighbours`);
+    assert(new Set(st.nations.slice(1).map(N => N.color)).size === 8, `${size} ${type}: nation colours repeat`);
   }
-  const st = run(createMatch({ seed: 'eight', mode: 'sp', size: 'large', players: ais(8) }), 4 * 60 * TICK_RATE);
-  const regions = st.nations.slice(1).map(N => st.regions.filter(R => R.owner === N.id).length);
-  assert(regions.filter(r => r >= 2).length >= 6, 'the AIs did not expand: ' + regions.join(','));
-  const wars = st.nations.slice(1).filter(A => st.nations.slice(1).some(B => B.id !== A.id && atWar(st, A.id, B.id))).length;
-  return `regions after 4 min: ${regions.join(', ')} · ${st.soldiers.length} soldiers · ${wars} nations at war`;
+  const notes = [];
+  for (const [size, mins] of [['large', 4], ['huge', 3]]) {
+    const st = run(createMatch({ seed: 'eight', mode: 'sp', size, players: ais(8) }), mins * 60 * TICK_RATE);
+    const regions = st.nations.slice(1).map(N => st.regions.filter(R => R.owner === N.id).length);
+    assert(regions.filter(r => r >= 2).length >= 6, `${size}: the AIs did not expand: ` + regions.join(','));
+    const wars = st.nations.slice(1).filter(A => st.nations.slice(1).some(B => B.id !== A.id && atWar(st, A.id, B.id))).length;
+    notes.push(`${size} after ${mins} min: regions ${regions.join(', ')}, ${st.soldiers.length} soldiers, ${wars} nations at war`);
+  }
+  return notes.join(' · ');
 });
 
 await check('an AI duel on a fair map ends by the time limit', () => {
@@ -766,7 +770,7 @@ await check('an AI duel on a fair map ends by the time limit', () => {
 });
 
 await check('archipelago maps put every nation on its own island', () => {
-  const sizes = [['small', 4], ['medium', 6], ['large', 8]];
+  const sizes = [['small', 4], ['medium', 6], ['large', 8], ['huge', 8]];
   let maps = 0;
   for (const [size, n] of sizes) for (const seed of ['a', 'b', 'c']) {
     const st = createMatch({ seed: 'isl-' + seed, mode: 'sp', size, type: 'islands', players: ais(n) }), m = st.map;

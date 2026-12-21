@@ -17,7 +17,9 @@ export function aiTick(state) {
     const ai = N.ai || (N.ai = initAI({ personality: 'architect', difficulty: 'normal' }));
     if (state.tick < ai.next) continue;
     const D = DIFFICULTY[ai.difficulty] || DIFFICULTY.normal;
-    ai.next = state.tick + Math.round(D.think * TICK_RATE) + (N.id % 5);
+    // each nation has its own tick in the cycle, spread evenly, so AIs of one difficulty never think on the same tick
+    const period = Math.round(D.think * TICK_RATE) + 2, slot = Math.round(N.id * period / Math.max(1, state.nations.length - 1)) % period;
+    ai.next = state.tick + 1 + ((slot - state.tick - 1) % period + period) % period;
     if (state.mode === 'battle') battleAI(state, N);
     else if (matchAI) matchAI(state, N, ai, D, PERSONALITIES[ai.personality] || PERSONALITIES.architect);
   }

@@ -131,7 +131,7 @@ export class Screens {
         <div class="sub">Battlefield</div>
         <div class="maps" data-seg="type">${maps}</div>
         <div class="trio">
-          <div><div class="sub">Map size</div>${seg('size', [['small', 'Small', sizeTip('small')], ['medium', 'Medium', sizeTip('medium')], ['large', 'Large', sizeTip('large'), unlocked(p, 'size:large') ? '' : `Reach rank ${unlockRank('size:large')} to unlock.`]], s.size)}</div>
+          <div class="size-pick"><div class="sub">Map size</div>${seg('size', ['small', 'medium', 'large', 'huge'].map(k => [k, MAP_SIZES[k].label, sizeTip(k), unlocked(p, 'size:' + k) ? '' : `Reach rank ${unlockRank('size:' + k)} to unlock.`]), s.size)}</div>
           <div><div class="sub">Rivals</div><div class="stepper" data-seg="rivals"><button data-v="${Math.max(1, s.rivals - 1)}" ${s.rivals <= 1 ? 'aria-disabled="true"' : ''} aria-label="Fewer rivals">−</button><b>${s.rivals}</b><span class="dots">${dots}</span><button data-v="${Math.min(maxRivals, s.rivals + 1)}" ${s.rivals >= maxRivals ? 'aria-disabled="true"' : ''} aria-label="More rivals">+</button></div></div>
           <div><div class="sub">Difficulty</div>${seg('difficulty', Object.entries(DIFFICULTY).map(([k, d]) => [k, d.label, k === 'easy' ? 'Slower, gentler rivals.' : k === 'hard' ? 'Faster, richer rivals that counter your army.' : '']), s.difficulty)}</div>
         </div>

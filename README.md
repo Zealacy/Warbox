@@ -43,11 +43,11 @@ Every button that cannot be used says why when you hover over it (or tap it).
 
 **Counters:** Line beats Shock, Shock beats Ranged and Siege, Ranged beats Line, and Siege wrecks walls.
 
-**Buildings:** most regions hold one building. A few contested regions in the middle of the map or between nations hold two, and bandit strongholds (one or two per map) hold three. Farms, Lumber Mills and Markets add food, wood and gold. Their output grows as you develop the town, and is half as much again on land that already yields that resource.
+**Buildings:** most regions hold one building. A few contested regions in the middle of the map or between nations hold two, and bandit strongholds (one to three per map) hold three. Farms, Lumber Mills and Markets add food, wood and gold. Their output grows as you develop the town, and is half as much again on land that already yields that resource.
 
 **Crossing water:** build a Harbour on your coast. After that, send squads across the water the usual way: they march to the harbour, board a boat, sail, land on the beach nearest their goal and march on. Squads on an island where you have no harbour are fetched off the nearest beach instead (slower to board). Boats can't fight, but archers, guns and towers can sink them. A harbour also lets you claim land across a narrow strait.
 
-**Maps:** Continent, Highlands, Twin Rivers, and Archipelago, where every nation starts on its own island.
+**Maps:** Continent, Highlands, Twin Rivers, and Archipelago, where every nation starts on its own island. Sizes run from Small (20 regions, up to 4 nations) through Medium and Large to Huge (about 116 regions, up to 8 nations).
 
 **Winning:** take every rival capital (Conquest), or hold most of the map for a while (Domination). Late in a match, pressure rises in two steps. **Total War** raises incomes by half and weakens every wall. The **Last Stand** follows: walls crumble and can't be repaired, and Domination needs less land. A multiplayer match also has a 15-minute limit, after which the highest score wins.
 
@@ -77,7 +77,7 @@ Clients exchange state checksums every five seconds. If one ever disagrees, the 
 | Command | What it does |
 | --- | --- |
 | `npm start` | Game and multiplayer server on port 8080 |
-| `npm test` | Determinism, map symmetry, save/load in mid-battle, eight nations on a Large map, AI-vs-AI, network playout and server checks |
+| `npm test` | Determinism, map symmetry, save/load in mid-battle, eight nations on Large and Huge maps, AI-vs-AI, network playout and server checks |
 | `npm run build` | One-file offline build in `dist/Warbox.html` (no dependencies) |
 | `node tests/ai_match.mjs <seed> <size> <minutes>` | One headless four-AI match with a timeline |
 | `node tests/mp_fairness.mjs <games> <1v1/2v2> <personality>` | Mirrored AI duels: win rates per side and match lengths |

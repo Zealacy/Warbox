@@ -40,6 +40,7 @@ export const MAP_SIZES = {
   small:  { w: 58, h: 40, regions: 20, label: 'Small', rivals: 3 },
   medium: { w: 74, h: 50, regions: 30, label: 'Medium', rivals: 5 },
   large:  { w: 120, h: 80, regions: 66, label: 'Large', rivals: 7 },
+  huge:   { w: 160, h: 106, regions: 116, label: 'Huge', rivals: 7 },
   duel:   { w: 62, h: 42, regions: 22, label: '1v1' },
   teams:  { w: 80, h: 54, regions: 34, label: '2v2' },
 };
@@ -50,7 +51,7 @@ export const MAP_TYPES = {
   islands:   { label: 'Archipelago', land: 0.5, hills: 0.64, mountains: 0.84, forest: 0.52, islands: true, desc: 'Islands split by narrow seas. Harbours and boats decide the war.' },
 };
 // Archipelago layout: island centres on a jittered grid (columns x rows per map size), straits of about `strait` tiles
-export const ISLANDS = { grid: { small: [3, 2], medium: [4, 2], large: [5, 3], duel: [4, 2], teams: [4, 2] }, strait: 1.6, minIsland: 30 };
+export const ISLANDS = { grid: { small: [3, 2], medium: [4, 2], large: [5, 3], huge: [6, 4], duel: [4, 2], teams: [4, 2] }, strait: 1.6, minIsland: 30 };
 
 // ---------------------------------------------------------------- boats
 // A Harbour lets a nation's squads cross water. Squads board at a harbour's pier and land on any beach.
@@ -237,7 +238,7 @@ export const ECON = { farm: 'food', lumber: 'wood', market: 'gold' };
 export const ECON_YIELD = { base: 0.9, match: 1.5 };
 // Building slots: one per region. A few contested regions between nations hold two, and the bandit stronghold
 // (the most central bandit camp) holds three. Counts are per map size; multiplayer maps get mirrored sets.
-export const SLOTS = { contested: { small: 3, medium: 3, large: 4 }, strongholds: { small: 1, medium: 1, large: 2 } };
+export const SLOTS = { contested: { small: 3, medium: 3, large: 4, huge: 6 }, strongholds: { small: 1, medium: 1, large: 2, huge: 3 } };
 export const DEVELOP = { cost: { food: 110, wood: 40 }, mult: [0, 0, 1, 1.6, 2.4] };  // feed a town to raise it one level now: price times mult[new level]
 export const OVEREXTEND_GOLD = 0.12;              // gold per second for each region past AGE_PERKS.freeRegions
 export const CLAIM = { cost: { wood: 40, gold: 20 }, growth: 0.12, time: 7 };   // time times AGE_PERKS.claimTime

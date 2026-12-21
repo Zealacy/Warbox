@@ -391,6 +391,12 @@ kbd { display: inline-block; min-width: 21px; text-align: center; font: 400 12px
   .cards.three { grid-template-columns: 1fr; gap: 9px; }
   .changes li { font-size: 13.5px; } .dlg h3 { margin-top: 14px; font-size: 19px; }
 }
+/* phones held upright: the four map sizes as an even two-by-two block */
+@media (max-width: 440px) {
+  .size-pick { flex-basis: 100%; }
+  .seg[data-seg="size"] { display: grid; grid-template-columns: 1fr 1fr; }
+  .seg[data-seg="size"] button { justify-content: center; }
+}
 
 /* phones: the top bar packs into three short rows and every panel shrinks, so the map keeps most of the screen */
 @media (max-width: 600px) {

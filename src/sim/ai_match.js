@@ -4,7 +4,7 @@ import { ROLES, ROLE_ORDER, RECRUIT, TICK_RATE, AGES, BUILDINGS, ECON, PERSONALI
 import { next } from '../core/rng.js';
 import { setMatchAI, issue } from './ai.js';
 import { validate } from './commands.js';
-import { hostile, atWar } from './units.js';
+import { hostile, atWar, eachNear } from './units.js';
 import { incomeOf, ownedRegions, claimCost, recruitCost, ageCost, developCost, canAfford, feed, nameOf, setWar, enemyNearTown, towardCentre, claimDistance, has as hasB, freeSlots, econYield, markBetrayal, regionAtPoint } from './world.js';
 import { maxLevel, claimsAtOnce, queueSize, upkeepMult, doctrineOffer, doctrineParent, freeRegions } from './ages.js';
 const m0 = state => state.map;
@@ -14,8 +14,9 @@ const power = s => s.hp * ROLES[s.role].dmg / ROLES[s.role].cd / 100;
 
 function armyPower(state, n) { let p = 0; for (const s of state.soldiers) if (s.n === n) p += power(s); return p; }
 function powerNear(state, x, y, r, pred) {
-  let p = 0; const r2 = r * r;
-  for (const s of state.soldiers) if (pred(s.n) && (s.x - x) ** 2 + (s.y - y) ** 2 <= r2) p += power(s);
+  let nations = 0, p = 0;
+  for (let n = 0; n < state.nations.length; n++) if (pred(n)) nations |= 1 << n;
+  if (nations) eachNear(state, x, y, r, nations, s => { p += power(s); });
   return p;
 }
 
