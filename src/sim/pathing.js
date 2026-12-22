@@ -7,6 +7,7 @@
 //     follow the furthest point of their path that they can walk to in a straight line ("string pulling").
 //   Sea fields (whole map): land and sailable water together. Boats may land on any beach, but nobody may put to sea
 //     inside a field: squads board only at a harbour, which the route planner chooses (see units.js).
+//   Water fields: flow fields and local fields over sailable water alone, for warships (see ships.js).
 // Paths keep a margin from mountains and water when a short detour allows, so formations do not scrape walls.
 import { PATHING, BOATS } from '../config.js';
 
@@ -19,10 +20,16 @@ export class Pathing {
     this.cache = new Map();   // goal tile -> whole-map field
     this.locals = new Map();  // goal tile -> local field
     this.seas = new Map();    // goal tile -> whole-map sea field
+    this.waters = new Map();  // goal tile -> whole-map water field
+    this.pools = new Map();   // goal tile -> local water field
     this.clock = 0;
     this.tick = -1; this.keys = new Set();   // local fields asked for this tick (the per-tick budget)
-    this.pen = clearance(map);
-    this.part = landParts(map);
+    this.pen = clearance(map, map.cost);
+    this.part = parts(map, map.cost);
+    // the same for ships: what a water tile costs (0 = no ship can be there), the margin to the shore, separate waters
+    this.wcost = Uint8Array.from(map.sea, v => v ? BOATS.seaCost : 0);
+    this.wpen = clearance(map, this.wcost);
+    this.wpart = parts(map, this.wcost);
     const n = map.w * map.h;
     this.hd = new Int32Array(n * 8 + 16); this.hi = new Int32Array(n * 8 + 16);   // heap buffers, reused
   }
@@ -37,6 +44,21 @@ export class Pathing {
   wet(x, y) { const i = this.tileAt(x, y); return i >= 0 && this.map.sea[i] > 0; }
   // Whether open tiles i and j are on the same ground: one can be walked to from the other.
   same(i, j) { return i >= 0 && j >= 0 && this.part[i] >= 0 && this.part[i] === this.part[j]; }
+
+  // The sailable tile nearest a point, in the stretch of water `part` (see wpart), or -1.
+  nearestWater(x, y, part) {
+    const { w, h } = this.map, cx = Math.floor(x), cy = Math.floor(y);
+    let best = -1, bd = Infinity;
+    for (let r = 0; r < Math.max(w, h); r++) {
+      if (best >= 0 && (r - 1) * (r - 1) > bd) break;   // every further ring is further away
+      for (let yy = cy - r; yy <= cy + r; yy++) for (let xx = cx - r; xx <= cx + r; xx += yy === cy - r || yy === cy + r ? 1 : 2 * r || 1) {
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h || this.wpart[yy * w + xx] !== part) continue;
+        const d = (xx + 0.5 - x) * (xx + 0.5 - x) + (yy + 0.5 - y) * (yy + 0.5 - y);
+        if (d < bd) { bd = d; best = yy * w + xx; }
+      }
+    }
+    return best;
+  }
 
   // Nearest passable tile to a point (used when an order targets water or a mountain).
   nearestPassable(x, y) {
@@ -84,13 +106,13 @@ export class Pathing {
   }
 
   // A clear line for something with width: the centre line and both edges must be clear.
-  clearWide(x0, y0, x1, y1, half) {
-    if (!this.clearLine(x0, y0, x1, y1)) return false;
+  clearWide(x0, y0, x1, y1, half, grid) {
+    if (!this.clearLine(x0, y0, x1, y1, grid)) return false;
     if (!half) return true;
     const dx = x1 - x0, dy = y1 - y0, d = Math.sqrt(dx * dx + dy * dy);
     if (d < 1e-6) return true;
     const ox = -dy / d * half, oy = dx / d * half;
-    return this.clearLine(x0 + ox, y0 + oy, x1 + ox, y1 + oy) && this.clearLine(x0 - ox, y0 - oy, x1 - ox, y1 - oy);
+    return this.clearLine(x0 + ox, y0 + oy, x1 + ox, y1 + oy, grid) && this.clearLine(x0 - ox, y0 - oy, x1 - ox, y1 - oy, grid);
   }
 
   // ------------------------------------------------------------ whole-map fields
@@ -193,6 +215,18 @@ export class Pathing {
     return best || first;
   }
 
+  // ------------------------------------------------------------ water fields
+  // The way to a water tile for a ship at (x, y): a local field when the goal is near, otherwise the whole map's.
+  waterField(goal, x, y) {
+    const w = this.map.w, h = this.map.h, gx = goal % w, gy = (goal - gx) / w, R = PATHING.localRadius;
+    const dx = gx - Math.floor(x), dy = gy - Math.floor(y);
+    if (dx < R && dx > -R && dy < R && dy > -R) {
+      const f = cached(this.pools, goal, PATHING.localCache, ++this.clock, () => this.build(goal, Math.max(0, gx - R), Math.max(0, gy - R), Math.min(w - 1, gx + R), Math.min(h - 1, gy + R), true));
+      if (this.distAt(f, x, y) >= 0) return f;
+    }
+    return cached(this.waters, goal, PATHING.waterCache, ++this.clock, () => this.build(goal, 0, 0, w - 1, h - 1, true));
+  }
+
   // ------------------------------------------------------------ local fields
   // A field over the window of PATHING.localRadius tiles around a goal. Each tick only PATHING.localBudget
   // different goals may be asked for, counted whether or not they are cached, so the answer never depends on
@@ -216,11 +250,11 @@ export class Pathing {
   }
 
   // Dijkstra from the goal over the window [x0..x1] x [y0..y1]. Moving onto a tile costs its terrain plus a
-  // margin penalty near obstacles; diagonal steps may not cut a blocked corner.
-  build(goal, x0, y0, x1, y1) {
-    const { w, cost } = this.map, pen = this.pen, lw = x1 - x0 + 1, n = lw * (y1 - y0 + 1);
+  // margin penalty near obstacles; diagonal steps may not cut a blocked corner. `water`: for ships.
+  build(goal, x0, y0, x1, y1, water = false) {
+    const w = this.map.w, cost = water ? this.wcost : this.map.cost, pen = water ? this.wpen : this.pen, lw = x1 - x0 + 1, n = lw * (y1 - y0 + 1);
     const dist = new Int32Array(n).fill(FAR), next = new Int32Array(n).fill(-1);
-    const f = { goal, x0, y0, x1, y1, lw, dist, next, used: 0 };
+    const f = { goal, x0, y0, x1, y1, lw, dist, next, used: 0, grid: water ? cost : undefined };
     if (goal < 0 || cost[goal] === 0) return f;
     const hd = this.hd, hi = this.hi; let size = 0;
     const push = (d, i) => {
@@ -292,7 +326,7 @@ export class Pathing {
       j = nj;
       const px = (j % w) + 0.5, py = (j - (j % w)) / w + 0.5;
       if (!first) first = { x: px, y: py, end: j === f.goal };
-      if (this.clearWide(x, y, px, py, half)) best = { x: px, y: py, end: j === f.goal };
+      if (this.clearWide(x, y, px, py, half, f.grid)) best = { x: px, y: py, end: j === f.goal };
       else if (best) break;
     }
     return best || first;
@@ -300,8 +334,8 @@ export class Pathing {
 }
 
 // Extra cost for stepping next to obstacles, in the same units as terrain costs (plains = 10).
-function clearance(map) {
-  const { w, h, cost } = map, n = w * h, d = new Uint8Array(n).fill(9), pen = new Uint8Array(n);
+function clearance(map, cost) {
+  const { w, h } = map, n = w * h, d = new Uint8Array(n).fill(9), pen = new Uint8Array(n);
   const q = [];
   for (let i = 0; i < n; i++) if (cost[i] === 0) { d[i] = 0; q.push(i); }
   for (let k = 0; k < q.length; k++) {
@@ -316,10 +350,10 @@ function clearance(map) {
   return pen;
 }
 
-// Which stretch of ground each tile is on: open tiles joined by open tiles side to side (a diagonal step needs both
-// side tiles open, so this is exactly what can be walked). -1 for rock and water.
-function landParts(map) {
-  const { w, cost } = map, n = w * map.h, part = new Int32Array(n).fill(-1), st = [];
+// Which stretch of ground (or, for ships, of water) each tile is on: open tiles joined by open tiles side to side (a
+// diagonal step needs both side tiles open, so this is exactly what can be walked). -1 where nobody can go.
+function parts(map, cost) {
+  const { w } = map, n = w * map.h, part = new Int32Array(n).fill(-1), st = [];
   let id = 0;
   for (let i = 0; i < n; i++) {
     if (cost[i] === 0 || part[i] >= 0) continue;
@@ -336,6 +370,12 @@ function landParts(map) {
   return part;
 }
 
+function cached(cache, key, size, clock, make) {
+  let f = cache.get(key);
+  if (!f) { f = make(); cache.set(key, f); if (cache.size > size) { f.used = clock; evict(cache); } }
+  f.used = clock;
+  return f;
+}
 function evict(cache) {
   let oldK = -1, oldU = Infinity;
   for (const [k, v] of cache) if (v.used < oldU) { oldU = v.used; oldK = k; }

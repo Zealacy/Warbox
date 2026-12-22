@@ -2,8 +2,9 @@
 // validate() returns null when allowed, or a sentence saying why not (shown on disabled buttons).
 import { ROLES, BUILDINGS, AGES, TICK_RATE, UNIT_NAMES, DIPLOMACY, TRADE } from '../config.js';
 import { orderSquads, hostile, atWar } from './units.js';
+import { orderShips, isShip } from './ships.js';
 import { claimCost, buildingCost, recruitCost, ageCost, developCost, canAfford, pay, shortfall, claimDistance, acrossTheSea, enemyNearTown,
-  feed, nameOf, setWar, eliminate, has, freeSlots, slotsOf, markBetrayal, forgive, strengthen } from './world.js';
+  feed, nameOf, allied as friends, setWar, eliminate, has, freeSlots, slotsOf, markBetrayal, forgive, strengthen } from './world.js';
 import { perk, maxLevel, claimsAtOnce, queueSize, claimTicks, buildTicks, recruitTicks, tradeGet, doctrineRefusal } from './ages.js';
 
 export function validate(state, c) {
@@ -13,7 +14,16 @@ export function validate(state, c) {
   switch (c.type) {
     case 'order': {
       if (!Array.isArray(c.squads) || !c.squads.length) return 'Select a squad first.';
-      return null;
+      if (c.target === undefined && c.mode !== 'escort') return null;
+      // warships sent at one enemy squad, or to guard a boat
+      const q = state.squads.find(o => o.id === c.target), mine = state.squads.filter(o => o.n === c.p && o.ship && c.squads.includes(o.id));
+      if (!q) return 'That squad is gone.';
+      if (!mine.length) return c.mode === 'escort' ? 'Only warships can escort a boat.' : null;
+      if (c.mode === 'escort') {
+        if (q.n !== c.p && !friends(state, c.p, q.n)) return 'You can only escort your own boats.';
+        return q.ship ? 'Escort a boat with troops on board.' : !q.ab && !q.order.sea ? 'Those troops are not going to sea.' : null;
+      }
+      return hostile(state, c.p, q.n) ? null : `You are not at war with ${nameOf(state, q.n)}.`;
     }
     case 'claim': {
       const R = state.regions[c.region]; if (!R) return 'Unknown region.';
@@ -48,7 +58,8 @@ export function validate(state, c) {
     case 'recruit': {
       const R = state.regions[c.region]; if (!R || !ROLES[c.role]) return 'Unknown unit.';
       if (R.owner !== c.p) return 'Recruit in your own towns.';
-      if (c.role === 'siege') { if (!has(R, 'workshop')) return 'Siege units are built at a Workshop.'; }
+      if (isShip(c.role)) { if (!has(R, 'harbour')) return 'Warships are built at a Harbour.'; }
+      else if (c.role === 'siege') { if (!has(R, 'workshop')) return 'Siege units are built at a Workshop.'; }
       else if (!R.capital && !has(R, 'barracks')) return 'Squads are recruited at your capital or a Barracks.';
       if (R.queue.length >= queueSize(state, c.p)) return `This queue is full (${queueSize(state, c.p)}).`;
       return shortfall(N, recruitCost(state, c.p, c.role));
@@ -89,13 +100,17 @@ export function validate(state, c) {
 
 export function applyCommand(state, c, hooks) {
   const why = validate(state, c);
-  if (why) { if (c.type !== 'order') hooks.event(state, { type: 'refused', p: c.p, why }); return why; }
+  if (why) { if (c.type !== 'order' || c.target !== undefined) hooks.event(state, { type: 'refused', p: c.p, why }); return why; }
   const N = state.nations[c.p];
   switch (c.type) {
     case 'order': {
       const set = new Set(c.squads);
       const squads = state.squads.filter(sq => set.has(sq.id) && sq.n === c.p && !sq.militia);
-      const cut = orderSquads(state, squads, +c.x, +c.y, c.mode === 'move' ? 'move' : c.mode === 'hold' ? 'hold' : 'attack');
+      const mode = c.mode === 'move' || c.mode === 'hold' ? c.mode : 'attack', fleet = squads.filter(sq => sq.ship);
+      const short = fleet.length ? orderShips(state, fleet, +c.x, +c.y, c.mode === 'escort' ? 'escort' : mode, c.target === undefined ? -1 : c.target) : 0;
+      if (short) hooks.event(state, { type: 'cut', n: c.p, count: short, ships: true });
+      if (c.mode === 'escort') break;
+      const cut = orderSquads(state, fleet.length ? squads.filter(sq => !sq.ship) : squads, +c.x, +c.y, mode);
       if (cut) hooks.event(state, { type: 'cut', n: c.p, count: cut, harbour: state.regions.some(R => R.owner === c.p && has(R, 'harbour')) });
       break;
     }

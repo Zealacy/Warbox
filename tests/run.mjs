@@ -19,6 +19,7 @@ import { FakeRealtime } from './fake_realtime.mjs';
 import { doctrineFit } from '../src/sim/ai_match.js';
 import { looksOf, rankOf } from '../src/client/profile.js';
 import { mapChecks } from './maps.mjs';
+import { shipChecks } from './ships.mjs';
 import { generateMap } from '../src/sim/mapgen.js';
 import { Draft } from '../src/editor/draft.js';
 import { encodeMap } from '../src/sim/mapcode.js';
@@ -922,6 +923,8 @@ await check('AIs take to the sea on an archipelago', () => {
   assert(spread >= 2, `only ${spread} AIs hold land on a second island`);
   return `regions ${alive.map(N => st.regions.filter(R => R.owner === N.id).length).join(', ')} · ${spread} of ${alive.length} hold land on 2+ islands`;
 });
+
+await shipChecks(check, assert);
 
 await check('multiplayer playout absorbs network jitter', () => {
   // Turns leave the server every 50 ms and reach the player 80-120 ms later, in order as over TCP, with a 200 ms

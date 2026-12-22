@@ -7,7 +7,7 @@ import { Pathing } from './pathing.js';
 import { rebuildIndex } from './units.js';
 import { NATION_SLOTS, AGES, AGE_PERKS, DOCTRINE, ROLES } from '../config.js';
 
-export const STATE_VERSION = 5;
+export const STATE_VERSION = 6;
 
 // `built`: a map that is ready already (the map maker's preview); otherwise it is made from its options.
 export function blankState({ seed, map: mapOpts, mode, settings, built = null }) {
@@ -73,6 +73,7 @@ function migrate(s) {
     for (const q of s.squads) if (!q.militia && !q.bandit && (q.role === 'line' || q.role === 'ranged') && q.size === ROLES[q.role].size) q.size += AGE_PERKS.squadExtra[age(q.n)];
     s.version = 5;
   }
+  if (s.version === 5) s.version = 6;   // v6 (2.16): warships and blockades; nothing in an older save to change
   for (const u of s.soldiers) { u.stc = u.stc || 0; u.gh = u.gh || 0; }   // 2.5.1: soldiers can slip through friendly troops
   for (const q of s.squads) { q.hitT = q.hitT ?? -999; q.fT = q.fT || 0; q.calm = q.calm || 0; q.foe = q.foe ?? -1; }   // 2.5.1: squads never stand in a fight for ever
   return s;
@@ -82,7 +83,7 @@ function migrate(s) {
 export function checksum(state) {
   const a = [state.tick, ...state.rng, state.nextId];
   for (const N of state.nations) a.push(N.res.food, N.res.wood, N.res.gold, N.age, N.alive ? 1 : 0);
-  for (const R of state.regions) a.push(R.owner, R.level, R.hp, R.capture ? R.capture.prog : 0);
+  for (const R of state.regions) a.push(R.owner, R.level, R.hp, R.capture ? R.capture.prog : 0, R.blk ? R.blk.by : 0);
   for (const sq of state.squads) a.push(sq.id, sq.x, sq.y);
   for (const s of state.soldiers) a.push(s.id, s.x, s.y, s.hp);
   for (const p of state.projectiles) a.push(p.id, p.t);

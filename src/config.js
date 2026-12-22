@@ -15,6 +15,7 @@ export const HILL_RANGE_BONUS = 1.15;                          // ranged/siege s
 export const PATHING = {
   fieldCache: 96,          // whole-map flow fields kept in memory
   seaCache: 48,            // whole-map sea fields kept in memory
+  waterCache: 48,          // whole-map fields for warships kept in memory
   localRadius: 12,         // local fields cover this many tiles around their goal
   localCache: 384,         // local fields kept in memory
   localBudget: 40,         // different local fields soldiers may ask for in one tick
@@ -76,16 +77,26 @@ export const ROLES = {
   ranged: { size: 10, hp: 70,  dmg: 8,  reach: 0,    range: 6.5, cd: 1.5, speed: 1.55, acquire: 8,  engage: 7.5, radius: 0.3,  spacing: 0.78, cols: 5 },
   shock:  { size: 6,  hp: 190, dmg: 16, reach: 1.0,  range: 0,   cd: 1.1, speed: 2.9,  acquire: 7,  engage: 6.5, radius: 0.42, spacing: 1.05, cols: 3, charge: 1.9 },
   siege:  { size: 2,  hp: 150, dmg: 30, reach: 0,    range: 10,  cd: 4.2, speed: 1.0,  acquire: 11, engage: 11,  radius: 0.55, spacing: 1.6,  cols: 2, splash: 1.35, vsBuilding: 5 },
+  // Warships (ship: true) are squads of one that sail (src/sim/ships.js); their speed is in SHIPS. engage: how far one
+  // goes for an enemy afloat. vsBoat: damage to troops packed in a boat; boatHits: how many of them each shot hits.
+  patrol:  { size: 1, hp: 420,  dmg: 24, reach: 0,   range: 5,   cd: 1.0, speed: 2.8,  acquire: 8,  engage: 9,   radius: 0.6,  spacing: 1.7,  cols: 4, vsBoat: 4.5, boatHits: 2, vsBuilding: 0.4, ship: true },
+  gunship: { size: 1, hp: 1000, dmg: 40, reach: 0,   range: 8.5, cd: 3.4, speed: 1.5,  acquire: 9,  engage: 8.5, radius: 0.8,  spacing: 1.9,  cols: 4, vsBoat: 0.5, splash: 1.4, vsBuilding: 3, ship: true },
 };
+export const SHIP_ORDER = ['patrol', 'gunship'];
+export const ALL_ROLES = [...ROLE_ORDER, ...SHIP_ORDER];
 // Damage multiplier, attacker role -> defender role. Line beats Shock, Shock beats Ranged and Siege, Ranged beats Line.
+// At sea: for the same price patrol ships beat gunships; Ranged squads on the shore beat patrol ships, Siege beats gunships.
 export const COUNTER = {
-  line:   { line: 1,    ranged: 1.15, shock: 2.3,  siege: 1.8 },
-  ranged: { line: 1.65, ranged: 1,    shock: 0.5,  siege: 1.2 },
-  shock:  { line: 0.5,  ranged: 2.5,  shock: 1,    siege: 2.6 },
-  siege:  { line: 1.25, ranged: 1.25, shock: 0.75, siege: 1 },
+  line:    { line: 1,    ranged: 1.15, shock: 2.3,  siege: 1.8, patrol: 0.2, gunship: 0.2 },   // (no sword reaches a ship)
+  ranged:  { line: 1.65, ranged: 1,    shock: 0.5,  siege: 1.2, patrol: 0.6, gunship: 0.25 },
+  shock:   { line: 0.5,  ranged: 2.5,  shock: 1,    siege: 2.6, patrol: 0.2, gunship: 0.2 },
+  siege:   { line: 1.25, ranged: 1.25, shock: 0.75, siege: 1,   patrol: 1.5, gunship: 4 },
+  patrol:  { line: 0.6,  ranged: 0.6,  shock: 0.4,  siege: 0.6, patrol: 1,   gunship: 0.9 },
+  gunship: { line: 1,    ranged: 1.1,  shock: 0.7,  siege: 0.6, patrol: 0.9, gunship: 1 },
 };
 export const PROJECTILE_SPEED = { arrow: 13, bullet: 34, shell: 9, rocket: 14 };
-export const PROJECTILE_BY_AGE = { ranged: ['arrow', 'bullet', 'bullet', 'bullet'], siege: ['shell', 'shell', 'shell', 'rocket'] };
+export const PROJECTILE_BY_AGE = { ranged: ['arrow', 'bullet', 'bullet', 'bullet'], siege: ['shell', 'shell', 'shell', 'rocket'],
+  patrol: ['arrow', 'shell', 'shell', 'shell'], gunship: ['shell', 'shell', 'shell', 'shell'] };
 export const DAMAGE_JITTER = 0.15;       // +-15% per hit
 export const LEASH = 9;                  // soldiers drift at most this far from their squad while fighting
 export const ROUT_AT = 0.34;             // a squad below this share of its soldiers may break and run
@@ -97,12 +108,16 @@ export const UNIT_NAMES = {
   ranged: ['Archers', 'Musketeers', 'Machine Gunners', 'Fire Team'],
   shock:  ['Knights', 'Cuirassiers', 'Armoured Cars', 'Tanks'],
   siege:  ['Catapults', 'Cannons', 'Howitzers', 'Rocket Artillery'],
+  patrol:  ['Galley', 'Sloop', 'Torpedo Boat', 'Destroyer'],
+  gunship: ['Catapult Ship', 'Frigate', 'Ironclad', 'Battleship'],
 };
 export const ROLE_INFO = {
   line:   { name: 'Line', key: '1', strong: 'Shock and Siege', weak: 'Ranged', blurb: 'Close-combat infantry that holds its ground.' },
   ranged: { name: 'Ranged', key: '2', strong: 'Line', weak: 'Shock', blurb: 'Shoots from a distance.' },
   shock:  { name: 'Shock', key: '3', strong: 'Ranged and Siege', weak: 'Line', blurb: 'Fast and heavy.' },
   siege:  { name: 'Siege', key: '4', strong: 'Forts and capitals', weak: 'Shock', blurb: 'Long range and splash damage. Needs a Workshop.' },
+  patrol:  { name: 'Patrol ship', key: '5', strong: 'troop boats and Gunships', weak: 'Ranged on the shore and forts', blurb: 'Fast. Hunts at sea.' },
+  gunship: { name: 'Gunship', key: '6', strong: 'towns, walls and troops near the coast', weak: 'Patrol ships and Siege', blurb: 'Slow. Shells the shore from out at sea.' },
 };
 
 export const RECRUIT = {
@@ -110,10 +125,34 @@ export const RECRUIT = {
   ranged: { cost: { gold: 40, wood: 30 }, time: 8,  upkeep: 0.03 },
   shock:  { cost: { gold: 90 },           time: 11, upkeep: 0.08 },
   siege:  { cost: { gold: 70, wood: 80 }, time: 14, upkeep: 0.16 },
+  patrol:  { cost: { gold: 60, wood: 60 },   time: 10, upkeep: 0.25 },   // (a ship's whole crew)
+  gunship: { cost: { gold: 130, wood: 120 }, time: 20, upkeep: 0.5 },
 };
 // A squad at a friendly barracks or the capital regains a soldier every `interval` s for 90% of its share of the price.
 // From the Industrial Age a squad anywhere in its own land (and with Supply Lines, anywhere outside a fight) regains one every `field` s.
 export const REINFORCE = { interval: 2.5, costShare: 0.9, field: 5 };
+
+// ---------------------------------------------------------------- warships
+// Two ships built at a Harbour. Their fighting numbers are in ROLES, COUNTER and RECRUIT with the squads'.
+export const SHIPS = {
+  speed: { patrol: [2.8, 3.4, 3.8, 4.2], gunship: [1.5, 1.8, 2.0, 2.3] },   // tiles per second by age (a boat full of troops: BOATS.speed)
+  turn: { patrol: 0.16, gunship: 0.08 },   // how quickly each swings round, 0 to 1 a tick
+  spacing: 1.7,          // ships sent to one place keep this far apart
+  leash: 8,              // a ship waiting on the water goes this far from its place after an enemy, then comes back
+  escort: 1.7,           // how far off a boat's side its escort sails
+  screen: { radius: 3, damage: 0.5 },   // troops in a boat take this share of damage with a warship of their side this near
+  fortReach: 3,          // forts and keeps reach this much further out to sea...
+  fortDmg: 2,            // ...and hit ships this many times as hard
+  // off a harbour of its own a damaged ship regains `rate` of its health a second for `costShare` of that share of its
+  // price, once it has been out of the fighting for `calm` seconds
+  repair: { radius: 4.5, rate: 0.035, costShare: 0.4, calm: 5 },
+  // a town hit by a warship's shells: for this many seconds it earns `income` of its yield, and does not grow or repair its walls
+  shelled: { time: 5, income: 0.5 },
+};
+// An enemy warship waiting within `radius` tiles of a harbour's dock blockades it after `set` seconds: no income, and
+// nobody boards there or lands within `radius` of it. It ends when no such ship has been there for `lift` seconds.
+// detour: how much longer a route (10 = one plains tile) troops accept to board at a harbour that is open.
+export const BLOCKADE = { radius: 5, set: 2, lift: 3, detour: 600 };
 
 // ---------------------------------------------------------------- ages
 // Each age makes troops and walls stronger (stat), raises recruiting costs (costMult) and changes how a nation runs

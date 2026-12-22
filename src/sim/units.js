@@ -1,7 +1,7 @@
 // Squads and soldiers: formations, movement, targeting, combat, projectiles, routing.
 // Deterministic: only + - * / sqrt floor min max, iteration in array order, randomness from state.rng.
 import { ROLES, COUNTER, AGES, TICK_RATE, DT, TERRAIN_SPEED, TERRAIN_DEFENCE, HILL_RANGE_BONUS, T,
-  PROJECTILE_SPEED, PROJECTILE_BY_AGE, DAMAGE_JITTER, LEASH, ROUT_AT, ROUT_SPEED, REFORM_TIME, FORT, KEEP, BANDITS, PATHING, NATION_SLOTS, BOATS } from '../config.js';
+  PROJECTILE_SPEED, PROJECTILE_BY_AGE, DAMAGE_JITTER, LEASH, ROUT_AT, ROUT_SPEED, REFORM_TIME, FORT, KEEP, BANDITS, PATHING, NATION_SLOTS, BOATS, SHIPS, BLOCKADE } from '../config.js';
 import { next } from '../core/rng.js';
 import { DOCTRINE } from '../config.js';
 import { hasDoc, militiaHp, squadSize, moveMult, perk } from './ages.js';
@@ -52,7 +52,7 @@ export function spawnSquad(state, n, role, x, y, opts = {}) {
     id: state.nextId++, n, role, x, y, px: x, py: y, fx: opts.fx ?? 1, fy: opts.fy ?? 0,
     order: { kind: 'idle', gx: x, gy: y, goal: -1, attack: true, fx: opts.fx ?? 1, fy: opts.fy ?? 0 },
     st: 'idle', stT: 0, size: opts.size ?? squadSize(state, n, role), home: opts.home ?? -1, engT: (state.nextId % 4), pend: null, still: 0,
-    seen: -999, hitT: -999, fT: 0, calm: 0, foe: -1, militia: !!opts.militia, bandit: !!opts.bandit, camp: opts.camp ?? -1, idleT: 0, reinT: 0, _m: [],
+    ...(R.ship ? { ship: 1, hurtT: -999 } : {}), seen: -999, hitT: -999, fT: 0, calm: 0, foe: -1, militia: !!opts.militia, bandit: !!opts.bandit, camp: opts.camp ?? -1, idleT: 0, reinT: 0, _m: [],
   };
   state.squads.push(sq);
   const count = opts.count ?? sq.size;
@@ -65,7 +65,7 @@ export function addSoldier(state, sq, slot) {
   const hp = unitHp(state, sq.n, sq.role, sq.militia);
   const s = { id: state.nextId++, sq: sq.id, n: sq.n, role: sq.role, slot, x: sq.x, y: sq.y, px: sq.x, py: sq.y,
     hp, mhp: hp, cd: Math.floor(next(state.rng) * 10), tgt: -1, acq: slot % 6, face: sq.fx < 0 ? -1 : 1, mv: 0, chg: 0, atk: 0, hit: 0,
-    ms: 0, stk: 0, prg: 0, det: 0, stc: 0, gh: 0 };   // ms: 0 standing, 1 marching, 2 fighting; stk/prg/det/stc/gh: stuck detection
+    ms: 0, stk: 0, prg: 0, det: 0, stc: 0, gh: 0, ...(sq.ship ? { ab: 1 } : {}) };   // ab: afloat; ms: 0 standing, 1 marching, 2 fighting; stk/prg/det/stc/gh: stuck detection
   state.soldiers.push(s);
   sq._m.push(s);
   return s;
@@ -231,7 +231,7 @@ export function seaPlan(state, sq, goal) {
     if (sail < 0) continue;
     const toPier = P.distAt(P.field(M.pier), sq.x, sq.y);
     if (toPier < 0) continue;
-    const c = toPier + (BOATS.boardCost >> 1) + sail;
+    const c = toPier + (BOATS.boardCost >> 1) + sail + (blockaded(state, state.regions[id]) ? BLOCKADE.detour : 0);
     if (c < bc) { bc = c; best = { h: id, pier: M.pier, dock: M.dock, cost: c }; }
   }
   if (!best && !walkable) return beachPlan(state, sq, F);
@@ -267,6 +267,9 @@ export function canGetTo(state, n, x, y, goal) {
   if (state.path.same(standTile(state.path, { x, y }), goal)) return true;
   return !!seaPlan(state, { n, x, y }, goal);
 }
+
+// Whether warships at war with nation n keep it from using this region's harbour (see tickBlockades in ships.js).
+export const blockaded = (state, R, n = R.owner) => !!(R.blk && R.blk.on && hostile(state, R.blk.by, n));
 
 // How central a squad's place in the army block is (lower leads): front row first, then nearest the middle.
 const lead = ([ox, oy]) => (oy > 0.5 ? 1000 : 0) + (ox < 0 ? -ox : ox);
@@ -336,7 +339,7 @@ export function buildGrid(state) {
 }
 
 // The nations hostile to n, as bits, so searches for enemies skip cells that hold only friends.
-function foesOf(state, n) {
+export function foesOf(state, n) {
   let m = 0; for (let b = 0; b < state.nations.length; b++) if (hostile(state, n, b)) m |= 1 << b;
   return m;
 }
@@ -563,6 +566,7 @@ export function updateSquads(state, hooks) {
   const P = state.path, w = state.map.w;
   for (const sq of state.squads) {
     sq.px = sq.x; sq.py = sq.y; sq._f = null;
+    if (sq.ship) continue;   // see ships.js
     const alive = sq._m.length;
     if (!alive) continue;
     if (!sq.ab && !P.open(sq.x, sq.y)) {   // a squad centre on rock or water moves to the nearest open ground
@@ -581,7 +585,7 @@ export function updateSquads(state, hooks) {
         // (not one that is merely in fight mode: two squads backing each other up could stand still for ever)
         if (!foe && !forced && !sq.bandit && !calm) {
           for (const o of state.squads) {
-            if (o === sq || o.n !== sq.n || o.st !== 'fight' || state.tick - (o.hitT ?? -999) > 40) continue;
+            if (o === sq || o.n !== sq.n || o.ship || o.st !== 'fight' || state.tick - (o.hitT ?? -999) > 40) continue;
             const ox = o.x - sq.x, oy = o.y - sq.y;
             if (ox * ox + oy * oy > 100) continue;
             foe = engageable(state, sq, R.engage + 6); break;
@@ -729,6 +733,8 @@ function seaTick(state, sq, hooks) {
       if (sq.st === 'board') sq.st = 'move';
       return;
     }
+    if (R && blockaded(state, R, sq.n)) { o.sea.shut = true; return; }   // nobody puts out while warships lie off the harbour
+    o.sea.shut = false;
     if (--sq.stT > 0) return;
     const d = o.sea.dock;
     sq.ab = 1; sq.x = sq.px = (d % w) + 0.5; sq.y = sq.py = (d - (d % w)) / w + 0.5;
@@ -754,6 +760,9 @@ function seaTick(state, sq, hooks) {
   // sailing
   const F = P.seaField(o.sea.goal), step = P.seaStep(F, sq.x, sq.y, PATHING.look);
   if (!step) { sq.st = 'idle'; sq.order = { ...o, kind: 'idle', sea: null, fx: sq.fx, fy: sq.fy }; return; }   // no way on: wait afloat
+  // no landing under the guns of a blockade: the boat waits off the beach until it is broken or gets another order
+  o.sea.shut = step.land >= 0 && landingShut(state, sq.n, (step.land % w) + 0.5, (step.land - (step.land % w)) / w + 0.5);
+  if (o.sea.shut) return;
   if (step.land >= 0) { sq.st = 'land'; sq.stT = Math.round(BOATS.land * perk(state, sq.n, 'boatLoad') * TICK_RATE); o.sea.land = step.land; return; }
   const v = BOATS.speed[nationAge(state, sq.n)] * DT;
   const dx = step.x - sq.x, dy = step.y - sq.y, d = Math.sqrt(dx * dx + dy * dy);
@@ -772,8 +781,18 @@ function seaTick(state, sq, hooks) {
   }
 }
 
-// Move a boat by `step` along (ux, uy), sliding along coasts instead of running aground.
-function sail(state, o, ux, uy, step) {
+// Whether (x, y) is a beach by a blockaded harbour where n's boats cannot land.
+function landingShut(state, n, x, y) {
+  for (const R of state.regions) {
+    if (!R.blk || !blockaded(state, R, n)) continue;
+    const w = state.map.w, d = state.map.regions[R.id].dock, dx = (d % w) + 0.5 - x, dy = (d - (d % w)) / w + 0.5 - y;
+    if (dx * dx + dy * dy <= BLOCKADE.radius * BLOCKADE.radius) return true;
+  }
+  return false;
+}
+
+// Move a boat or ship by `step` along (ux, uy), sliding along coasts instead of running aground.
+export function sail(state, o, ux, uy, step) {
   const nx = o.x + ux * step, ny = o.y + uy * step, P = state.path;
   if (P.wet(nx, ny)) { o.x = nx; o.y = ny; return step; }
   if (ux * ux > 1e-6 && P.wet(nx, o.y)) { o.x = nx; return step; }
@@ -791,6 +810,11 @@ export function updateSoldiers(state, hooks) {
     if (s.atk > 0) s.atk--;
     if (s.hit > 0) s.hit--;
     const sq = sqById.get(s.sq); if (!sq) continue;
+    if (sq.ship) {
+      s.x = sq.x; s.y = sq.y; s.ms = 1; s.mv = sq.under ? 1 : 0;
+      s.face = sq.fx < 0 ? -1 : 1;
+      continue;
+    }
     if (sq.ab) {   // aboard: seated in rows along the boat, facing the way it sails
       const k = s.slot, along = (1.5 - (k % 4)) * 0.17, side = ((Math.floor(k / 4) % 3) - 1) * 0.13;
       s.ab = 1; s.ms = 1; s.tgt = -1; s.mv = sq.st === 'sail' ? 1 : 0; s.det = 0;
@@ -856,7 +880,7 @@ export function updateSoldiers(state, hooks) {
   }
 }
 
-function attack(state, s, t, b, d, hooks) {
+export function attack(state, s, t, b, d, hooks) {
   const R = ROLES[s.role];
   s.cd = Math.round(R.cd * TICK_RATE * (0.9 + next(state.rng) * 0.2));
   s.atk = 6;
@@ -892,6 +916,20 @@ export function damage(state, t, amount, src, hooks) {
   }
 }
 
+// What a shot does to one soldier or ship on top of its damage: the counter table, more against troops packed in a boat,
+// and the heavy guns of a fort against ships.
+const hitMult = (state, p, t) => {
+  const ship = ROLES[t.role].ship;
+  if (p.fort && ship) return SHIPS.fortDmg;
+  return COUNTER[p.role][t.role] * (t.ab && !ship ? (ROLES[p.role].vsBoat || 1) * (screened(state, t) ? SHIPS.screen.damage : 1) : 1);
+};
+// Whether a warship of its own side sails beside the boat this soldier sits in.
+function screened(state, t) {
+  const r2 = SHIPS.screen.radius * SHIPS.screen.radius;
+  for (const q of state.squads) if (q.ship && (q.n === t.n || !hostile(state, q.n, t.n)) && (q.x - t.x) * (q.x - t.x) + (q.y - t.y) * (q.y - t.y) <= r2) return true;
+  return false;
+}
+
 export function updateProjectiles(state, hooks) {
   const list = state.projectiles;
   let w = 0;
@@ -901,7 +939,7 @@ export function updateProjectiles(state, hooks) {
     const t = p.tgt >= 0 ? state._byId.get(p.tgt) : null;
     let ix = p.tx, iy = p.ty;
     if (t && t.hp > 0) { ix = t.x; iy = t.y; }
-    if (p.b >= 0 && !t) { hooks.damageStructure(state, p.b, p.dmg * (ROLES[p.role].vsBuilding || 1), p.n); hooks.event(state, { type: 'impact', kind: p.kind, x: ix, y: iy, big: p.splash > 0 }); continue; }
+    if (p.b >= 0 && !t) { hooks.damageStructure(state, p.b, p.dmg * (ROLES[p.role].vsBuilding || 1), p.n); if (ROLES[p.role].ship) hooks.shelled(state, p.b, p.n); hooks.event(state, { type: 'impact', kind: p.kind, x: ix, y: iy, big: p.splash > 0 }); continue; }
     if (p.splash > 0) {
       const g = state._grid, r = p.splash;
       const x0 = Math.max(0, Math.floor((ix - r) / CELL)), x1 = Math.min(g.gw - 1, Math.floor((ix + r) / CELL));
@@ -912,10 +950,14 @@ export function updateProjectiles(state, hooks) {
         const d = Math.sqrt((o.x - ix) ** 2 + (o.y - iy) ** 2);
         if (d <= r) victims.push([o, d]);
       }
-      for (const [o, d] of victims) damage(state, o, p.dmg * COUNTER[p.role][o.role] * (1 - 0.5 * d / r), { n: p.n }, hooks);
+      for (const [o, d] of victims) damage(state, o, p.dmg * hitMult(state, p, o) * (1 - 0.5 * d / r), { n: p.n }, hooks);
       hooks.event(state, { type: 'impact', kind: p.kind, x: ix, y: iy, big: true });
     } else {
-      if (t && t.hp > 0) damage(state, t, p.dmg * COUNTER[p.role][t.role], { n: p.n }, hooks);
+      if (t && t.hp > 0) {
+        const more = (t.ab && ROLES[p.role].boatHits || 1) - 1, boat = more && !ROLES[t.role].ship && state._sq.get(t.sq);
+        damage(state, t, p.dmg * hitMult(state, p, t), { n: p.n }, hooks);
+        if (boat) { let k = more; for (const o of boat._m) if (k > 0 && o !== t && o.hp > 0) { k--; damage(state, o, p.dmg * hitMult(state, p, o), { n: p.n }, hooks); } }
+      }
       hooks.event(state, { type: 'impact', kind: p.kind, x: ix, y: iy, big: false });
     }
   }
