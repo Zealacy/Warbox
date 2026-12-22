@@ -8,7 +8,7 @@ import { serialize, deserialize, checksum, STATE_VERSION } from '../src/sim/stat
 import { mirrorsOf } from '../src/sim/regions.js';
 import { validate } from '../src/sim/commands.js';
 import { atWar, spawnSquad, unitHp } from '../src/sim/units.js';
-import { TICK_RATE, ECON_YIELD, LEVEL_MULT, HARBOUR_YIELD, ALLIANCE, AGES, AGE_PERKS, DOCTRINES, DOCTRINE, DOCTRINE_NEXT, DOCTRINE_KINDS,
+import { T, TICK_RATE, ECON_YIELD, LEVEL_MULT, HARBOUR_YIELD, ALLIANCE, AGES, AGE_PERKS, DOCTRINES, DOCTRINE, DOCTRINE_NEXT, DOCTRINE_KINDS,
   ROLES, KEEP, FORT, BUILDINGS, CLAIM, RECRUIT, REINFORCE } from '../src/config.js';
 import { incomeOf, hooks, econYield, harbourYield, slotsOf, freeSlots, claimDistance, completeAge, recruitCost, buildingCost, setWar } from '../src/sim/world.js';
 import { perk, squadSize, towerOf, wallScale, tradeGet, recruitTicks, moveMult, militiaSize, militiaCooldown, freeRegions, doctrineOffer, doctrineRefusal,
@@ -19,6 +19,10 @@ import { FakeRealtime } from './fake_realtime.mjs';
 import { doctrineFit } from '../src/sim/ai_match.js';
 import { looksOf, rankOf } from '../src/client/profile.js';
 import { mapChecks } from './maps.mjs';
+import { generateMap } from '../src/sim/mapgen.js';
+import { Draft } from '../src/editor/draft.js';
+import { encodeMap } from '../src/sim/mapcode.js';
+import { blankMap, customMap, fromGenerated, mapPrint } from '../src/sim/custommap.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let failed = 0;
@@ -1004,10 +1008,10 @@ function sameMatch(players) {
   for (let n = 0; n < upto; n++) assert(JSON.stringify(logs[0][n] || []) === JSON.stringify(logs[1][n] || []), `players were sent different turn ${n}`);
   return upto;
 }
-async function onlineRoom(rt, mode, n) {
+async function onlineRoom(rt, mode, n, map = '') {
   const ps = [];
   for (let i = 0; i < n; i++) ps.push(await onlinePlayer(rt));
-  ps[0].conn.send({ t: 'create', mode, mapType: 'continent', name: 'P1' });
+  ps[0].conn.send({ t: 'create', mode, mapType: 'continent', ...(map ? { map } : {}), name: 'P1' });
   await until(() => got(ps[0], m => m.t === 'welcome'), 3000, 'the room to open');
   const code = got(ps[0], m => m.t === 'welcome').code;
   for (let i = 1; i < n; i++) {
@@ -1103,6 +1107,80 @@ await check('online rooms: the next player runs the room when the host goes sile
     const upto = sameMatch([b, c]);
     return `player 2 took over, AI runs slot 1, ${upto} turns in step`;
   } finally { for (const p of [a, b, c]) p.conn.close(); Object.assign(NET, timing); }
+});
+
+// a mirrored map with rules of its own, and a player who does what the lobby does with a room's map
+function mirroredMap(size, sym) {
+  const d = new Draft(fromGenerated(generateMap({ seed: 'fair', size, type: 'rivers', symmetry: sym, players: sym === 'mirror4' ? 4 : 2 })));
+  d.act(() => { d.paint('hills', 9, 9, 14, 9, 3); return ''; });
+  Object.assign(d.m, { name: 'Fair <b>&</b> "square"', intro: 'x' }); Object.assign(d.m.rules, { gold: 900, age: 1, goal: 'endless', war: 5, army: [2, 1, 1, 0] });
+  d.m.nations.forEach((N, k) => { N.color = 8 - k; N.who = 'merchant'; N.hard = 'hard'; });
+  return encodeMap(d.m);
+}
+function readsMaps(p, spoil = v => v) {
+  p.conn.on(m => {
+    if (m.t === 'map') { p.map = m.code; p.maps = (p.maps || 0) + 1; }
+    if (m.t !== 'room' && m.t !== 'map') return;
+    const r = m.t === 'room' ? (p.room = m.room) : p.room, me = r && r.slots.find(s => s.pid === p.pid); if (!me || me.map !== 'wait') return;
+    if (p.map) p.conn.send({ t: 'hasMap', print: spoil(mapPrint(customMap(p.map))) }); else if (!p.asked) { p.asked = true; p.conn.send({ t: 'map' }); }
+  });
+}
+
+await check('online rooms: a custom map reaches everyone, is checked on every screen, and plays in step', async () => {
+  const rt = new FakeRealtime({ delay: () => 20 + Math.random() * 40 }), code = mirroredMap('duel', 'rot180');
+  const x = await onlinePlayer(rt);
+  for (const bad of [encodeMap(blankMap('small', null, T.PLAINS, 3)), encodeMap(blankMap('duel', 'rot180', T.PLAINS)), code.slice(0, -4), '<script>', { a: 1 }]) {   // not mirrored, no capitals, damaged, nonsense
+    x.inbox.length = 0; x.conn.send({ t: 'create', mode: '1v1', map: bad, name: 'X' });
+    await until(() => got(x, m => m.t === 'error'), 2000, 'a refusal'); assert(!got(x, m => m.t === 'welcome'), 'a room opened on a map that cannot be played');
+    await sleep(520);
+  }
+  x.conn.close();
+  const e0 = rt.events.length, { ps: [a, b] } = await onlineRoom(rt, '2v2', 2, code);
+  try {
+    assert(a.conn.host.relay.rooms.values().next().value.mode === '1v1', 'the map decides the mode');
+    a.conn.send({ t: 'ready', on: true }); b.conn.send({ t: 'ready', on: true }); await sleep(150);
+    a.conn.send({ t: 'start' }); await until(() => got(a, m => m.t === 'error' && /still getting the map/.test(m.msg)), 2000, 'the wait for the map');
+    readsMaps(a); let wrong = true; readsMaps(b, v => wrong ? v ^ 1 : v); a.conn.send({ t: 'ready', on: true });
+    await until(() => a.room && a.room.slots.every(s => s.map !== 'wait'), 4000, 'both players to read the map');
+    assert(b.map === code && b.maps === 1 && a.room.slots[1].map === 'bad', 'the map did not arrive whole, or a wrong print passed');
+    a.conn.send({ t: 'start' }); await until(() => got(a, m => m.t === 'error' && /reads this map differently/.test(m.msg)), 2000, 'the refusal of a game that reads the map differently');
+    assert(!a.session && !b.session, 'the match started with different maps');
+    wrong = false; b.conn.send({ t: 'hasMap', print: mapPrint(customMap(b.map)) }); await until(() => a.room.slots.every(s => s.map === 'ok'), 2000, 'the right print');
+    const before = rt.events.length - e0;
+    a.conn.send({ t: 'start' }); await until(() => a.session && b.session, 3000, 'the match to start');
+    const st = b.session.state; assert(st.map.name.includes('<b>') && st.nations[1].color === 8 && st.nations[2].res.gold === 900 && st.settings.victory === 'conquest' && st.nations[1].rel[2] === 'war', 'the map\'s rules were not used');
+    await playFor([a, b], 3000);
+    a.session.send({ type: 'trade', give: 'gold', get: 'food' }); b.session.send({ type: 'trade', give: 'gold', get: 'wood' });
+    await playFor([a, b], 2500);
+    assert(b.conn.log.flat().filter(c => c.type === 'trade').length === 2, 'orders were lost'); assert(!a.inbox.concat(b.inbox).some(m => m.t === 'desync'), 'the players fell out of sync');
+    const upto = sameMatch([a, b]); assert(!rt.tooBig && before < 60, `${before} messages before the match`);
+    return `${code.length} characters, ${before} messages before the start, ${upto} turns in step`;
+  } finally { for (const p of [a, b]) p.conn.close(); }
+});
+
+await check('online rooms: on a custom map, a player rejoins and the next player can run the room', async () => {
+  Object.assign(NET, { quiet: 300, hostLost: 900, lost: 1500, grace: 2500 });
+  const rt = new FakeRealtime({ delay: () => 25 }), map = mirroredMap('teams', 'mirror4'), { ps: [a, b, c], code } = await onlineRoom(rt, '2v2', 3, map);
+  let c2;
+  try {
+    for (const p of [a, b, c]) { readsMaps(p); p.conn.send({ t: 'ready', on: true }); }
+    a.conn.send({ t: 'ai', slot: 4, on: true });
+    await until(() => a.room && a.room.slots.every(s => s.ai || s.map === 'ok'), 4000, 'everyone to have the map'); a.conn.send({ t: 'start' });
+    await until(() => a.session && b.session && c.session, 3000, 'the match to start');
+    assert(a.session.state.nations[4].ai.personality === 'merchant' && a.session.state.nations[4].ai.difficulty === 'hard', 'the map\'s AI settings were not used');
+    await playFor([a, b, c], 1200);
+    c.ws.kill(); await until(() => got(a, m => m.t === 'paused'), 4000, 'the room to notice the drop');
+    c2 = await onlinePlayer(rt); c2.conn.send({ t: 'join', code, token: c.pid, name: 'P3' });
+    await until(() => c2.session && !c2.session.waiting, 5000, 'the snapshot'); await until(() => got(a, m => m.t === 'resumed'), 3000, 'the match to resume');
+    assert(c2.session.state.map.code === map && mapPrint(c2.session.state.map) === mapPrint(a.session.state.map), 'the rejoined player has another map');
+    await playFor([a, b, c2], 1200);
+    a.ws.freeze(); await until(() => b.conn.host && c2.conn.hostId === b.conn.id, 6000, 'player 2 to take over the room');
+    const room = b.conn.host.relay.rooms.values().next().value; assert(room.map && room.map.code === map, 'the new room lost the map');
+    await playFor([b, c2], 3500); b.session.send({ type: 'trade', give: 'gold', get: 'food' }); await playFor([b, c2], 1200);
+    assert(c2.conn.log.flat().some(cmd => cmd.type === 'trade' && cmd.p === 2) && !b.inbox.concat(c2.inbox).some(m => m.t === 'desync'), 'the match did not carry on in step');
+    const n = Math.min(b.session.state.tick, c2.session.state.tick); for (const p of [b, c2]) while (p.session.state.tick < n) step(p.session.state, p.conn.log[p.session.state.tick] || []);
+    return `rejoined and handed over, in step to turn ${n}`;
+  } finally { for (const p of [a, b, c, c2]) if (p) p.conn.close(); Object.assign(NET, timing); }
 });
 
 await check('multiplayer server: rooms, lockstep turns, commands', async () => {

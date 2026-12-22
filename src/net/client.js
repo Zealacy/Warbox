@@ -4,6 +4,7 @@
 import { TICK_RATE } from '../config.js';
 import { createMatch, step } from '../sim/sim.js';
 import { serialize, deserialize, checksum } from '../sim/state.js';
+import { decodeMap } from '../sim/mapcode.js';
 
 const TICK_MS = 1000 / TICK_RATE;
 // Playout buffer. Turns fall due exactly every TICK_MS but reach players unevenly (jitter, TCP holding later
@@ -58,8 +59,9 @@ export class Connection {
 
 export function matchFromStart(start) {
   const team = slot => start.mode === '2v2' ? (slot % 2 === 1 ? 1 : 2) : slot;
-  return createMatch({ seed: start.seed, mode: 'mp', type: start.mapType,
-    players: start.players.map(p => ({ name: p.name, color: p.slot, team: team(p.slot), human: !p.ai, ai: p.ai || null })) });
+  const nations = start.map ? decodeMap(start.map).nations : null;   // a custom map brings its own colours
+  return createMatch({ seed: start.seed, mode: 'mp', type: start.mapType, custom: start.map || '',
+    players: start.players.map(p => ({ name: p.name, color: nations ? nations[p.slot - 1].color : p.slot, team: team(p.slot), human: !p.ai, ai: p.ai || null })) });
 }
 
 export class NetSession {

@@ -64,7 +64,7 @@ const NAMELESS = 'Untitled map';
 export function blankMap(size, sym, ground, nations = Math.max(2, groupSize(sym))) {
   const { w, h } = MAP_SIZES[size], tiles = new Uint8Array(w * h);
   for (let i = 0; i < w * h; i++) tiles[i] = isEdge(i, w, h) ? T.WATER : ground;
-  return { size, sym: sym || null, name: NAMELESS, intro: '', tiles, towns: [], nations: Array.from({ length: nations }, (_, k) => newNation(k)), rules: DEFAULT_RULES() };
+  return { size, sym: sym || null, name: NAMELESS, intro: '', tiles, towns: [], nations: Array.from({ length: nations }, (_, k) => newNation(k)), rules: DEFAULT_RULES(size) };
 }
 
 // A generated map, ready to change.

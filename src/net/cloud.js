@@ -156,7 +156,7 @@ export class CloudConnection {
     this.code = null; this.joined = false;
     this.host = null;               // a Hosting while this tab runs the room
     this.hostId = null; this.epoch = 0; this.lastHost = 0; this.gone = new Set();
-    this.view = null; this.start = null; this.log = []; this.next = 0; // what a player knows, to take over the room
+    this.view = null; this.start = null; this.map = ''; this.log = []; this.next = 0; // what a player knows, to take over the room
     this.out = []; this.inbox = []; this.parts = new Map(); this.lastSent = 0; this.lastBeat = 0;
   }
 
@@ -215,7 +215,7 @@ export class CloudConnection {
   // ---- rooms
   async enter(code) {
     if (this.joined && this.code === code) return;
-    this.joined = false; this.code = code;
+    this.joined = false; this.code = code; this.map = '';
     await this.ch.join('realtime:warbox-' + code);
     this.joined = true;
   }
@@ -332,6 +332,7 @@ export class CloudConnection {
       case 'welcome': this.joining = null; this.code = m.code; break;
       case 'error': this.joining = null; break;
       case 'room': this.view = m.room; break;
+      case 'map': this.map = String(m.code || ''); break;
       case 'start': this.start = m; if (!m.resume) { this.log = []; this.next = 0; } break;
       case 'snap': for (let i = 0; i < m.turns.length; i++) this.log[m.tick + i] = m.turns[i]; this.next = m.tick + m.turns.length; break;
       case 'replay': this.log = m.turns.slice(); this.next = m.turns.length; break;
@@ -368,7 +369,7 @@ export class CloudConnection {
     const code = this.view.code, host = this.host = new Hosting(this, code, this.epoch + 1);
     hosted.set(code, host);
     this.hostId = this.id; this.epoch = host.epoch;
-    const handlers = host.relay.adopt({ view: this.view, start: this.start, log: this.log, gone: [...this.gone], left, peer: id => id === this.id ? host.self : host.remote(id) });
+    const handlers = host.relay.adopt({ view: this.view, start: this.start, map: this.map, log: this.log, gone: [...this.gone], left, peer: id => id === this.id ? host.self : host.remote(id) });
     for (const [id, h] of handlers) {
       if (id === this.id) host.local = h;
       else { host.peers.set(id, h); host.seen.set(id, Date.now()); }

@@ -11,7 +11,7 @@
 //     rules: { age, food, wood, gold, army: [line, ranged, shock, siege], goal, war } }
 // `res: ''` means the terrain decides. `nm` picks a name from regions.js. `side`: nations on the same side (1-4) start
 // as allies; 0 stands alone. `war` is Total War in minutes, 0 for never.
-import { T, MAP_SIZES, NATION_COLORS, PERSONALITIES, DIFFICULTY, AGES, START_RES } from '../config.js';
+import { T, MAP_SIZES, NATION_COLORS, PERSONALITIES, DIFFICULTY, AGES, START_RES, TOTAL_WAR } from '../config.js';
 import { hashString } from '../core/rng.js';
 import { PREFIX, SUFFIX, mirrorsOf } from './regions.js';
 
@@ -20,7 +20,8 @@ export const GOALS = ['conquest', 'domination', 'endless'];
 export const SYMS = [null, 'rot180', 'mirror4'];
 export const NAME_COUNT = PREFIX.length * SUFFIX.length;
 export const townName = nm => PREFIX[Math.floor(nm / SUFFIX.length)] + SUFFIX[nm % SUFFIX.length];
-export const DEFAULT_RULES = () => ({ age: 0, food: START_RES.food, wood: START_RES.wood, gold: START_RES.gold, army: [1, 1, 0, 0], goal: 'conquest', war: 15 });
+// the 1v1 and 2v2 sizes get Total War as early as built-in online matches do
+export const DEFAULT_RULES = size => ({ age: 0, food: START_RES.food, wood: START_RES.wood, gold: START_RES.gold, army: [1, 1, 0, 0], goal: 'conquest', war: (size === 'duel' || size === 'teams' ? TOTAL_WAR.multiplayerAt : TOTAL_WAR.singleplayerAt) / 60 });
 
 const SIZES = ['small', 'medium', 'large', 'huge', 'duel', 'teams'];   // the numbers in the code: add new ones at the end
 const WHO = ['warlord', 'architect', 'merchant', 'opportunist'], HARD = ['easy', 'normal', 'hard'], RES = ['', 'food', 'wood', 'gold'];

@@ -6,6 +6,10 @@
 // A peer is anything with send(msg). The owner calls connect(peer) for each player's link, passes that
 // player's messages to the handler it returns, and calls tick() every TURN_MS.
 
+import { decodeMap } from '../sim/mapcode.js';
+import { buildMap, mapPrint } from '../sim/custommap.js';
+import { mapProblems, playable, onlineMode } from '../sim/mapcheck.js';
+
 export const TURN_MS = 50;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 // AI fill-ins: the same personality on both sides of a mirrored slot pair, so AI-filled teams stay even
@@ -15,6 +19,15 @@ const CMD_TYPES = new Set(['order', 'claim', 'build', 'recruit', 'develop', 'age
 const MAP_TYPES = ['continent', 'highlands', 'rivers', 'islands'];
 
 export const cleanName = s => String(s || '').replace(/[\u0000-\u001f\u007f<>"&]/g, '').trim().slice(0, 16) || 'Player';
+
+// A custom map a host brings, checked like any map from outside: its code, the mode it is for, the print every player's
+// game must arrive at, and who its nations are. null when it cannot be played online.
+export function onlineMap(code) {
+  try {
+    const m = decodeMap(code), mode = onlineMode(m), map = mode && buildMap(m);
+    return map && playable(mapProblems(m, map)) ? { code, mode, print: mapPrint(map), nations: m.nations } : null;
+  } catch (e) { return null; }
+}
 
 export class Relay {
   // random(n): a whole number from 0 to n - 1 (the Node server passes crypto.randomInt).
@@ -33,20 +46,21 @@ export class Relay {
   }
   newId() { return Array.from({ length: 16 }, () => this.random(256).toString(16).padStart(2, '0')).join(''); }
 
-  newRoom(code, mode, mapType) {
-    mode = mode === '2v2' ? '2v2' : '1v1';
+  newRoom(code, mode, mapType, map = null) {
+    mode = (map ? map.mode : mode) === '2v2' ? '2v2' : '1v1';
     const size = mode === '2v2' ? 4 : 2;
-    const room = { code, mode, size, mapType: MAP_TYPES.includes(mapType) ? mapType : 'continent', phase: 'lobby',
+    const room = { code, mode, size, map, mapType: MAP_TYPES.includes(mapType) ? mapType : 'continent', phase: 'lobby',
       slots: new Array(size).fill(null), host: 1, turn: 0, sent: 0, log: [], pending: [], hashes: new Map(), paused: null, rematch: new Set(), seed: '', created: this.now() };
     this.rooms.set(code, room);
     return room;
   }
 
   view(room) {
-    return { code: room.code, mode: room.mode, mapType: room.mapType, phase: room.phase, host: room.host, size: room.size,
+    const map = room.map, has = p => !map ? {} : { map: p.print === undefined ? 'wait' : p.print === map.print ? 'ok' : 'bad' };
+    return { code: room.code, mode: room.mode, mapType: room.mapType, custom: map ? map.print : null, phase: room.phase, host: room.host, size: room.size,
       slots: room.slots.map((p, i) => !p ? { slot: i + 1, empty: true }
         : p.ai ? { slot: i + 1, name: 'AI', ai: true, difficulty: p.difficulty, ready: true, connected: true }
-        : { slot: i + 1, name: p.name, pid: p.pid, ready: p.ready, connected: p.connected, left: !!p.left, aiTook: !!p.aiTook }),
+        : { slot: i + 1, name: p.name, pid: p.pid, ready: p.ready, connected: p.connected, left: !!p.left, aiTook: !!p.aiTook, ...has(p) }),
       paused: room.paused ? { who: room.paused.who, until: room.paused.until } : null };
   }
   sendTo(players, msg) {
@@ -57,19 +71,23 @@ export class Relay {
   broadcastRoom(room) { this.sendTo(room.slots, { t: 'room', room: this.view(room) }); }
   sendAll(room, msg) { this.sendTo(room.slots.filter(p => p && p.live), msg); }
   slotOf(room, p) { return room.slots.indexOf(p) + 1; }
-  players(room) { return room.slots.map((p, i) => ({ slot: i + 1, name: p.ai ? AI_NAMES[i] : p.name, ai: p.ai ? { personality: AI_PERSONALITY[i], difficulty: p.difficulty } : null })); }
+  players(room) { return room.slots.map((p, i) => ({ slot: i + 1, name: p.ai ? AI_NAMES[i] : p.name, ai: p.ai ? { personality: room.map ? room.map.nations[i].who : AI_PERSONALITY[i], difficulty: p.difficulty } : null })); }
+  startOf(room, p, more = {}) { return { t: 'start', seed: room.seed, mode: room.mode, mapType: room.mapType, ...(room.map ? { map: room.map.code } : {}), players: this.players(room), you: this.slotOf(room, p), code: room.code, ...more }; }
 
   // one player's link; room and player are given when the room was taken over from another host
   connect(ws, room = null, player = null) {
-    const relay = this, h = { room, me: player, budget: 30, refill: this.now(), lastResend: 0 };
+    const relay = this, h = { room, me: player, budget: 30, refill: this.now(), lastResend: 0, lastMap: { read: 0, send: 0 } };
+    const mapDue = (what, ms) => { const now = relay.now(); if (now - h.lastMap[what] < ms) return false; h.lastMap[what] = now; return true; };   // building or sending a map is work: not too often
     h.message = m => {
       if (!m || typeof m.t !== 'string') return;
       let room = h.room, me = h.me;
       switch (m.t) {
         case 'ping': ws.send({ t: 'pong', at: m.at }); break;
         case 'create': {
+          const map = m.map && mapDue('read', 500) ? onlineMap(m.map) : null;
+          if (m.map && !map) { ws.send({ t: 'error', msg: 'This map can\'t be played online.' }); return; }
           h.leave();
-          room = h.room = relay.newRoom(relay.newCode(), m.mode, m.mapType);
+          room = h.room = relay.newRoom(relay.newCode(), m.mode, m.mapType, map);
           h.me = relay.addPlayer(room, ws, m.name);
           relay.broadcastRoom(room);
           break;
@@ -99,14 +117,19 @@ export class Relay {
         case 'ai': {
           if (!room || room.phase !== 'lobby' || !me || relay.slotOf(room, me) !== room.host) return;
           const s = (m.slot | 0) - 1; if (s < 0 || s >= room.size) return;
-          if (m.on && !room.slots[s]) room.slots[s] = { ai: true, difficulty: ['easy', 'normal', 'hard'].includes(m.difficulty) ? m.difficulty : 'normal' };
+          if (m.on && !room.slots[s]) room.slots[s] = { ai: true, difficulty: room.map ? room.map.nations[s].hard : ['easy', 'normal', 'hard'].includes(m.difficulty) ? m.difficulty : 'normal' };
           else if (!m.on && room.slots[s] && room.slots[s].ai) room.slots[s] = null;
           relay.broadcastRoom(room); break;
         }
+        // a custom map: each player asks for it once, builds it, and says what came out
+        case 'map': if (room && me && room.map && mapDue('send', 1000)) ws.send({ t: 'map', code: room.map.code }); break;
+        case 'hasMap': if (room && me && room.map && room.phase === 'lobby') { me.print = m.print >>> 0; relay.broadcastRoom(room); } break;
         case 'ready': if (room && me && room.phase === 'lobby') { me.ready = !!m.on; relay.broadcastRoom(room); } break;
         case 'start': {
           if (!room || !me || room.phase !== 'lobby' || relay.slotOf(room, me) !== room.host) return;
           if (room.slots.some(p => !p || (!p.ai && (!p.ready || !p.connected)))) { ws.send({ t: 'error', msg: 'Every slot needs a ready player or an AI.' }); return; }
+          const off = room.map && room.slots.find(p => !p.ai && p.print !== room.map.print);
+          if (off) { ws.send({ t: 'error', msg: off.print === undefined ? `${off.name} is still getting the map.` : `${off.name}'s game reads this map differently. Everyone should reload the page.` }); return; }
           relay.startMatch(room); break;
         }
         case 'cmd': {
@@ -188,8 +211,7 @@ export class Relay {
   startMatch(room) {
     Object.assign(room, { phase: 'playing', turn: 0, sent: 0, log: [], pending: [], hashes: new Map(), rematch: new Set(), paused: null });
     room.seed = Array.from({ length: 5 }, () => this.random(256).toString(16).padStart(2, '0')).join('');
-    const players = this.players(room);
-    for (const p of room.slots) if (p && !p.ai && p.connected) { p.live = true; p.ws.send({ t: 'start', seed: room.seed, mode: room.mode, mapType: room.mapType, players, you: this.slotOf(room, p), code: room.code }); }
+    for (const p of room.slots) if (p && !p.ai && p.connected) { p.live = true; p.ws.send(this.startOf(room, p)); }
     this.broadcastRoom(room);
   }
 
@@ -207,7 +229,7 @@ export class Relay {
   resume(room, p) {
     p.ws.send({ t: 'welcome', token: p.token, pid: p.pid, code: room.code });
     if (room.phase === 'lobby') { this.broadcastRoom(room); return; }
-    p.ws.send({ t: 'start', seed: room.seed, mode: room.mode, mapType: room.mapType, players: this.players(room), you: this.slotOf(room, p), code: room.code, resume: true });
+    p.ws.send(this.startOf(room, p, { resume: true }));
     if (p.aiTook && room.phase === 'playing') { p.aiTook = false; room.pending.push({ p: this.slotOf(room, p), type: 'aiControl', on: false }); }
     this.requestSnap(room, [...(room.snapWait || []).filter(w => w !== p), p]);
     this.broadcastRoom(room);
@@ -280,9 +302,10 @@ export class Relay {
   }
 
   // Take over a room whose host has gone, from what this player already knows: the last room view, the
-  // match's start message and the turns received so far. Returns a handler for each player still here.
-  adopt({ view, start, log, gone = [], left = false, peer }) {
-    const room = this.newRoom(view.code, view.mode, view.mapType);
+  // match's start message, the custom map if there is one, and the turns received so far. Returns a handler for each player still here.
+  adopt({ view, start, log, map = '', gone = [], left = false, peer }) {
+    const custom = view.custom != null && onlineMap((start && start.map) || map);
+    const room = this.newRoom(view.code, view.mode, view.mapType, custom || null);
     room.phase = view.phase;
     if (start) room.seed = start.seed;
     room.log = Array.from({ length: log.length }, (_, i) => log[i] || []);
@@ -294,6 +317,7 @@ export class Relay {
       const out = gone.includes(s.pid);
       if (out && room.phase === 'lobby') continue;
       const p = { name: s.name, pid: s.pid, token: s.pid, ready: s.ready, connected: s.connected && !out, left: s.left || (out && left), aiTook: s.aiTook, ws: null };
+      if (custom && s.map === 'ok') p.print = custom.print;
       p.live = p.connected && room.phase !== 'lobby';
       room.slots[s.slot - 1] = p;
       this.byToken.set(p.token, { room, player: p });
