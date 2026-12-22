@@ -2,7 +2,7 @@
 // match renderer and shows the first moment of a match on the map, so what you paint is what you play.
 import { Renderer } from '../render/renderer.js';
 import { paintBoard, TILE, MARGIN } from '../render/terrain.js';
-import { TownSprites, drawTown } from '../render/towns.js';
+import { drawTown } from '../render/towns.js';
 import { INK } from '../render/palette.js';
 import { T, NATION_COLORS } from '../config.js';
 import { buildMap } from '../sim/custommap.js';
@@ -185,7 +185,7 @@ export class Editor {
       case 'back': this.app.go('maps'); break;
       case 'problems': this.showList(!this.listOpen); break;
       case 'problem': { const p = this.problems[+v]; if (p && p.i >= 0) { this.look(p.i); this.ping = { i: p.i, t: performance.now() }; } else if (p && p.nation) { this.setTool('capital'); this.nation = p.nation; this.refreshUi(); } if (this.narrow()) this.showList(false); break; }
-      case 'rules': this.finish(); this.sel = -1; this.showList(false); openRules(this); break;
+      case 'rules': this.finish(); this.sel = -1; this.showList(false); this.refreshUi(); openRules(this); break;
       case 'share': this.finish(); this.flush(); this.sel = -1; this.showList(false); this.refreshUi(); this.hold = true; openShare(this.app, d.m, encodeMap(d.m), () => { this.app.screens.clear(); this.hold = false; }); break;
       case 'test': this.finish(); this.flush(); this.app.startCustom(encodeMap(d.m), 1, true); break;
       case 'tool': this.setTool(v); break;

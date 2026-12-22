@@ -1,7 +1,7 @@
 // Turns a custom map (see mapcode.js) into the same kind of map the generator makes, with the generator's own rules for
 // borders, neighbours, mirrors and the sea. Borders grow outwards from the towns, so nobody draws them.
 import { T, MOVE_COST, MAP_SIZES } from '../config.js';
-import { decodeMap, encodeMap, townName, mirrorTown, DEFAULT_RULES, groupSize, isEdge, NAME_COUNT } from './mapcode.js';
+import { decodeMap, townName, mirrorTown, DEFAULT_RULES, groupSize, isEdge, NAME_COUNT } from './mapcode.js';
 import { PREFIX, SUFFIX, mirrorsOf, growRegions, mirrorLabels, landNeighbours, terrainType, seaData } from './regions.js';
 import { hashNumbers } from '../core/util.js';
 import { hashString } from '../core/rng.js';

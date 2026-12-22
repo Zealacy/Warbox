@@ -21,7 +21,7 @@ export function openShare(app, m, code, back) {
     <div class="sub">Text code</div>${copier('mapText', code, 'Text code')}
     <div class="row end"><button class="btn" data-m="back">Back</button></div></div>`, async (d, b) => {
     if (d.m === 'back') back();
-    else if (d.m === 'copy') { const ok = await copy(document.getElementById(d.of)); b.textContent = ok ? 'Copied' : 'Press Ctrl+C'; setTimeout(() => { b.textContent = 'Copy'; }, 1800); }
+    else if (d.m === 'copy') { const ok = await copy(document.getElementById(d.of)); b.textContent = ok ? 'Copied' : matchMedia('(pointer: coarse)').matches ? 'Hold to copy' : 'Press Ctrl+C'; setTimeout(() => { b.textContent = 'Copy'; }, 1800); }
     else if (d.m === 'file') {
       const { name, text } = mapFile(m, code), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = name;
       document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);

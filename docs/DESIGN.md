@@ -137,11 +137,22 @@ Tells as of December 2026, and where Warbox stands:
 
 ## The 5 biggest differences from Warbox v11
 
-1. **A strategy game, not a sandbox.** No terrain painting, god powers or settler placement. You make decisions about regions, armies and ages.
+1. **A strategy game, not a sandbox.** No terrain painting, god powers or settler placement during a match. You make decisions about regions, armies and ages. The map maker (since 2.15) is where terrain is painted, before a match starts; once it starts the land is fixed, on a custom map as on a built-in one.
 2. **Orders, not individuals.** Squads of toy soldiers with formations, counters, routing and reinforcement replace thousands of simulated civilians with genes and jobs.
 3. **Matches with an ending.** 10–15 minute matches, four ages in one match, Conquest and Domination victories, Total War and Last Stand pressure, and quick rematches. Endless mode is optional.
 4. **Real multiplayer.** 1v1 and 2v2 rooms with codes, reconnect and rematch, built on a deterministic lockstep simulation. AI rivals have personalities and announce why they go to war.
 5. **A new look and feel.** The flat pixel world with its sphere view becomes a painted toy diorama with readable regions, bold team colours, animation, particles, music and a clean screen where the map dominates.
+
+## The map maker (since 2.15)
+
+- **It looks like the game.** The editor runs the match renderer on a match that never ticks, so terrain, towns and camps are the ones you will play on. A brush stroke repaints only the ground tiles it touched.
+- **Few words.** Tools are small painted samples with one- or two-word names. Explanations appear only when something is refused or on the problem list.
+- **You place towns, the game draws borders.** Regions grow from the towns with the generator's own code (`src/sim/regions.js`), so a border can never be wrong, only moved by moving a town.
+- **An edit can't break a map.** `Draft` (`src/editor/draft.js`) accepts or refuses each edit as a whole and keeps the terrain, the towns and their mirror images legal, so every autosave can be opened again.
+- **Mirror mode is exact.** An edit is applied to a tile and its mirror images together, and a town belongs to a group with its images, so both sides are the same to the tile. Two way turns the map half round, as built-in 1v1 maps do; four way mirrors it both ways, as 2v2 maps do.
+- **Problems come in two kinds.** Serious ones stop a match (a nation without a capital, a capital that no other can reach by land or by harbour); the others are advice. `src/sim/mapcheck.js` finds the routes over land and between harbours and beaches the way boats use them.
+- **The code is the map.** Sharing, saves and multiplayer all pass the same text code (`src/sim/mapcode.js`), a few hundred characters for most maps. Nothing is stored on a server.
+- **No rank from custom maps**, so nobody can build an easy map to climb.
 
 ## Engineering shape
 

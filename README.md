@@ -49,13 +49,34 @@ Every button that cannot be used says why when you hover over it (or tap it).
 
 **Maps:** Continent, Highlands, Twin Rivers, and Archipelago, where every nation starts on its own island. Sizes run from Small (20 regions, up to 4 nations) through Medium and Large to Huge (about 116 regions, up to 8 nations).
 
+**Your own maps:** see [Map maker](#map-maker).
+
 **Winning:** take every rival capital (Conquest), or hold most of the map for a while (Domination). Late in a match, pressure rises in two steps. **Total War** raises incomes by half and weakens every wall. The **Last Stand** follows: walls crumble and can't be repaired, and Domination needs less land. A multiplayer match also has a 15-minute limit, after which the highest score wins.
+
+## Map maker
+
+![A 1v1 map being painted in mirror mode: the same hills, forest and river on both sides of a dashed line](docs/screenshots/map-maker.jpg)
+
+**Map maker** on the title screen lists your maps. Make a new one from sea, from land or from a generated map, then:
+
+| Do this | How |
+| --- | --- |
+| Paint | Pick a brush and drag. The dots set its size; the bucket fills an area |
+| Place or move a town, capital or camp | Pick **Town**, **Capital** or **Bandits** and click; drag a town with **Move** |
+| Set a region's resource, Rich land and building slots | With **Move**, click its town |
+| Keep both sides the same | **Mirror**: 2 way or 4 way |
+| Undo, redo | **Ctrl+Z**, **Ctrl+Y** |
+| See what is wrong | **Problems**; click a line to go there |
+| Name, nations, start and goal | **Rules** |
+| Try it | **Test**; leaving the match brings you back |
+
+Maps save themselves in your browser. **Share** gives a link, a file or a text code, and **Import** takes any of the three. Your maps also appear in **New game**, and mirrored maps for 2 or 4 nations when you create a multiplayer room. Matches on them earn no rank points.
 
 ## Multiplayer
 
 Multiplayer works wherever the game runs: on GitHub Pages, from the one-file build, or from `npm start`. Nobody needs to run a server.
 
-1. Choose **Multiplayer**, type your name, and create a 1v1 or 2v2 room.
+1. Choose **Multiplayer**, type your name, pick a map (one of your own mirrored maps, if you like) and create a 1v1 or 2v2 room.
 2. Share the room code. The others choose **Multiplayer**, type it in and press **Join room**. Empty slots can be filled with AI.
 3. Everyone presses **Ready**, and the player who created the room presses **Start**.
 
@@ -68,6 +89,8 @@ Rooms run on [Supabase Realtime](https://supabase.com/docs/guides/realtime), on 
 The free plan allows 100 Realtime messages a second across every match being played, and 2 million a month. A message counts once when sent and once more for each player who receives it. Turns go out four at a time and each player sends at most one message per 25 ms beat, so a 1v1 match uses about 11 messages a second and a 2v2 with four people about 25. That is room for seven or eight 1v1 matches at once, and about 50 hours of 1v1 play a month. Going over the per-second limit disconnects players until traffic drops; the Supabase Pro plan raises the limits fivefold.
 
 A free project is paused after a week without use. Creating or joining a room counts as use. If the project is paused anyway, it can be resumed from the Supabase dashboard.
+
+A custom map adds little to that. Its code is a few hundred characters (16,000 at most), goes to each player once when they join, and comes back as a single number that says which map their game built. The match starts only when every number is the same.
 
 ### Playing on a local network
 
@@ -83,12 +106,16 @@ Turns fall due on an exact 50 ms beat but reach players unevenly, four at a time
 
 Clients exchange state checksums every five seconds. If one ever disagrees, the majority state wins and only the diverged client reloads.
 
+### Custom maps
+
+A map's code holds what its maker chose: the terrain, the towns, the nations and the rules. Regions, borders, harbours and sea routes are worked out from it by the same code that finishes a generated map (`src/sim/regions.js`), so every machine gets the same map from the same code, and a save only keeps the code. `src/sim/mapcode.js` is the only way in, and it treats every code as if a stranger wrote it: the length, checksum, sizes, counts and every value are checked, a mirrored map must be an exact mirror, and anything else is refused with a reason.
+
 ## Development
 
 | Command | What it does |
 | --- | --- |
 | `npm start` | Serves the game on port 8080, with rooms for local network play |
-| `npm test` | Determinism, map symmetry, save/load in mid-battle, eight nations on Large and Huge maps, AI-vs-AI, network playout, online rooms (against a stand-in for Supabase) and server checks |
+| `npm test` | Determinism, map symmetry, save/load in mid-battle, eight nations on Large and Huge maps, AI-vs-AI, custom maps (export and import, hostile codes, mirror mode, saves, online play), network playout, online rooms (against a stand-in for Supabase) and server checks |
 | `npm run build` | One-file offline build in `dist/Warbox.html` (no dependencies) |
 | `node tests/ai_match.mjs <seed> <size> <minutes>` | One headless four-AI match with a timeline |
 | `node tests/mp_fairness.mjs <games> <1v1/2v2> <personality>` | Mirrored AI duels: win rates per side and match lengths |
@@ -101,7 +128,8 @@ Every balance number lives in `src/config.js`.
 | `src/sim/` | The deterministic simulation: map generation, units, world rules, commands, AI. No DOM, so it runs in Node for tests and AI balancing |
 | `src/render/` | Canvas renderer: terrain plate, sprite atlas, towns, particles |
 | `src/ui/` | HUD, title and setup screens, icons, tutorial |
-| `src/client/` | Game loop, input, local session, saves, profile and unlocks |
+| `src/editor/` | The map maker: the draft with its brushes and undo (`draft.js`), and the screen (`editor.js`) |
+| `src/client/` | Game loop, input, local session, saves, your maps, profile and unlocks |
 | `src/net/` | Multiplayer: the room (`relay.js`), the Supabase connection (`cloud.js`), the lockstep session and the lobby |
 | `src/audio/` | Procedural sound effects and music |
 | `server/` | Static file server that also runs rooms for local network play |

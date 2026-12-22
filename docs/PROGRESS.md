@@ -243,6 +243,17 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - [x] Padlock icon for locked choices; "flag" for a squad's marker in every hint, Settings and unlock names
 - [x] README: what counts as use of the free project corrected, screenshot retaken
 
+## Warbox 2.15 (the map maker)
+- [x] Map format: `src/sim/mapcode.js` turns a map into a text code and back, with a checksum and checks on every value; `src/sim/custommap.js` builds the playable map with the generator's region code, which moved to `src/sim/regions.js`
+- [x] Built-in maps unchanged: fingerprints of maps from 2.14.1 match for every type, size and symmetry
+- [x] Checks (`src/sim/mapcheck.js`): capitals, colours, land and sea routes between nations, harbours, towns nobody can reach
+- [x] Editor (`src/editor/`): brushes, fill, rivers, towns, capitals, camps, region settings, mirror mode, undo and redo, autosave; mouse, pen and touch
+- [x] Rules, problem list, test matches that return to the editor, custom maps in New game, saves that carry the map
+- [x] Sharing by link (up to 2,000 characters), file and text code; imports refused with a reason
+- [x] Multiplayer: the room keeps the map's code, sends it once to each player, and starts only when every player's build has the same fingerprint; rejoin and takeover keep the map
+- [x] No rank points on custom maps
+- [x] Tests: maps survive export and import, thousands of damaged or hostile codes, exact mirrors, replays from saves, an AI match to the end, every edit leaving a legal map, sharing, an online room in step, and a rejoin and takeover on a custom map
+
 ## Verification log
 - `npm test`: determinism, save/load continuation, mirror symmetry (18 maps), command validation (including trade), a four-AI match, an AI duel, the playout buffer under network jitter, and the server's turn and sanitizing logic.
 - Fairness, mirrored AI duels: 80 1v1 games before the economy changes (slot 1 won 41, slot 2 won 39; east side 43, west 37). After the trade and economy changes: 1v1 11 to 9 (median 12.3 min), 2v2 9 to 7 (median 9.7 min).

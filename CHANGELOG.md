@@ -2,6 +2,20 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.15: the map maker (December 2026)
+
+Map maker is new on the title screen. Paint a map with brushes for land, sea, hills, mountains, forest and rivers, in four sizes or by filling an area, and put towns, capitals and bandit camps where you want them. Each town sets its region's resource, Rich land and building slots, and the region borders redraw themselves from the towns as you go. Start from an empty sea, bare land or a generated map of any type and size; none of them wait for a rank. Undo goes back 200 steps, and every change is saved as you make it. The editor draws the map with the same art as a match, so what you paint is what you play on.
+
+Mirror mode repeats everything you do on the other side of the map, or on all four quarters, so both sides are exactly alike. A mirrored map for 2 or 4 nations can be played online: it shows up under My maps when you create a room. The map is sent to everyone who joins, each player's game builds it and reports back, and the match only starts once all of them have the same map.
+
+Each map has its own rules: a name and an intro, the nations with their colours, AI personalities, difficulty and alliances, the starting age, resources and army, the goal, and when Total War begins. All of it starts filled in, so a new map can be played without opening Rules.
+
+Problems lists what is wrong with a map in plain words, such as "Cobalt's capital can't be reached: mountains close it in.", and clicking a line takes you there. It checks roads, harbours and sea routes. A map with a serious problem can be saved but not played. Test starts a match on the map as it stands, and leaving the match brings you back to the editor.
+
+Your maps are in New game beside the built-in battlefields, and you can play as any of their nations. Share gives a link and a text code that hold the whole map, and a file to save; a map too big for a link says so. Maps from other people are checked from end to end before they are used. Matches on custom maps earn no rank points.
+
+Play again now works after a match that was loaded from a save on a freshly opened page. Saves from earlier versions still load, and the built-in maps come out exactly as before.
+
 ## Warbox 2.14.1: fits the screen (December 2026)
 
 The top bar now fits on small laptops and tablets. At 1024 px wide the age button stuck out of its card and the clock broke onto three lines, and on a tablet held upright the clock and buttons floated in the middle of the map. Between 1024 and 1279 px the income figures now sit under each stock; below that the age card takes a second row on the right. The hint strip along the bottom no longer runs under the minimap, and on narrower screens it drops the hints that don't fit instead of cutting one off halfway.

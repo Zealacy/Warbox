@@ -1,6 +1,6 @@
 {
   "name": "warbox",
-  "version": "2.14.1",
+  "version": "2.15",
   "private": true,
   "description": "Warbox: a war of nations fought in a toy box.",
   "type": "module",

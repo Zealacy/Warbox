@@ -249,6 +249,3 @@ export function findCode(textIn) {
   const joined = /^WBM\d{1,4}-[A-Za-z0-9_\-\s]*/.exec(s.slice(at))[0].replace(/\s+/g, '');   // a chat broke the code over several lines
   return joined.length <= MAP_LIMITS.code && good(joined) ? joined : plain;
 }
-
-// A short name for exactly this map, the same on every machine.
-export const mapId = code => hashString(code).toString(36);
