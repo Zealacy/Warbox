@@ -1,5 +1,5 @@
 // Game state creation, serialization and checksums.
-// The map is regenerated from its options on load, so saves stay small.
+// The map is regenerated from its options on load, so saves stay small. A custom map's options hold its whole code.
 import { makeRng, warm } from '../core/rng.js';
 import { hashNumbers } from '../core/util.js';
 import { generateMap } from './mapgen.js';
@@ -29,6 +29,7 @@ export function blankState({ seed, map: mapOpts, mode, settings }) {
 
 export function attach(state, map) {
   state.map = map;
+  if (map.code) state.mapOpts = { custom: map.code, size: map.size, type: map.type, symmetry: map.symmetry, players: map.players };
   state.path = new Pathing(map);
   state.events = [];
   rebuildIndex(state);

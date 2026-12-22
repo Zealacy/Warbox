@@ -26,7 +26,7 @@ export const hooks = {
     for (const R of state.regions) {
       if (R.owner !== sq.n) continue;
       const M = state.map.regions[R.id], d = (M.cx - sq.x) ** 2 + (M.cy - sq.y) ** 2;
-      if (d < bd && !enemyNearTown(state, R, sq.n, 5)) { bd = d; best = { x: M.cx, y: M.cy + 1.2 * towardCentre(state.map, M)[1] }; }
+      if (d < bd && !enemyNearTown(state, R, sq.n, 5)) { bd = d; best = openSpot(state, M, 0, 1.2); }
     }
     const N = state.nations[sq.n];
     return best || (N && N.home) || null;
@@ -252,18 +252,19 @@ export function addNation(state, opts) {
 export function setCapital(state, n, rid) {
   const R = state.regions[rid], N = state.nations[n], M = state.map.regions[rid];
   R.owner = n; R.capital = true; R.level = 2; R.camp = false;
-  R.hp = R.mhp = KEEP.hp; N.capital = rid; N.home = { x: M.cx, y: M.cy + 1.4 * towardCentre(state.map, M)[1] };
+  R.hp = R.mhp = KEEP.hp; N.capital = rid; N.home = openSpot(state, M, 0, 1.4);
   state.terrVer++;
 }
 
 export function spawnCamps(state) {
   for (const R of state.regions) {
     if (!R.camp || R.owner) continue;
-    const M = state.map.regions[R.id], [sx, sy] = towardCentre(state.map, M);
+    const M = state.map.regions[R.id], sy = towardCentre(state.map, M)[1];
     const hold = M.slots === 3;   // a stronghold (three building slots) is held by the biggest band
     const roles = hold ? ['line', 'ranged', 'line'] : M.rich ? ['line', 'ranged'] : M.campArchers ? ['ranged', 'line'] : ['line'];
     roles.forEach((role, k) => {
-      const sq = spawnSquad(state, 0, role, M.cx + (k - (roles.length - 1) / 2) * 2.2 * sx, M.cy + 0.8 * sy, { bandit: true, camp: R.id, size: role === 'line' ? (M.rich || hold ? 8 : 6) : hold ? 6 : 5, fx: 0, fy: sy });
+      const at = openSpot(state, M, (k - (roles.length - 1) / 2) * 2.2, 0.8);
+      const sq = spawnSquad(state, 0, role, at.x, at.y, { bandit: true, camp: R.id, size: role === 'line' ? (M.rich || hold ? 8 : 6) : hold ? 6 : 5, fx: 0, fy: sy });
       sq.order.fx = 0; sq.order.fy = sy;
     });
   }
@@ -271,6 +272,21 @@ export function spawnCamps(state) {
 
 // unit placement offsets point toward the map centre, so mirrored starts get mirrored layouts
 export function towardCentre(map, M) { return [M.cx < map.w / 2 ? 1 : -1, M.cy < map.h / 2 ? 1 : -1]; }
+
+// The spot ox across and oy towards the map's middle from a town. On a custom map, where a town may stand right on the
+// shore or under a cliff, it is the nearest tile that can be walked to from the town, found the same way on both sides
+// of a mirrored map.
+export function openSpot(state, M, ox, oy) {
+  const [sx, sy] = towardCentre(state.map, M), P = state.path, home = P.tileAt(M.cx, M.cy);
+  const on = (a, b) => P.same(P.tileAt(M.cx + a * sx, M.cy + b * sy), home);
+  if (!state.map.code || on(ox, oy)) return { x: M.cx + ox * sx, y: M.cy + oy * sy };
+  let best = [0, 0], bd = Infinity;
+  for (let b = -8; b <= 8; b++) for (let a = -8; a <= 8; a++) {
+    const d = (a - ox) * (a - ox) + (b - oy) * (b - oy);
+    if (d < bd && on(a, b)) { bd = d; best = [a, b]; }
+  }
+  return { x: M.cx + best[0] * sx, y: M.cy + best[1] * sy };
+}
 
 export function setWar(state, a, b, on) {
   if (!state.war[a * NATION_SLOTS + b] !== !on) history(state).ev.push([state.tick, on ? 'war' : 'peace', a, b]);
@@ -393,8 +409,8 @@ function tickRegion(state, R) {
     const q = R.queue[0];
     if (--q.left <= 0) {
       R.queue.shift();
-      const [sx, sy] = towardCentre(state.map, M);
-      const sq = spawnSquad(state, R.owner, q.role, M.cx + 0.6 * sx, M.cy + 1.6 * sy, { home: R.id, fx: 0, fy: sy });
+      const at = openSpot(state, M, 0.6, 1.6);
+      const sq = spawnSquad(state, R.owner, q.role, at.x, at.y, { home: R.id, fx: 0, fy: towardCentre(state.map, M)[1] });
       N.stats.trained++;
       hooks.event(state, { type: 'recruited', n: R.owner, x: M.cx, y: M.cy, role: q.role, sq: sq.id });
       if (N.rally) orderSquads(state, [sq], N.rally.x, N.rally.y, 'attack');
@@ -421,8 +437,8 @@ function tickRegion(state, R) {
   if (R.militiaCd > 0) R.militiaCd--;
   else if (enemyClose && (R.level >= 2 || R.capital)) {
     const size = militiaSize(state, R.owner, R.capital);
-    const [sx, sy] = towardCentre(state.map, M);
-    const sq = spawnSquad(state, R.owner, 'line', M.cx - 0.5 * sx, M.cy + 1.2 * sy, { militia: true, home: R.id, size, fx: 0, fy: sy });
+    const at = openSpot(state, M, -0.5, 1.2);
+    const sq = spawnSquad(state, R.owner, 'line', at.x, at.y, { militia: true, home: R.id, size, fx: 0, fy: towardCentre(state.map, M)[1] });
     R.militiaCd = Math.round(militiaCooldown(state, R.owner, R.capital) * TICK_RATE);
     const foe = nearestHostile(state, R.owner, M.cx, M.cy, 8, null);
     if (foe) orderSquads(state, [sq], foe.x, foe.y, 'attack');
@@ -439,7 +455,7 @@ function tickRegion(state, R) {
       for (const [k, v] of Object.entries(full)) c[k] = Math.ceil(v / sq.size * REINFORCE.costShare);
       if (!canAfford(N, c)) continue;
       const slot = freeSlot(sq); if (slot < 0) continue;
-      pay(N, c); const s = addSoldier(state, sq, slot); s.x = s.px = M.cx; s.y = s.py = M.cy + 0.5 * towardCentre(state.map, M)[1];
+      pay(N, c); const s = addSoldier(state, sq, slot), at = openSpot(state, M, 0, 0.5); s.x = s.px = at.x; s.y = s.py = at.y;
       hooks.event(state, { type: 'reinforce', n: R.owner, x: M.cx, y: M.cy });
       break;
     }
@@ -514,6 +530,12 @@ export function strengthen(state, N, change) {
   }
   for (const R of state.regions) if (R.owner === N.id && R.mhp > 0) { const k = R.capital ? 1 : 0, r = w1[k] / w0[k]; R.mhp *= r; R.hp *= r; }
   for (const q of state.squads) if (q.n === N.id && !q.militia && !q.bandit) q.size += x1[ROLE_ORDER.indexOf(q.role)] - x0[ROLE_ORDER.indexOf(q.role)];
+}
+
+// A nation that starts the match in a later age, with that age's doctrine still to choose.
+export function startAge(state, N, age) {
+  strengthen(state, N, () => { N.age = age; });
+  N.pending = DOCTRINES[age] ? age : null;
 }
 
 export function completeAge(state, N) {

@@ -1,11 +1,11 @@
 // npm test: the checks that must always hold. Takes about a minute and a half.
-//   determinism · save/load · fair mirrored maps · command validation · ages and doctrines · AI matches · network playout · online rooms · multiplayer server
+//   determinism · save/load · fair mirrored maps · custom maps · command validation · ages and doctrines · AI matches · network playout · online rooms · multiplayer server
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createMatch, step } from '../src/sim/sim.js';
 import { serialize, deserialize, checksum, STATE_VERSION } from '../src/sim/state.js';
-import { mirrorsOf } from '../src/sim/mapgen.js';
+import { mirrorsOf } from '../src/sim/regions.js';
 import { validate } from '../src/sim/commands.js';
 import { atWar, spawnSquad, unitHp } from '../src/sim/units.js';
 import { TICK_RATE, ECON_YIELD, LEVEL_MULT, HARBOUR_YIELD, ALLIANCE, AGES, AGE_PERKS, DOCTRINES, DOCTRINE, DOCTRINE_NEXT, DOCTRINE_KINDS,
@@ -18,6 +18,7 @@ import { CloudConnection, NET } from '../src/net/cloud.js';
 import { FakeRealtime } from './fake_realtime.mjs';
 import { doctrineFit } from '../src/sim/ai_match.js';
 import { looksOf, rankOf } from '../src/client/profile.js';
+import { mapChecks } from './maps.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let failed = 0;
@@ -79,6 +80,8 @@ await check('multiplayer maps are exact mirrors', () => {
   }
   return `${maps} maps`;
 });
+
+await mapChecks(check, assert);
 
 await check('a few regions hold two or three buildings; farms, mills and markets grow with the town', () => {
   // slots: one bandit stronghold with three (two on Large and in multiplayer, three on Huge), three to six contested regions with two

@@ -1,11 +1,11 @@
 // Deterministic world generation: terrain, regions, adjacency, town sites, starts and bandit camps.
-// Pure function of (seed, options), so saves and multiplayer only need to store those.
-import { T, MOVE_COST, MAP_SIZES, MAP_TYPES, BANDITS, ISLANDS, BOATS, SLOTS } from '../config.js';
+// Pure function of (seed, options), so saves and multiplayer only need to store those. A custom map's options carry
+// its whole map code (see mapcode.js), which is built instead.
+import { T, MOVE_COST, MAP_SIZES, MAP_TYPES, BANDITS, ISLANDS, SLOTS } from '../config.js';
 import { hashString, makeRng, warm, next, shuffle, lattice } from '../core/rng.js';
 import { smooth } from '../core/util.js';
-
-const PREFIX = ['Oak', 'Ash', 'Elm', 'Briar', 'Stone', 'Iron', 'Gold', 'Mill', 'Fox', 'Wolf', 'Raven', 'Thorn', 'Bramble', 'Copper', 'Salt', 'Mist', 'Hollow', 'Amber', 'Frost', 'Red', 'Green', 'Black', 'White', 'Glen', 'Marsh', 'Cedar', 'Pine', 'Wheat', 'Barley', 'Clover', 'Hazel', 'Rook', 'Lark', 'Wren', 'Kestrel', 'Badger', 'Heron', 'Bell', 'Cinder', 'Dun', 'Fern', 'Gorse', 'Holly', 'Kettle', 'Lyn', 'Moss', 'Nettle', 'Otter', 'Pebble', 'Quill', 'Rush', 'Sedge', 'Tansy', 'Umber', 'Willow', 'Yarrow'];
-const SUFFIX = ['vale', 'ford', 'field', 'wood', 'ridge', 'moor', 'ton', 'stead', 'brook', 'hollow', 'mere', 'fell', 'gate', 'haven', 'march', 'by', 'wick', 'combe', 'dale', 'hurst', 'shire', 'crag', 'reach', 'bury', 'low', 'den', 'ley'];
+import { PREFIX, SUFFIX, mirrorsOf, growRegions, mirrorLabels, landNeighbours, terrainType, regionHops, seaData } from './regions.js';
+import { customMap } from './custommap.js';
 
 function valueNoise(s, x, y) {
   const xi = Math.floor(x), yi = Math.floor(y);
@@ -23,14 +23,8 @@ function quantile(values, q) {
   return a[Math.min(a.length - 1, Math.max(0, Math.floor(q * a.length)))];
 }
 
-export function mirrorsOf(i, w, h, symmetry) {
-  const x = i % w, y = (i / w) | 0;
-  if (symmetry === 'rot180') return [(h - 1 - y) * w + (w - 1 - x)];
-  if (symmetry === 'mirror4') return [y * w + (w - 1 - x), (h - 1 - y) * w + x, (h - 1 - y) * w + (w - 1 - x)];
-  return [];
-}
-
 export function generateMap(opts) {
+  if (opts.custom) return customMap(opts.custom);
   for (let attempt = 0; attempt < 30; attempt++) {
     const m = tryGenerate(opts, attempt);
     if (m) return m;
@@ -117,30 +111,9 @@ function tryGenerate({ seed, size = 'medium', type = 'continent', symmetry = nul
     } else if (far(i, seeds)) seeds.push(i);
   }
   const region = new Int16Array(n).fill(-1);
-  const queue = new Int32Array(n); let qh = 0, qt = 0;
-  seeds.forEach((sd, k) => { region[sd] = k; queue[qt++] = sd; });
-  while (qh < qt) {
-    const i = queue[qh++], x = i % w;
-    for (const j of [i - w, i + 1, i + w, i - 1]) {
-      if (j < 0 || j >= n || (j === i + 1 && x === w - 1) || (j === i - 1 && x === 0)) continue;
-      if (region[j] !== -1 || tiles[j] <= T.WATER) continue;
-      region[j] = region[i]; queue[qt++] = j;
-    }
-  }
-  // seeds were pushed in mirror groups, so label g*gs+k is the k-th mirror of group g: every tile takes the
-  // mirrored label of its orbit's canonical tile, which makes the regions exactly symmetric
-  const symLabels = () => {
-    if (!symmetry) return;
-    const gs = symmetry === 'rot180' ? 2 : 4, out = new Int16Array(region);
-    for (let t = 0; t < n; t++) {
-      if (region[t] < 0) continue;
-      const ms = mirrorsOf(t, w, h, symmetry); let c = t, op = 0;
-      ms.forEach((m, k) => { if (m < c) { c = m; op = k + 1; } });
-      const rc = region[c]; if (rc < 0) continue;
-      out[t] = rc - (rc % gs) + ((rc % gs) ^ op);
-    }
-    region.set(out);
-  };
+  seeds.forEach((sd, k) => { region[sd] = k; });
+  growRegions(region, seeds, i => tiles[i] > T.WATER, w, h);
+  const symLabels = () => mirrorLabels(region, symmetry, w, h);   // seeds were pushed in mirror groups
   symLabels();
   // merge regions with too little usable land into their longest neighbour
   for (let pass = 0; pass < 3; pass++) {
@@ -164,19 +137,13 @@ function tryGenerate({ seed, size = 'medium', type = 'continent', symmetry = nul
   const remap = new Map(); const regions = [];
   for (let i = 0; i < n; i++) {
     const r = region[i]; if (r < 0) continue;
-    if (!remap.has(r)) { remap.set(r, regions.length); regions.push({ id: regions.length, tiles: 0, passable: 0, sx: 0, sy: 0, forest: 0, hills: 0, mountain: 0, open: 0, adjSet: new Set() }); }
+    if (!remap.has(r)) { remap.set(r, regions.length); regions.push({ id: regions.length, tiles: 0, passable: 0, sx: 0, sy: 0, forest: 0, hills: 0, mountain: 0, open: 0 }); }
     const R = regions[remap.get(r)]; region[i] = R.id; R.tiles++;
     const t = tiles[i];
     if (t === T.MOUNTAIN) R.mountain++; else { R.passable++; R.sx += i % w; R.sy += (i / w) | 0; if (t === T.FOREST) R.forest++; else if (t === T.HILLS) R.hills++; else R.open++; }
   }
   if (regions.length < Math.max(6, players * 3)) return null;
-  for (let i = 0; i < n; i++) {
-    if (!passable(i)) continue; const x = i % w;
-    for (const j of [i + 1, i + w]) {
-      if (j >= n || (j === i + 1 && x === w - 1) || !passable(j)) continue;
-      if (region[i] !== region[j]) { regions[region[i]].adjSet.add(region[j]); regions[region[j]].adjSet.add(region[i]); }
-    }
-  }
+  const adj = landNeighbours(region, regions.length, passable, w, h);
   // town site: the open passable tile nearest the centroid
   for (const R of regions) {
     if (!R.passable) return null;
@@ -191,9 +158,8 @@ function tryGenerate({ seed, size = 'medium', type = 'continent', symmetry = nul
       if (dd < bd) { bd = dd; best = i; }
     }
     R.town = best; R.cx = best % w + 0.5; R.cy = ((best / w) | 0) + 0.5;
-    const wood = R.forest / R.passable, gold = (R.hills + R.mountain * 0.6) / R.passable;
-    R.type = wood >= 0.42 ? 'wood' : gold >= 0.3 ? 'gold' : 'food';
-    R.adj = [...R.adjSet].sort((a, b) => a - b); delete R.adjSet; delete R.sx; delete R.sy;
+    R.type = terrainType(R);
+    R.adj = adj[R.id]; delete R.sx; delete R.sy;
   }
   if (symmetry) {
     const done = new Set();
@@ -354,17 +320,6 @@ function assignSlots(regions, starts, symmetry, size, w, h, sea) {
   pick(symmetry === 'rot180' ? 2 : symmetry ? 1 : SLOTS.contested[key], 2, () => true);
 }
 
-function regionHops(regions, starts, sea = false) {
-  const hop = new Array(regions.length).fill(99), q = [...starts];
-  for (const s of starts) hop[s] = 0;
-  while (q.length) {
-    const r = q.shift();
-    for (const a of regions[r].adj) if (hop[a] > hop[r] + 1) { hop[a] = hop[r] + 1; q.push(a); }
-    if (sea) for (const a of regions[r].seaAdj) if (hop[a] > hop[r] + 2) { hop[a] = hop[r] + 2; q.push(a); }   // a sea crossing counts double
-  }
-  return hop;
-}
-
 function pickStarts(regions, players, symmetry, w, h, region, rng, sea = false) {
   // on an archipelago a start needs an island of at least two regions; a lone region is too cramped
   const islandSize = new Map(); for (const r of regions) islandSize.set(r.island, (islandSize.get(r.island) || 0) + 1);
@@ -472,72 +427,4 @@ function sealIslandPockets(tiles, w, h) {
     sizes.push(size); wet.push(shore);
   }
   for (let i = 0; i < n; i++) if (comp[i] >= 0 && (!wet[comp[i]] || sizes[comp[i]] < ISLANDS.minIsland * 0.6)) tiles[i] = T.MOUNTAIN;
-}
-
-// ------------------------------------------------------------ sea data (every map type)
-// Water bodies big enough for boats; for each coastal region a pier (the shore tile nearest its town) and a dock (the
-// water beside it); the island each region stands on; and regions facing each other across a narrow strait.
-function seaData(tiles, region, regions, w, h, symmetry) {
-  const n = w * h, passable = i => MOVE_COST[tiles[i]] > 0;
-  const canon = i => symmetry ? Math.min(i, ...mirrorsOf(i, w, h, symmetry)) : i;
-  const nb4 = (i, f) => { const x = i % w; if (x > 0) f(i - 1); if (x < w - 1) f(i + 1); if (i >= w) f(i - w); if (i < n - w) f(i + w); };
-  // water bodies
-  const body = new Int32Array(n).fill(-1), bodySize = [];
-  for (let i = 0; i < n; i++) {
-    if (tiles[i] > T.WATER || body[i] >= 0) continue;
-    const id = bodySize.length, st = [i]; let size = 0; body[i] = id;
-    while (st.length) { const k = st.pop(); size++; nb4(k, j => { if (tiles[j] <= T.WATER && body[j] < 0) { body[j] = id; st.push(j); } }); }
-    bodySize.push(size);
-  }
-  const sea = i => i >= 0 && tiles[i] <= T.WATER && bodySize[body[i]] >= BOATS.minSea;
-  // islands: passable land joined by passable land
-  const island = new Int32Array(n).fill(-1); let islands = 0;
-  for (let i = 0; i < n; i++) {
-    if (!passable(i) || island[i] >= 0) continue;
-    const id = islands++, st = [i]; island[i] = id;
-    while (st.length) { const k = st.pop(); nb4(k, j => { if (passable(j) && island[j] < 0) { island[j] = id; st.push(j); } }); }
-  }
-  // piers and docks
-  for (const R of regions) { R.pier = -1; R.dock = -1; R.seaAdj = []; R.island = -1; R._pd = Infinity; R._pc = Infinity; }
-  for (let i = 0; i < n; i++) {
-    const r = region[i]; if (r < 0 || !passable(i)) continue;
-    const R = regions[r];
-    if (R.island < 0) R.island = island[R.town];
-    let wet = false; nb4(i, j => { if (sea(j)) wet = true; });
-    if (!wet) continue;
-    const x = i % w, y = (i / w) | 0, ex = x + 0.5 - R.cx, ey = y + 0.5 - R.cy, d = ex * ex + ey * ey, c = canon(i);
-    if (d < R._pd || (d === R._pd && c < R._pc)) { R._pd = d; R._pc = c; R.pier = i; }
-  }
-  const openness = j => { let c = 0; const x = j % w; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, k = j + dy * w + dx; if (xx >= 0 && xx < w && k >= 0 && k < n && tiles[k] <= T.WATER) c++; } return c; };
-  for (const R of regions) {
-    delete R._pd; delete R._pc;
-    if (R.pier < 0) continue;
-    let best = -1, bo = -1, bc = Infinity;
-    nb4(R.pier, j => { if (!sea(j)) return; const o = openness(j), c = canon(j); if (o > bo || (o === bo && c < bc)) { bo = o; bc = c; best = j; } });
-    R.dock = best;
-  }
-  // neighbours across the sea: a short sail (BOATS.strait water tiles) from one region's shore to another's
-  const dist = new Int16Array(n).fill(-1);
-  for (const R of regions) {
-    if (R.pier < 0) continue;
-    const q = [], touched = [];
-    for (let i = 0; i < n; i++) {
-      if (region[i] !== R.id || !passable(i)) continue;
-      nb4(i, j => { if (sea(j) && dist[j] < 0) { dist[j] = 1; q.push(j); touched.push(j); } });
-    }
-    const found = new Set();
-    for (let k = 0; k < q.length; k++) {
-      const i = q[k];
-      nb4(i, j => {
-        if (passable(j)) { const o = region[j]; if (o >= 0 && o !== R.id && !R.adj.includes(o)) found.add(o); return; }
-        if (dist[i] < BOATS.strait && sea(j) && dist[j] < 0) { dist[j] = dist[i] + 1; q.push(j); touched.push(j); }
-      });
-    }
-    for (const j of touched) dist[j] = -1;
-    R.seaAdj = [...found].sort((a, b) => a - b);
-  }
-  // keep the relation symmetric (a strait is as wide from either side)
-  for (const R of regions) for (const o of R.seaAdj) if (!regions[o].seaAdj.includes(R.id)) { regions[o].seaAdj.push(R.id); regions[o].seaAdj.sort((a, b) => a - b); }
-  const mask = new Uint8Array(n); for (let i = 0; i < n; i++) if (sea(i)) mask[i] = 1;
-  return mask;   // 1 = water a boat can sail on
 }
