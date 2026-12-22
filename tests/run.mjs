@@ -22,8 +22,10 @@ import { mapChecks } from './maps.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let failed = 0;
+let count = 0;
 async function check(name, fn) {
   if (process.env.ONLY && !name.includes(process.env.ONLY)) return;   // ONLY=boats npm test: just the checks named so
+  if (process.env.PART) { const [a, b] = process.env.PART.split('/').map(Number); if (count++ % b !== a - 1) return; }   // PART=1/4: every fourth check, to run four parts side by side
   const t0 = Date.now();
   try { const note = await fn(); console.log(`  ok   ${name}${note ? ' · ' + note : ''} (${((Date.now() - t0) / 1000).toFixed(1)} s)`); }
   catch (e) { failed++; console.log(`  FAIL ${name}\n       ${e && e.stack ? e.stack.split('\n').slice(0, 3).join('\n       ') : e}`); }

@@ -46,9 +46,20 @@ export function createMatch({ seed, mode = 'sp', size = 'medium', type = 'contin
     // online the clock still runs out, as long after Total War as it does on a built-in map
     if (mode === 'mp' && rules.war) state.settings.limitAt += (rules.war * 60 - TOTAL_WAR.multiplayerAt) * TICK_RATE;
   }
+  return setOut(state, players, startOrder);
+}
+
+// The first moment of a match on a map that is still being made: the capitals placed so far, their armies and the bandits.
+export function previewMatch(map) {
+  const state = blankState({ seed: 'preview', mode: 'sp', built: map, settings: {} });
+  return setOut(state, map.nations.map(N => ({ color: N.color })), null);
+}
+
+function setOut(state, players, startOrder) {
+  const { map, mode } = state, rules = map.rules;
   players.forEach((p, k) => {
     const N = addNation(state, { name: p.name || NAMES[k], color: p.color ?? (k + 1), team: p.team ?? k + 1, human: p.human, ai: p.ai ? initAI(p.ai) : null });
-    setCapital(state, N.id, map.starts[startOrder ? startOrder[k] : k]);
+    const start = map.starts[startOrder ? startOrder[k] : k]; if (start >= 0) setCapital(state, N.id, start);   // (only a preview may lack one)
   });
   // everyone starts at war in multiplayer; in single player nations start at peace and declare war for reasons
   for (const A of state.nations) for (const B of state.nations) {
@@ -63,7 +74,7 @@ export function createMatch({ seed, mode = 'sp', size = 'medium', type = 'contin
   spawnCamps(state);
   // a starting guard at each capital
   for (const N of state.nations) {
-    if (N.id === 0) continue;
+    if (N.id === 0 || N.capital < 0) continue;
     const M = map.regions[N.capital], [sx, sy] = towardCentre(map, M);
     if (rules) { startArmy(state, N, M, rules.army); continue; }
     spawnSquad(state, N.id, 'line', M.cx - 1.4 * sx, M.cy + 1.8 * sy, { home: N.capital, fx: 0, fy: sy });

@@ -2,7 +2,7 @@
 // Positions are interpolated between simulation ticks so movement is smooth at any frame rate.
 import { NATION_COLORS, ROLES, TICK_RATE, BOATS } from '../config.js';
 import { INK, CREAM, RUG, rgba, shade } from './palette.js';
-import { TILE, MARGIN, renderPlate, renderTerritory, paintBoard, paintTerritory, setColorTable } from './terrain.js';
+import { TILE, MARGIN, renderPlate, renderTerritory, paintBoard, paintTerritory, setColorTable, mapChanges } from './terrain.js';
 import { UnitSprites, PX, roleGlyph } from './sprites.js';
 import { Particles } from './particles.js';
 import { drawTown, TownSprites } from './towns.js';
@@ -27,6 +27,7 @@ export class Renderer {
     this.territoryCanvas = null;
     this.terrVer = -1;
     this.shake = 0;
+    this.pad = { l: 0, r: 0, t: 0, b: 0 };   // pixels of the view covered by trays the board should keep clear of (the map maker)
     this.resize();
   }
 
@@ -48,10 +49,43 @@ export class Renderer {
     this.fitCamera();
   }
 
+  // Swaps in a changed version of the map, of the same size, and paints again only what differs (the map maker).
+  changeMap(map, state, colorOf) {
+    const owners = state.regions.map(r => r.owner), was = this.owners || [], wasColour = this.colorOf;
+    const { board, borders } = mapChanges(this.map, map, r => wasColour[was[r]] || 0, r => colorOf[owners[r]] || 0);
+    this.map = map; this.colorOf = colorOf; setColorTable(colorOf);
+    this.owners = owners; this.terrVer = this.terrPainted = state.terrVer; this.terrDirty = this.territoryCanvas ? [] : null; this.regionBoxes = null;
+    // one window of a canvas that shows the board at k pixels to a plate pixel, from (ox, oy)
+    const window = (c, k, ox, oy, [x0, y0, x1, y1], clear, paint) => {
+      const g = c.getContext('2d'); g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+      const a = Math.floor(x0 * TILE * k - ox), b = Math.floor(y0 * TILE * k - oy), w = Math.ceil((x1 + 1) * TILE * k - ox) - a, h = Math.ceil((y1 + 1) * TILE * k - oy) - b;
+      if (a < c.width && b < c.height && a + w > 0 && b + h > 0) {
+        g.beginPath(); g.rect(a, b, w, h); g.clip(); if (clear) g.clearRect(a, b, w, h);
+        g.setTransform(k, 0, 0, k, -ox, -oy); paint(g);
+      }
+      g.restore();
+    };
+    const ground = r => g => paintBoard(g, map, r[0] * TILE - 1, r[1] * TILE - 1, (r[2] + 1) * TILE + 1, (r[3] + 1) * TILE + 1);
+    const lines = (r, k) => g => paintTerritory(g, map, owners, r[0] - MARGIN - 1, r[1] - MARGIN - 1, r[2] - MARGIN + 1, r[3] - MARGIN + 1, k);
+    for (const r of board) window(this.plate, 1, 0, 0, r, false, ground(r));
+    if (this.territoryCanvas) for (const r of borders) window(this.territoryCanvas, 1, 0, 0, r, true, lines(r, 1));
+    // the sharp chunks hold both: the ones on screen are mended, the rest are painted afresh when next seen
+    const lvl = this.chunkLvl, CS = 512, k = Math.min(1, 1.6 / (lvl / this.dpr));
+    this.oldChunks = null;
+    const [vx, vy] = this.toScreen(-MARGIN, -MARGIN), f = lvl ? this.cam.zoom * this.dpr / lvl : 0;
+    if (lvl) for (const [key, c] of this.chunks) {
+      const [i, j] = key.split(',').map(Number), x = vx * this.dpr + i * CS * f, y = vy * this.dpr + j * CS * f;
+      if (x > this.canvas.width || y > this.canvas.height || x + CS * f < 0 || y + CS * f < 0) { this.chunks.delete(key); continue; }
+      for (const r of borders.length ? [...board, ...borders] : board) window(c, lvl, i * CS, j * CS, r, false, g => { ground(r)(g); lines(r, k)(g); });
+    }
+    this._groundKey = '';
+  }
+
   fitCamera() {
     const m = this.map; if (!m) return;
-    this.cam.x = m.w / 2; this.cam.y = m.h / 2;
-    this.cam.zoom = Math.min(this.w / ((m.w + 2 * MARGIN) * TILE), this.h / ((m.h + 2 * MARGIN) * TILE)) * 0.98;
+    const { l, r, t, b } = this.pad;
+    this.cam.zoom = Math.min((this.w - l - r) / ((m.w + 2 * MARGIN) * TILE), (this.h - t - b) / ((m.h + 2 * MARGIN) * TILE)) * 0.98;
+    this.cam.x = m.w / 2 - (l - r) / 2 / this.ppt; this.cam.y = m.h / 2 - (t - b) / 2 / this.ppt;
     this.minZoom = this.cam.zoom * 0.9;
   }
 
@@ -73,11 +107,11 @@ export class Renderer {
   // edges stop at the screen's edges (with a little slack so the frame can be seen).
   clampCam() {
     const m = this.map; if (!m) return;
-    const p = this.ppt, fit = (c, size, view) => {
-      const half = view / 2 / p, lo = -MARGIN * 0.6 + half, hi = size + MARGIN * 0.6 - half;
-      return lo >= hi ? size / 2 : Math.max(lo, Math.min(hi, c));
+    const p = this.ppt, fit = (c, size, view, before, after) => {
+      const half = view / 2 / p, lo = -MARGIN * 0.6 + half - before / p, hi = size + MARGIN * 0.6 - half + after / p;
+      return lo >= hi ? size / 2 - (before - after) / 2 / p : Math.max(lo, Math.min(hi, c));
     };
-    this.cam.x = fit(this.cam.x, m.w, this.w); this.cam.y = fit(this.cam.y, m.h, this.h);
+    this.cam.x = fit(this.cam.x, m.w, this.w, this.pad.l, this.pad.r); this.cam.y = fit(this.cam.y, m.h, this.h, this.pad.t, this.pad.b);
   }
 
   // Turn simulation events into effects.

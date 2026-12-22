@@ -9,8 +9,9 @@ import { NATION_SLOTS, AGES, AGE_PERKS, DOCTRINE, ROLES } from '../config.js';
 
 export const STATE_VERSION = 5;
 
-export function blankState({ seed, map: mapOpts, mode, settings }) {
-  const map = generateMap(mapOpts);
+// `built`: a map that is ready already (the map maker's preview); otherwise it is made from its options.
+export function blankState({ seed, map: mapOpts, mode, settings, built = null }) {
+  const map = built || generateMap(mapOpts);
   const state = {
     version: STATE_VERSION, mode, seed: String(seed), mapOpts,
     tick: 0, rng: warm(makeRng(String(seed) + '/sim')), nextId: 1,

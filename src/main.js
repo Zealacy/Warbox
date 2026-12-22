@@ -20,7 +20,7 @@ class App {
     this.screens = new Screens(document.getElementById('screens'), this);
     this.settings = loadSettings();
     this.audio = new Audio(this.settings);
-    this.game = null;
+    this.game = null; this.editor = null;
     this.autosaveAt = 0;
     window.addEventListener('pointerdown', () => this.audio.unlock(), { once: false });
     window.addEventListener('keydown', () => this.audio.unlock());
@@ -38,7 +38,7 @@ class App {
 
   setSetting(k, v) { this.settings[k] = v; try { localStorage.setItem('warbox2-settings', JSON.stringify(this.settings)); } catch (e) { /* ignore */ } this.audio.apply(this.settings); }
 
-  stopGame() { if (this.game) { this.game.stop(); this.game = null; } this.hud.innerHTML = ''; }
+  stopGame() { if (this.editor) this.editor.close(); if (this.game) { this.game.stop(); this.game = null; } this.hud.innerHTML = ''; }
 
   run(state, me, opts = {}) {
     this.stopGame();
@@ -66,13 +66,14 @@ class App {
   // behind Settings the title battle stops wandering and shows the whole box, so a new chest or rug can be seen
   showWholeBox() { const g = this.game; if (g && g.attract) { g.drift = null; g.renderer.fitCamera(); } }
 
-  showTitle() {
-    this.stopGame();
-    const st = attractWorld();
-    this.run(st, -1, { attract: true });
-    this.screens.title();
+  // The battle behind the menus, unless it is already going.
+  showBattle() {
+    if (this.game && this.game.attract) return;
+    this.stopGame(); this.editor = null;
+    this.run(attractWorld(), -1, { attract: true });
     this.audio.music('title');
   }
+  showTitle() { this.stopGame(); this.showBattle(); this.screens.title(); }
 
   go(action, data = {}) {
     switch (action) {
@@ -81,6 +82,7 @@ class App {
       case 'start': this.startSingle(this.screens.setup); break;
       case 'tutorial': import('./ui/tutorial.js').then(m => m.startTutorial(this)); break;
       case 'mp': import('./net/lobby.js').then(m => m.openLobby(this)); break;
+      case 'maps': import('./ui/maps.js').then(m => m.openMaps(this)); break;
       case 'load': this.screens.load(false); break;
       case 'settings': this.screens.settings(this.settings); this.showWholeBox(); break;
       case 'loadSlot': {

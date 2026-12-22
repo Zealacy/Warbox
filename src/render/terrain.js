@@ -25,8 +25,10 @@ const CROPS = [['#efcc5c', '#d9b043'], ['#a6d35e', '#86b94a'], ['#c49563', '#a97
 const SNOW_SHADE = '#d2ddef';
 
 // ------------------------------------------------------------------ preparation, once per map
+// `old` is the preparation of an earlier version of the same map, from the map maker. Its pictures of the water and the
+// ground are changed in place, only where the two versions differ, and belong to the new version from then on.
 const prepared = new WeakMap();
-export function prepare(map) {
+export function prepare(map, old = null) {
   let P = prepared.get(map); if (P) return P;
   const { w, h, tiles } = map, seed = (map.seed.length * 7919 + w * 31 + h) >>> 0;
   const rnd = (x, y, k = 0) => lattice(seed + k * 101, x, y);
@@ -55,30 +57,41 @@ export function prepare(map) {
       const j = ny * pw + nx; if (pd[j] > pd[i] + 1) { pd[j] = pd[i] + 1; pq.push(j); }
     }
   }
+  const deeper = old ? patches(pw, ph, (i, mark) => { if (pd[i] !== old.pd[i]) mark(3, 3, 3, 3); }) : null;
   const tiny = document.createElement('canvas'); tiny.width = pw; tiny.height = ph;
   { const g = tiny.getContext('2d'), img = g.createImageData(pw, ph), last = WATER_RAMP.length - 1;
     for (let i = 0; i < pw * ph; i++) { const c = hex(WATER_RAMP[Math.min(last, Math.max(0, pd[i] - 1))]); img.data.set([c[0], c[1], c[2], 255], i * 4); }
     g.putImageData(img, 0, 0); }
   // scaled up once to eight pixels a tile and softened, so the depths blend without the streaks of a stretched grid
-  const water = document.createElement('canvas'); water.width = pw * 8; water.height = ph * 8;
-  { const g = water.getContext('2d'); g.fillStyle = RUG.color; g.fillRect(0, 0, water.width, water.height);
+  const water = old ? old.water : document.createElement('canvas'); if (!old) { water.width = pw * 8; water.height = ph * 8; }
+  for (const [x0, y0, x1, y1] of deeper || [[0, 0, pw - 1, ph - 1]]) {
+    const g = water.getContext('2d'); g.save(); g.beginPath(); g.rect(x0 * 8, y0 * 8, (x1 - x0 + 1) * 8, (y1 - y0 + 1) * 8); g.clip();
+    g.fillStyle = RUG.color; g.fillRect(0, 0, water.width, water.height);
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.filter = 'blur(5px)';
-    g.drawImage(tiny, -1, -1, water.width + 2, water.height + 2); g.filter = 'none'; }
+    g.drawImage(tiny, -1, -1, water.width + 2, water.height + 2); g.restore();
+  }
   // four pixels per tile of mottled ground colour, also scaled up smoothly so terrain types blend at their edges
-  const S = 4, ground = document.createElement('canvas'); ground.width = w * S; ground.height = h * S;
-  { const g = ground.getContext('2d'), img = g.createImageData(w * S, h * S);
-    for (let py = 0; py < h * S; py++) for (let px = 0; px < w * S; px++) {
-      const x = (px / S) | 0, y = (py / S) | 0, t = tiles[y * w + x];
-      const c = hex(isLand(t) ? GROUND[t] : GROUND[T.SAND]);
+  const S = 4, ground = old ? old.ground : document.createElement('canvas'); if (!old) { ground.width = w * S; ground.height = h * S; }
+  const colour = Array.from({ length: 7 }, (_, t) => hex(isLand(t) ? GROUND[t] : GROUND[T.SAND]));
+  for (const [x0, y0, x1, y1] of old ? patches(w, h, (i, mark) => { if (tiles[i] !== old.tiles[i]) mark(0, 0, 0, 0); }) : [[0, 0, w - 1, h - 1]]) {
+    const g = ground.getContext('2d'), iw = (x1 - x0 + 1) * S, img = g.createImageData(iw, (y1 - y0 + 1) * S);
+    for (let py = y0 * S; py < (y1 + 1) * S; py++) for (let px = x0 * S; px < (x1 + 1) * S; px++) {
+      const x = (px / S) | 0, y = (py / S) | 0, c = colour[tiles[y * w + x]];
       const n = (rnd(px, py, 3) - 0.5) * 0.05 + (rnd(x >> 1, y >> 1, 4) - 0.5) * 0.07;
-      const k = (py * w * S + px) * 4;
+      const k = ((py - y0 * S) * iw + px - x0 * S) * 4;
       img.data[k] = clamp(c[0] * (1 + n)); img.data[k + 1] = clamp(c[1] * (1 + n)); img.data[k + 2] = clamp(c[2] * (1 + n)); img.data[k + 3] = 255;
     }
-    g.putImageData(img, 0, 0); }
+    g.putImageData(img, x0 * S, y0 * S);
+  }
 
-  // towns keep their yards clear of trees
-  const towns = map.regions.map(R => [R.cx, R.cy]);
-  const nearTown = (x, y, ax = 2.3, ay = 1.6) => towns.some(([cx, cy]) => { const dx = (x - cx) / ax, dy = (y - cy) / ay; return dx * dx + dy * dy < 1; });
+  // towns keep their yards clear of trees (looked up by squares of 4 tiles, wider than any yard)
+  const yards = new Map(), yard = (x, y) => (y + 9) * 1000 + x + 9;
+  for (const R of map.regions) { const k = yard(R.cx >> 2, R.cy >> 2); if (yards.has(k)) yards.get(k).push(R); else yards.set(k, [R]); }
+  const nearTown = (x, y, ax = 2.3, ay = 1.6) => {
+    const bx = Math.floor(x / 4), by = Math.floor(y / 4);
+    for (let j = by - 1; j <= by + 1; j++) for (let i = bx - 1; i <= bx + 1; i++) for (const R of yards.get(yard(i, j)) || []) { const dx = (x - R.cx) / ax, dy = (y - R.cy) / ay; if (dx * dx + dy * dy < 1) return true; }
+    return false;
+  };
 
   // decorations, each with an anchor on the ground (plate pixels), sorted back to front
   const items = [];
@@ -137,9 +150,55 @@ export function prepare(map) {
   kept.sort((a, b) => a.y - b.y);
   const fieldMap = new Map(fields.map(f => [f.y * w + f.x, f]));
 
-  P = { w, h, tiles, land, L, dist, water, ground, items: kept, ys: Float64Array.from(kept, it => it.y), fields: fieldMap, rnd };
+  P = { w, h, tiles, land, L, dist, pd, water, ground, items: kept, ys: Float64Array.from(kept, it => it.y), fields: fieldMap, rnd };
   prepared.set(map, P);
   return P;
+}
+
+// ------------------------------------------------------------------ changes (the map maker)
+// Rectangles [x0, y0, x1, y1] that together cover every marked tile of a w x h grid. `each(i, mark)` looks at tile i and
+// may mark it with some tiles to its left, above, to its right and below.
+function patches(w, h, each) {
+  const on = new Uint8Array(w * h), B = 8, out = [];
+  for (let i = 0; i < w * h; i++) each(i, (l, t, r, b) => {
+    const x = i % w, y = (i / w) | 0;
+    for (let yy = Math.max(0, y - t); yy <= Math.min(h - 1, y + b); yy++) on.fill(1, yy * w + Math.max(0, x - l), yy * w + Math.min(w - 1, x + r) + 1);
+  });
+  for (let by = 0; by < h; by += B) {
+    let last = null;
+    for (let bx = 0; bx < w; bx += B) {
+      let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+      for (let y = by; y < Math.min(h, by + B); y++) for (let x = bx; x < Math.min(w, bx + B); x++) if (on[y * w + x]) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      if (x1 < 0) { last = null; continue; }
+      if (last && last[2] === x0 - 1) { last[1] = Math.min(last[1], y0); last[2] = x1; last[3] = Math.max(last[3], y1); } else out.push(last = [x0, y0, x1, y1]);
+    }
+  }
+  return out;
+}
+
+// What stands on each tile and what grows there, as one number to compare.
+const KINDS = ['tree', 'pine', 'bush', 'hill', 'peak', 'rocks', 'logs', 'ore'];
+function looksOfTiles(P) {
+  if (P.looks) return P.looks;
+  const { w, h } = P, a = P.looks = Int32Array.from(P.tiles), add = (i, v) => { a[i] = Math.imul(a[i], 31) + v; };
+  for (const it of P.items) add((Math.floor((it.y - 3) / TILE) - MARGIN) * w + Math.floor(it.x / TILE) - MARGIN, KINDS.indexOf(it.k) * 9001 + Math.round(it.x * 4) + Math.round(it.y * 4) * 101 + Math.round(it.s * 40));
+  for (const [i, f] of P.fields) add(i, 77 + f.crop * 2 + (f.dir ? 1 : 0));
+  return a;
+}
+
+// The parts of the board to paint again when map `a` becomes map `b` of the same size, in tiles counted from the corner
+// of the frame: `board` for the ground and what stands on it, `borders` for the territory layer. `paint(map, region)`
+// gives the colour a region is shown in.
+export function mapChanges(a, b, paintA, paintB) {
+  const A = prepare(a), la = looksOfTiles(A), B = prepare(b, A), lb = looksOfTiles(B);
+  const { w, h } = B, pw = w + 2 * MARGIN, ph = h + 2 * MARGIN;
+  const inside = f => (i, mark) => { const x = i % pw - MARGIN, y = ((i / pw) | 0) - MARGIN; if (x >= 0 && y >= 0 && x < w && y < h) f(y * w + x, mark); };
+  const looks = (i, mark) => { if (la[i] !== lb[i]) mark(2, 3, 2, 2); };
+  const who = (m, paint, i) => m.region[i] < 0 ? -1 : m.regions[m.region[i]].town * 16 + paint(m.region[i]);
+  return {
+    board: patches(pw, ph, (i, mark) => { if (A.pd[i] !== B.pd[i]) mark(2, 2, 2, 2); inside(looks)(i, mark); }),
+    borders: patches(pw, ph, inside((i, mark) => { looks(i, mark); if (who(a, paintA, i) !== who(b, paintB, i)) mark(1, 1, 1, 1); })),
+  };
 }
 
 function hex(c) { const n = parseInt(c.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }

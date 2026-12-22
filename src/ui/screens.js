@@ -8,12 +8,12 @@ import { blockLogo } from './logo.js';
 import { nextSplash, splashSize } from './splash.js';
 import { LOOKS } from '../render/palette.js';
 
-const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+export const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 // The colours rivals get, in order: every nation colour but the player's.
 export const rivalColors = mine => NATION_COLORS.map((_, c) => c).filter(c => c > 0 && c !== mine);
 
 // opts: [value, label, tooltip, locked message, picture (HTML put before the label)]
-const seg = (name, opts, cur) => `<div class="seg" data-seg="${name}">${opts.map(([v, label, extra = '', locked = '', pic = '']) => `<button class="${v === cur ? 'on' : ''}" data-v="${v}" ${locked ? `aria-disabled="true" data-title="Locked" data-tip="${esc(locked)}"` : extra ? `data-title="${esc(label)}" data-tip="${esc(extra)}"` : ''}>${pic}${esc(label)}${locked ? ' ' + icon('lock', 12) : ''}</button>`).join('')}</div>`;
+export const seg = (name, opts, cur) => `<div class="seg" data-seg="${name}">${opts.map(([v, label, extra = '', locked = '', pic = '']) => `<button class="${v === cur ? 'on' : ''}" data-v="${v}" ${locked ? `aria-disabled="true" data-title="Locked" data-tip="${esc(locked)}"` : extra ? `data-title="${esc(label)}" data-tip="${esc(extra)}"` : ''}>${pic}${esc(label)}${locked ? ' ' + icon('lock', 12) : ''}</button>`).join('')}</div>`;
 
 // A small picture of each toy-box look for its button: the chest's wood, the rug's cloth, the flag's cut.
 const FLAGS = { swallow: 'M4 2h13l-4 4.5 4 4.5H4z', pennant: 'M4 2l14 4.5L4 11z', square: 'M4 2h12v9H4z' };
@@ -24,13 +24,15 @@ function lookPic(kind, v) {
 }
 
 // Little painted previews of each map type for the setup screen.
-function mapArt(k) {
+export function mapArt(k) {
   const sea = '<rect width="120" height="68" fill="#47a2e0"/>', dark = '#3e9a46', edge = '#231d2e';
   const defs = '';
   const hill = (x, y) => `<path d="M${x - 6} ${y}q6 -7 12 0z" fill="#b9cf8a" stroke="${edge}" stroke-width=".7"/>`;
   const tree = (x, y) => `<circle cx="${x}" cy="${y}" r="2.4" fill="${dark}" stroke="${edge}" stroke-width=".6"/>`;
   const mtn = (x, y, s = 1) => `<path d="M${x - 7 * s} ${y}l${7 * s} ${-11 * s}l${7 * s} ${11 * s}z" fill="#bfc4cf" stroke="${edge}" stroke-width=".8"/><path d="M${x} ${y - 11 * s}l${7 * s} ${11 * s}h${-5 * s}z" fill="#8f96a3"/><path d="M${x - 2.6 * s} ${y - 7 * s}l${2.6 * s} ${-4 * s}l${2.6 * s} ${4 * s}z" fill="#fff"/>`;
   const shapes = {
+    sea: '',
+    land: `<path d="M8 10c14-6 40-4 56-5s40-1 48 7 3 34-4 44-36 6-54 7-38 1-46-9 -8-38 0-44z" fill="#93c070" stroke="${edge}" stroke-width="1.1"/>`,
     continent: `<path d="M14 22c10-14 34-12 48-14s34 2 44 12 4 22-6 32-36 12-52 10-30-2-36-14 -4-18 2-26z" fill="#93c070" stroke="${edge}" stroke-width="1.1"/>${hill(36, 38)}${hill(78, 30)}${tree(52, 46)}${tree(57, 44)}${tree(90, 44)}${mtn(64, 34, .8)}`,
     highlands: `<path d="M8 16c14-10 40-8 56-10s40 0 48 10 2 34-8 42-40 6-58 6-34-2-38-14 -6-24 0-34z" fill="#93c070" stroke="${edge}" stroke-width="1.1"/>${mtn(30, 34)}${mtn(44, 30, 1.2)}${mtn(60, 40)}${mtn(78, 30, 1.1)}${mtn(92, 44, .9)}${tree(22, 50)}${tree(72, 52)}`,
     rivers: `<path d="M8 14c16-8 44-8 60-8s38 2 44 12 2 32-6 40-38 8-56 8-36-2-40-14-8-28-2-38z" fill="#93c070" stroke="${edge}" stroke-width="1.1"/><path d="M40 6c-6 14 8 22 0 34s4 18-2 28M82 6c6 12-8 20 0 32s-4 20 2 30" stroke="#4f86b3" stroke-width="5" fill="none"/><path d="M40 6c-6 14 8 22 0 34s4 18-2 28M82 6c6 12-8 20 0 32s-4 20 2 30" stroke="#9cc6e3" stroke-width="1.4" fill="none"/>${hill(20, 36)}${hill(100, 30)}${tree(62, 24)}${tree(60, 46)}`,
@@ -94,6 +96,7 @@ export class Screens {
         <div class="menu">
           <button class="btn gold" data-go="setup">Single player</button>
           <button class="btn" data-go="mp">Multiplayer</button>
+          <button class="btn" data-go="maps">Map maker</button>
           <button class="btn" data-go="tutorial">Tutorial <small>5 min</small></button>
           <button class="btn" data-go="load" ${hasSave ? '' : 'aria-disabled="true"'}>Load game${hasSave ? '' : ' <small>No saves yet</small>'}</button>
           <button class="btn" data-go="settings">Settings</button>

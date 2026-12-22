@@ -3,10 +3,11 @@ import { deepStrictEqual } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { generateMap } from '../src/sim/mapgen.js';
 import { mirrorsOf } from '../src/sim/regions.js';
-import { encodeMap, decodeMap, findCode, seal, cleanText, MapError, MAP_LIMITS, mirrorTown } from '../src/sim/mapcode.js';
+import { encodeMap, decodeMap, findCode, seal, cleanText, MapError, MAP_LIMITS, mirrorTown, mapFault } from '../src/sim/mapcode.js';
 import { buildMap, customMap, mapPrint, blankMap, fromGenerated } from '../src/sim/custommap.js';
 import { mapProblems, playable, onlineMode } from '../src/sim/mapcheck.js';
-import { createMatch, step } from '../src/sim/sim.js';
+import { createMatch, previewMatch, step } from '../src/sim/sim.js';
+import { Draft, BRUSHES, SIZES } from '../src/editor/draft.js';
 import { serialize, deserialize, checksum } from '../src/sim/state.js';
 import { T, TICK_RATE, MAP_SIZES, MOVE_COST } from '../src/config.js';
 
@@ -181,5 +182,33 @@ export async function mapChecks(check, assert) {
     assert(st.over && st.winner > 0, 'nobody had won after 40 minutes');
     assert(st.regions.some(R => R.buildings.includes('harbour')), 'no AI built a harbour, though a rival is across the sea');
     return `${st.endHow} at ${(st.tick / TICK_RATE / 60).toFixed(1)} min`;
+  });
+
+  // ------------------------------------------------ painting
+  await check('painting: every edit leaves a legal map, and undo and redo bring back the exact map', () => {
+    for (const [size, sym] of [['small', null], ['duel', 'rot180'], ['medium', 'mirror4']]) {
+      const r = dice(size.length * 977), int = n => Math.floor(r() * n), d = new Draft(blankMap(size, sym, T.PLAINS, sym ? undefined : 3)), before = encodeMap(d.m), kinds = Object.keys(BRUSHES), codes = [];
+      for (let k = 0; k < 120; k++) {
+        const x = int(d.w), y = int(d.h), i = y * d.w + x, t = d.m.towns.length ? d.m.towns[int(d.m.towns.length)].i : -1;
+        const why = d.act(() => [() => { d.paint(kinds[int(6)], x, y, int(d.w), int(d.h), SIZES[int(4)]); return ''; }, () => { d.fill(kinds[int(5)], i); return ''; }, () => d.addTown(i, { camp: r() < 0.3 }),
+          () => d.moveTown(t, i), () => d.setCapital(i, 1 + int(d.m.nations.length)), () => d.changeTown(t, { rich: r() < 0.5, slots: 1 + int(3) }), () => d.removeTown(t)][int(7)]());
+        assert(typeof why === 'string', 'an edit gave no answer'); codes.push(encodeMap(d.m));
+        assert(!mapFault(d.m), `${size}: ${mapFault(d.m)}`); previewMatch(buildMap(d.snapshot()));
+      }
+      const last = encodeMap(d.m), steps = d.past.length; assert(steps > 20, 'too few edits went through');
+      while (d.undo()); assert(encodeMap(d.m) === before, 'undo did not go back to the start');
+      while (d.redo()); assert(encodeMap(d.m) === last, 'redo did not come back');
+    }
+  });
+  await check('mirror mode: what is painted on one side is exactly on the others', () => {
+    for (const [size, sym, group] of [['duel', 'rot180', 2], ['teams', 'mirror4', 4]]) {
+      const d = new Draft(blankMap(size, sym, T.WATER)), { w, h } = d, at = (x, y) => y * w + x;
+      d.act(() => { d.paint('land', 5, 5, w - 6, h - 6, 9); d.paint('hills', 6, 6, 12, 9, 5); d.paint('river', 3, 12, 20, 12, 2); return ''; });
+      assert(!d.act(() => d.addTown(at(9, 7), { rich: true })) && !d.act(() => d.setCapital(at(9, 7), 2)), 'could not place a capital');
+      assert(d.m.towns.length === group && new Set(d.m.towns.map(t => t.cap)).size === group, 'every side needs its own capital');
+      const map = buildMap(d.snapshot());
+      for (let i = 0; i < w * h; i++) for (const j of mirrorsOf(i, w, h, sym)) assert(map.tiles[i] === map.tiles[j] && (map.region[i] < 0) === (map.region[j] < 0), 'the sides differ');
+      const areas = new Set(map.starts.map(s => map.regions[s].area)); assert(areas.size === 1, 'capital regions differ in size');
+    }
   });
 }

@@ -33,6 +33,14 @@ const I = {
   timer: '<circle cx="12" cy="13" r="8" fill="none" stroke-width="2.2"/><path d="M12 13V8.5M9.5 2.5h5" stroke-width="2.2"/>',
   map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" fill="currentColor"/><path d="M9 4v14M15 6v14" stroke-width="1.4" stroke="#f6e7c8"/>',
   arrow: '<path d="M4 12h14" stroke-width="2.6"/><path d="M13 6l6 6-6 6" stroke-width="2.6"/>',
+  back: '<path d="M20 12H6" stroke-width="2.8"/><path d="M11 6l-6 6 6 6" stroke-width="2.8"/>',
+  undo: '<path d="M5 9h9a5.5 5.5 0 0 1 0 11H8" stroke-width="2.8"/><path d="M9 4L4 9l5 5" stroke-width="2.8"/>',
+  redo: '<path d="M19 9h-9a5.5 5.5 0 0 0 0 11h6" stroke-width="2.8"/><path d="M15 4l5 5-5 5" stroke-width="2.8"/>',
+  dice: '<rect x="4" y="4" width="16" height="16" rx="4" stroke-width="2.4"/><g fill="currentColor" stroke="none"><circle cx="9" cy="9" r="1.7"/><circle cx="15" cy="9" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="9" cy="15" r="1.7"/><circle cx="15" cy="15" r="1.7"/></g>',
+  hand: '<path d="M8.5 13V6.2a1.6 1.6 0 0 1 3.2 0V11 4.6a1.6 1.6 0 0 1 3.2 0V11 6a1.6 1.6 0 0 1 3.2 0v8.5c0 4-2.4 6.5-6 6.5-3 0-4.6-1.2-6-3.7L3.8 13c-.8-1.6 1.2-2.8 2.4-1.5z" fill="#fffaf0" stroke-width="2"/>',
+  bucket: '<path d="M4 11l8-8 8 8-7.5 8a2 2 0 0 1-3 0z" fill="#fffaf0" stroke-width="2.2"/><path d="M5.5 12h13L12.4 19a2 2 0 0 1-2.8 0z" fill="currentColor" stroke="none"/><path d="M21 15c1 1.6 1.3 2.4 1.3 3.2a1.4 1.4 0 0 1-2.8 0c0-.8.5-1.6 1.5-3.2z" fill="currentColor" stroke-width="1"/>',
+  tick: '<path d="M5 13l5 5L19 6" stroke-width="3"/>',
+  warn: '<path d="M12 3.5L22 20.5H2z" fill="currentColor"/><path d="M12 10v5M12 17.8v.2" stroke="#fffaf0" stroke-width="2.4"/>',
 };
 
 // Resource tokens: little toy props drawn on a 32-unit grid with the same ink outline and upper-left light as the

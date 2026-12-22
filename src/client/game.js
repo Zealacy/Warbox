@@ -36,7 +36,7 @@ export class Game {
     this.running = true; this.last = performance.now();
     const loop = now => {
       if (!this.running) return;
-      const dt = Math.min(100, now - this.last); this.last = now;
+      const dt = Math.max(0, Math.min(100, now - this.last)); this.last = now;
       this.frame(dt);
       requestAnimationFrame(loop);
     };
