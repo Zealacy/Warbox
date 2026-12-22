@@ -39,11 +39,13 @@ function inside(t, o, G) {
   poly(t, G.map(([x, y, w]) => [x, y, w]).concat(G.map(([x, , w]) => [x, D, w * 0.8]).reverse()), o.inner, 1, 0.12, -0.35);
   poly(t, G.map(([x, , w]) => [x, D, w * 0.8]).concat(G.map(([x, , w]) => [x, D, -w * 0.8]).reverse()), o.floor, 0.8, 0.12, -0.2);
 }
-// the near side down to the waterline, with the hull dimly seen below the water; returns the waterline
+// the near side down to the waterline, with the hull dimly seen below the water; returns the waterline. o.rake: how far
+// the bow leans out over the water
 function outside(t, o, G) {
-  const top = G.map(([x, y, w]) => [x, y, -w]), wl = G.map(([x, , w]) => [x, 0, -w * 0.9]);
+  const lean = x => (o.rake && x > 0 ? o.rake * (2 * x / o.L) ** 3 : 0);
+  const top = G.map(([x, y, w]) => [x, y, -w]), wl = G.map(([x, , w]) => [x - lean(x), 0, -w * 0.9]);
   const g = t.g;
-  t.trace(wl.concat(G.map(([x, , w]) => [x * 0.88, -3.2, -w * 0.4]).reverse())); g.fillStyle = rgba('#10264f', 0.32); g.fill();
+  t.trace(wl.concat(G.map(([x, , w]) => [(x - lean(x)) * 0.88, -3.2, -w * 0.4]).reverse())); g.fillStyle = rgba('#10264f', 0.32); g.fill();
   poly(t, top.concat(wl.slice().reverse()), o.skin, 1.3, 0.24, -0.32);
   return wl;
 }
@@ -198,6 +200,7 @@ function lander(t, col, n) {     // Modern: a grey steel box with a bow ramp and
 }
 
 const DRAW = [longship, galleon, steamer, lander];
+export { poly, gunwale, beamAt, inside, outside, foam, bust, pennant, sail, rect, RES, CANVAS };   // the warships are built from the same parts (warships.js)
 
 export class BoatSprites {
   constructor() { this.cache = new Map(); }
@@ -229,11 +232,11 @@ export class BoatSprites {
 // ------------------------------------------------------------------ drawing a boat on the board
 // (sx, sy) is the boat's centre on screen; (fx, fy) its heading on the board. o: { moving, alpha, sink (0..1) }
 export function drawBoat(g, r, m, sx, sy, fx, fy, time, seed, o = {}) {
-  const ppt = r.ppt, k = ppt / PX, a = o.alpha ?? 1, sink = o.sink || 0;
+  const ppt = r.ppt, k = ppt / PX, a = o.alpha ?? 1, sink = o.sink || 0, L = m.len || 1;
   g.save(); if (a < 1) g.globalAlpha = a;
   // a wake trailing back from the stern, and churned water
   if (o.moving) {
-    const bx = sx - fx * 0.55 * ppt, by = sy - fy * 0.5 * ppt, px = -fy, py = fx;
+    const bx = sx - fx * 0.55 * L * ppt, by = sy - fy * 0.5 * ppt, px = -fy, py = fx;
     g.strokeStyle = rgba('#ffffff', 0.45); g.lineWidth = Math.max(1.2, 0.05 * ppt); g.lineCap = 'round';
     for (const s of [-1, 1]) {
       g.beginPath(); g.moveTo(bx + px * s * 0.16 * ppt, by + py * s * 0.1 * ppt);
@@ -246,12 +249,12 @@ export function drawBoat(g, r, m, sx, sy, fx, fy, time, seed, o = {}) {
     }
   }
   // the water around the hull
-  const rx = 0.74 * ppt, ry = 0.2 * ppt;
+  const rx = 0.74 * L * ppt, ry = 0.2 * ppt;
   g.fillStyle = rgba('#10264f', 0.16 * (1 - sink)); g.beginPath(); g.ellipse(sx + 0.06 * ppt, sy + 0.04 * ppt, rx, ry, 0, 0, 6.283); g.fill();
   g.strokeStyle = rgba('#ffffff', 0.32 * (1 - sink)); g.lineWidth = Math.max(1, 0.035 * ppt);
   g.beginPath(); g.ellipse(sx, sy, rx * (1 + 0.04 * Math.sin(time * 3 + seed)), ry, 0, 0, 6.283); g.stroke();
   // the boat, bobbing and rocking; a sinking boat settles below the waterline as it goes
-  const bob = Math.sin(time * 2.1 + seed * 1.3) * 0.7 * k + sink * 16 * k, roll = Math.sin(time * 1.5 + seed) * (o.moving ? 0.03 : 0.045) + sink * 0.35 * (fx < 0 ? -1 : 1);
+  const bob = Math.sin(time * 2.1 + seed * 1.3) * 0.7 * k + sink * 16 * L * k, roll = Math.sin(time * 1.5 + seed) * (o.moving ? 0.03 : 0.045) + sink * 0.35 * (fx < 0 ? -1 : 1);
   if (sink > 0) { g.beginPath(); g.rect(sx - 2 * ppt, sy - 3 * ppt, 4 * ppt, 3 * ppt + 0.05 * ppt); g.clip(); }
   g.translate(sx, sy + bob); g.rotate(roll);
   const w = m.w * k, h = m.h * k;

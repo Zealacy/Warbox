@@ -5,6 +5,8 @@ const I = {
   ranged: '<path d="M7 3c7 3 7 15 0 18" fill="none" stroke-width="2.4"/><path d="M7 3v18" stroke-width="1"/><path d="M5 12h14" stroke-width="2"/><path d="M20 12l-4-2.5v5z" fill="currentColor"/>',
   shock: '<path d="M4 20l3-8 6-6 5 1-1 4-4 1 2 8z" fill="currentColor"/><circle cx="16" cy="8.5" r="0.9" fill="#fff" stroke="none"/>',
   siege: '<circle cx="9" cy="15" r="5" fill="currentColor"/><path d="M11 11l8-6" stroke-width="4"/><circle cx="20" cy="4.5" r="1.5" fill="currentColor"/>',
+  patrol: '<path d="M2.5 15h19l-3.6 5.5H6z" fill="currentColor"/><path d="M10.5 15V2.5" stroke-width="2"/><path d="M13 4l6.5 8.5H13z" fill="currentColor"/><path d="M8 7.5l-3.6 5H8z" fill="currentColor" stroke-width="1.4"/>',
+  gunship: '<path d="M1.5 14.5h21l-2.8 6H4z" fill="currentColor"/><path d="M5 14V10h8v4z" fill="currentColor"/><path d="M7.8 10V4" stroke-width="3.4"/><path d="M13 11l8-4.5" stroke-width="2.8"/>',
   barracks: '<path d="M3 11l9-6 9 6v9H3z" fill="currentColor"/><path d="M10 20v-5h4v5" fill="#f6e7c8" stroke-width="1.4"/>',
   fort: '<path d="M4 21V8h3v3h3V8h4v3h3V8h3v13z" fill="currentColor"/><path d="M10 21v-5h4v5" fill="#f6e7c8" stroke-width="1.4"/>',
   market: '<path d="M3 9l2-5h14l2 5z" fill="currentColor"/><path d="M5 9v11h14V9" fill="#f6e7c8" stroke-width="1.6"/><circle cx="12" cy="15" r="2.5" fill="currentColor"/>',

@@ -18,9 +18,9 @@ export class Particles {
   smoke(x, y, big) { this.push(this.air, { k: 'smoke', x, y: y - 0.4, vx: (Math.random() - 0.5) * 0.4, vy: -0.5, t: 0, life: big ? 1.3 : 0.8, r: big ? 0.5 : 0.22 }); }
   flash(x, y) { this.push(this.air, { k: 'flash', x, y: y - 0.45, t: 0, life: 0.08 }); }
   dust(x, y) { this.push(this.ground, { k: 'dust', x: x + (Math.random() - 0.5) * 0.4, y: y + 0.05, t: 0, life: 0.55, r: 0.12 + Math.random() * 0.1 }); }
-  boom(x, y, big) {
+  boom(x, y, big, wet = false) {
     this.push(this.air, { k: 'boom', x, y, t: 0, life: big ? 0.5 : 0.32, r: big ? 0.95 : 0.5 });
-    this.push(this.ground, { k: 'scorch', x, y, t: 0, life: 6, r: big ? 0.7 : 0.35 });
+    if (!wet) this.push(this.ground, { k: 'scorch', x, y, t: 0, life: 6, r: big ? 0.7 : 0.35 });
     for (let i = 0; i < (big ? 3 : 1); i++) this.smoke(x + (Math.random() - 0.5) * 0.8, y + (Math.random() - 0.5) * 0.5, false);
     for (let i = 0; i < (big ? 8 : 4); i++) this.push(this.air, { k: 'bit', x, y: y - 0.2, vx: (Math.random() - 0.5) * 4, vy: -2 - Math.random() * 2.5, col: '#6b5a44', t: 0, life: 0.7 });
   }

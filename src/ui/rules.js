@@ -36,7 +36,7 @@ export function openRules(editor) {
       <div class="grid2">
         <label>Age</label>${seg('age', AGES.map((A, v) => [v, A.name]), r.age)}
         <label>Resources</label><div class="amounts">${RES.map(k => `<span>${icon(k, 22)}<input class="inp" type="number" inputmode="numeric" min="0" max="${MAP_LIMITS.res}" step="${MAP_LIMITS.resStep}" data-res="${k}" value="${r[k]}" aria-label="${k}"></span>`).join('')}</div>
-        <label>Army</label><div class="army">${ROLE_ORDER.map((q, i) => `<span>${icon(q, 20)}<small>${ROLE_INFO[q].name}</small><span class="stepper" data-seg="army${i}"><button data-v="${r.army[i] - 1}" ${r.army[i] <= 0 ? 'aria-disabled="true"' : ''} aria-label="Fewer ${ROLE_INFO[q].name}">−</button><b>${r.army[i]}</b><button data-v="${r.army[i] + 1}" ${r.army[i] >= MAP_LIMITS.squads ? 'aria-disabled="true"' : ''} aria-label="More ${ROLE_INFO[q].name}">+</button></span></span>`).join('')}</div>
+        <label>Army</label><div class="muster">${ROLE_ORDER.map((q, i) => `<span>${icon(q, 20)}<small>${ROLE_INFO[q].name}</small><span class="stepper" data-seg="army${i}"><button data-v="${r.army[i] - 1}" ${r.army[i] <= 0 ? 'aria-disabled="true"' : ''} aria-label="Fewer ${ROLE_INFO[q].name}">−</button><b>${r.army[i]}</b><button data-v="${r.army[i] + 1}" ${r.army[i] >= MAP_LIMITS.squads ? 'aria-disabled="true"' : ''} aria-label="More ${ROLE_INFO[q].name}">+</button></span></span>`).join('')}</div>
       </div>
       <div class="sub">Winning</div>
       <div class="grid2">

@@ -116,7 +116,12 @@ export class Audio {
           else if ((e.kind === 'shell' || e.kind === 'rocket') && this.allow('cannon', 90)) { this.tone('sine', 90, t, 0.004, 0.35, 0.45 * v, null, 45); this.hiss(t, 0.002, 0.2, 0.25 * v, 'lowpass', 700, 1); }
           break;
         case 'impact': if (e.big && v > 0.05 && this.allow('boom', 80)) { this.tone('sine', 70, t, 0.005, 0.5, 0.5 * v, null, 35); this.hiss(t, 0.003, 0.45, 0.4 * v, 'lowpass', 900, 0.8); } break;
-        case 'die': if (v > 0.15 && this.allow('die', 70)) this.tone('sine', 340, t, 0.002, 0.07, 0.07 * v, null, 160); break;
+        case 'die':
+          if (e.role === 'patrol' || e.role === 'gunship') {   // a ship goes down: the blast, then the water closing over it
+            if (v > 0.05 && this.allow('sink', 200)) { this.tone('sine', 65, t, 0.005, 0.7, 0.5 * v, null, 32); this.hiss(t, 0.004, 0.5, 0.4 * v, 'lowpass', 800, 0.8); this.hiss(t + 0.25, 0.15, 1.1, 0.25 * v, 'lowpass', 600, 0.7); }
+            break;
+          }
+          if (v > 0.15 && this.allow('die', 70)) this.tone('sine', 340, t, 0.002, 0.07, 0.07 * v, null, 160); break;
         case 'claimed': case 'built': if (e.n === me) this.ui('chime'); break;
         case 'recruited': if (e.n === me && this.allow('rec', 300)) [0, 5, 9].forEach((n, i) => this.brass(67 + n, t + i * 0.08, 0.12, 0.12)); break;
         case 'grow': if (e.n === me && this.allow('grow', 400)) this.tone('triangle', 784, t, 0.003, 0.25, 0.12); break;

@@ -116,7 +116,7 @@ export const ROLE_INFO = {
   ranged: { name: 'Ranged', key: '2', strong: 'Line', weak: 'Shock', blurb: 'Shoots from a distance.' },
   shock:  { name: 'Shock', key: '3', strong: 'Ranged and Siege', weak: 'Line', blurb: 'Fast and heavy.' },
   siege:  { name: 'Siege', key: '4', strong: 'Forts and capitals', weak: 'Shock', blurb: 'Long range and splash damage. Needs a Workshop.' },
-  patrol:  { name: 'Patrol ship', key: '5', strong: 'troop boats and Gunships', weak: 'Ranged on the shore and forts', blurb: 'Fast. Hunts at sea.' },
+  patrol:  { name: 'Patrol ship', key: '5', strong: 'troop boats and Gunships', weak: 'Ranged on the shore and forts', blurb: 'Fast. Hunts at sea and blockades harbours.' },
   gunship: { name: 'Gunship', key: '6', strong: 'towns, walls and troops near the coast', weak: 'Patrol ships and Siege', blurb: 'Slow. Shells the shore from out at sea.' },
 };
 

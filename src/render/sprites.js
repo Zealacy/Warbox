@@ -469,6 +469,8 @@ export function roleGlyph(g, role, x, y, s, col = '#fff') {
   if (role === 'line') { g.lineWidth = 2; g.beginPath(); g.moveTo(0, 7); g.lineTo(0, -7); g.stroke(); g.beginPath(); g.moveTo(0, -8); g.lineTo(-2.5, -4); g.lineTo(2.5, -4); g.closePath(); g.fill(); g.beginPath(); g.arc(-3.5, 1.5, 4, 0, Math.PI * 2); g.fill(); }
   else if (role === 'ranged') { g.lineWidth = 2; g.beginPath(); g.arc(-3, 0, 7, -Math.PI / 2.4, Math.PI / 2.4); g.stroke(); g.lineWidth = 1.5; g.beginPath(); g.moveTo(-6, 0); g.lineTo(7, 0); g.stroke(); g.beginPath(); g.moveTo(8, 0); g.lineTo(4, -2.5); g.lineTo(4, 2.5); g.closePath(); g.fill(); }
   else if (role === 'shock') { g.beginPath(); g.moveTo(-6, 6); g.lineTo(-3, -2); g.lineTo(2, -6); g.lineTo(6, -5); g.lineTo(5, -1); g.lineTo(1, 0); g.lineTo(3, 6); g.closePath(); g.fill(); }
+  else if (role === 'patrol') { g.beginPath(); g.moveTo(-7.5, 3); g.lineTo(7.5, 3); g.lineTo(4.5, 7); g.lineTo(-5, 7); g.closePath(); g.fill(); g.lineWidth = 1.6; g.beginPath(); g.moveTo(-1.5, 3); g.lineTo(-1.5, -8); g.stroke(); g.beginPath(); g.moveTo(0.3, -7.5); g.lineTo(6.4, 1.2); g.lineTo(0.3, 1.2); g.closePath(); g.fill(); g.beginPath(); g.moveTo(-3.2, -4.4); g.lineTo(-6.6, 1.2); g.lineTo(-3.2, 1.2); g.closePath(); g.fill(); }
+  else if (role === 'gunship') { g.beginPath(); g.moveTo(-8.5, 2.4); g.lineTo(8.5, 2.4); g.lineTo(6, 7); g.lineTo(-6.6, 7); g.closePath(); g.fill(); g.fillRect(-5.6, -2, 7.4, 3.4); g.fillRect(-3.8, -7.6, 2.8, 5); g.lineWidth = 2.2; g.beginPath(); g.moveTo(1.6, -0.4); g.lineTo(7.4, -4); g.stroke(); }
   else { g.beginPath(); g.arc(0, 1, 5.5, 0, Math.PI * 2); g.fill(); g.lineWidth = 1.6; g.beginPath(); g.moveTo(3, -4); g.quadraticCurveTo(6, -8, 8, -7); g.stroke(); }
   g.restore();
 }
