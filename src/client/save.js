@@ -13,7 +13,7 @@ function safeSet(k, v) { try { localStorage.setItem(k, v); return true; } catch 
 export function metaOf(state, me) {
   const N = state.nations[me];
   return { nation: N ? N.name : '?', age: N ? AGES[N.age].name : '', time: fmtTime(state.tick, TICK_RATE), regions: state.regions.filter(r => r.owner === me).length,
-    rivals: state.nations.filter(n => n.id > 0 && n.id !== me && n.alive).length, saved: new Date().toISOString(), me, settings: state.settings, size: state.mapOpts.size, type: state.mapOpts.type };
+    rivals: state.nations.filter(n => n.id > 0 && n.id !== me && n.alive).length, saved: new Date().toISOString(), me, settings: state.settings, size: state.mapOpts.size, type: state.mapOpts.type, map: state.mapOpts.custom ? state.map.name : '' };
 }
 
 export function saveTo(slot, state, me) {

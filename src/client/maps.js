@@ -1,5 +1,6 @@
 // The player's own maps, kept in this browser: one map code each (sim/mapcode.js), and a list of which there are.
 import { encodeMap, decodeMap } from '../sim/mapcode.js';
+import { mapProblems } from '../sim/mapcheck.js';
 
 const LIST = 'warbox2-maps', KEY = id => 'warbox2-map-' + id;
 const FULL = 'Your browser refused to store the map. Its storage is full or turned off.';
@@ -18,6 +19,13 @@ export function listMaps() {
 }
 export function loadMap(id) { const code = get(KEY(id)); return { id, code, m: decodeMap(code || '') }; }
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+// How many problems stop a map from being played. Remembered by code, as the lists ask for it every time they are drawn.
+const checked = new Map();
+export function badMap(code) {
+  if (!checked.has(code)) checked.set(code, mapProblems(decodeMap(code)).filter(p => p.bad).length);
+  return checked.get(code);
+}
 
 // Stores a map. Returns the reason when it could not, or ''.
 export function storeMap(id, m) {

@@ -5,11 +5,13 @@ import { spawnSquad, rebuildIndex } from './sim/units.js';
 import { LocalSession } from './client/session.js';
 import { Game } from './client/game.js';
 import { Audio } from './audio/audio.js';
-import { Screens, rivalColors } from './ui/screens.js';
+import { Screens, OWN, rivalColors } from './ui/screens.js';
 import { saveTo, loadFrom, deleteSave, exportSave } from './client/save.js';
 import { award, looksOf } from './client/profile.js';
 import { setLooks } from './render/palette.js';
 import { PERSONALITIES, TICK_RATE } from './config.js';
+import { decodeMap } from './sim/mapcode.js';
+import { loadMap } from './client/maps.js';
 
 const NAMES = ['Valdoria', 'Kesh', 'Orrin', 'Talmark', 'Brenna', 'Ulvan', 'Corvane', 'Dresh', 'Hallow', 'Mirren', 'Sarn', 'Tovak', 'Esk', 'Lornhold'];
 
@@ -55,11 +57,11 @@ class App {
   everyFrame() {
     const g = this.game; if (!g || g.options.attract) return;
     const st = g.state;
-    if (st.mode === 'sp' && !st.over && performance.now() > this.autosaveAt) { this.autosaveAt = performance.now() + 60000; if (st.tick > TICK_RATE * 20) saveTo('auto', st, g.me); }
+    if (st.mode === 'sp' && !g.options.test && !st.over && performance.now() > this.autosaveAt) { this.autosaveAt = performance.now() + 60000; if (st.tick > TICK_RATE * 20) saveTo('auto', st, g.me); }
     if (st.over && !g.awarded && st.mode !== 'battle') {
       g.awarded = true;
       const N = st.nations[g.me];
-      if (N && st.mode !== 'tutorial') g.reward = award({ won: st.winner === N.team, minutes: st.tick / TICK_RATE / 60, difficulty: (this.lastSetup && this.lastSetup.difficulty) || 'normal' });
+      if (N && st.mode !== 'tutorial' && !st.mapOpts.custom) g.reward = award({ won: st.winner === N.team, minutes: st.tick / TICK_RATE / 60, difficulty: (this.lastSetup && this.lastSetup.difficulty) || 'normal' });
     }
   }
 
@@ -78,15 +80,15 @@ class App {
   go(action, data = {}) {
     switch (action) {
       case 'title': this.showTitle(); break;
-      case 'setup': this.screens.renderSetup(); break;
-      case 'start': this.startSingle(this.screens.setup); break;
+      case 'setup': this.screens.setup.back = 'title'; this.screens.renderSetup(); break;
+      case 'start': { const s = this.screens.setup; if (s.type.startsWith(OWN)) this.startCustom(loadMap(s.type.slice(OWN.length)).code, s.seat); else this.startSingle(s); break; }
       case 'tutorial': import('./ui/tutorial.js').then(m => m.startTutorial(this)); break;
       case 'mp': import('./net/lobby.js').then(m => m.openLobby(this)); break;
       case 'maps': import('./ui/maps.js').then(m => m.openMaps(this)); break;
       case 'load': this.screens.load(false); break;
       case 'settings': this.screens.settings(this.settings); this.showWholeBox(); break;
       case 'loadSlot': {
-        try { const { state, me } = loadFrom(data.slot); this.lastSetup = { ...(this.lastSetup || {}), difficulty: state.nations.find(n => n.ai)?.ai.difficulty || 'normal' }; this.run(state, me); }
+        try { const { state, me } = loadFrom(data.slot); this.lastSetup = setupOf(state, me); this.run(state, me); }
         catch (e) { alert('Could not load: ' + e.message); }
         break;
       }
@@ -114,14 +116,31 @@ class App {
     this.run(st, 1);
   }
 
+  // A match on a custom map: the player takes one nation, and the map says how the others play. `test` comes from the editor and goes back there.
+  startCustom(code, seat, test = false) {
+    this.lastSetup = { custom: code, seat, test };
+    const m = decodeMap(code), names = NAMES.slice().sort(() => Math.random() - 0.5);
+    const players = m.nations.map((N, k) => ({ name: names[k], color: N.color, team: k + 1, ...(k + 1 === seat ? { human: true } : { ai: { personality: N.who, difficulty: N.hard } }) }));
+    this.autosaveAt = performance.now() + 60000;
+    this.run(createMatch({ seed: String(Math.floor(Math.random() * 1e9)), mode: 'sp', custom: code, players }), seat, { test });
+  }
+
   onExit(kind) {
-    if (kind === 'menu') this.showTitle();
+    if (kind === 'menu') { if (this.game && this.game.options.test) { this.stopGame(); this.screens.clear(); this.audio.music('title'); this.editor.open(); } else this.showTitle(); }
     else if (kind === 'rematch') {
       if (this.game && this.game.session.online) this.game.session.rematch();
+      else if (this.lastSetup && this.lastSetup.custom) this.startCustom(this.lastSetup.custom, this.lastSetup.seat, this.lastSetup.test);
       else if (this.lastSetup) this.startSingle({ ...this.lastSetup, seed: '' });
       else this.showTitle();
     } else if (kind === 'save' || kind === 'load') { if (this.game) { this.game.session.paused = true; this.game.hud.closeModal(); } this.screens.load(true); }
   }
+}
+
+// What New game would have to say to get a loaded match again, for Play again at its end.
+function setupOf(st, me) {
+  const o = st.mapOpts, rivals = st.nations.filter(N => N.id > 0 && N.id !== me);
+  if (o.custom) return { custom: o.custom, seat: me };
+  return { size: o.size, type: o.type, rivals: rivals.length, personalities: rivals.map(N => N.ai ? N.ai.personality : 'random'), difficulty: rivals[0]?.ai?.difficulty || 'normal', victory: st.settings.victory, color: st.nations[me].color, seed: '' };
 }
 
 // A small four-nation war for the title screen: everyone already at war, armies on the march.

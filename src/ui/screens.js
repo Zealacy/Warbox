@@ -7,11 +7,14 @@ import { wearColour } from './theme.js';
 import { blockLogo } from './logo.js';
 import { nextSplash, splashSize } from './splash.js';
 import { LOOKS } from '../render/palette.js';
+import { listMaps, badMap } from '../client/maps.js';
+import { mapThumb } from '../render/thumb.js';
 
 export const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 // The colours rivals get, in order: every nation colour but the player's.
 export const rivalColors = mine => NATION_COLORS.map((_, c) => c).filter(c => c > 0 && c !== mine);
 
+export const OWN = 'my:';   // before the id of one of the player's maps, where New game keeps its map type
 // opts: [value, label, tooltip, locked message, picture (HTML put before the label)]
 export const seg = (name, opts, cur) => `<div class="seg" data-seg="${name}">${opts.map(([v, label, extra = '', locked = '', pic = '']) => `<button class="${v === cur ? 'on' : ''}" data-v="${v}" ${locked ? `aria-disabled="true" data-title="Locked" data-tip="${esc(locked)}"` : extra ? `data-title="${esc(label)}" data-tip="${esc(extra)}"` : ''}>${pic}${esc(label)}${locked ? ' ' + icon('lock', 12) : ''}</button>`).join('')}</div>`;
 
@@ -52,7 +55,19 @@ function nextUnlock(p, level) {
 }
 
 export class Screens {
-  constructor(root, app) { this.root = root; this.app = app; this.setup = { size: 'medium', type: 'continent', rivals: 3, difficulty: 'normal', victory: 'conquest', color: 1, personalities: Array(7).fill('random'), seed: '' }; }
+  constructor(root, app) { this.root = root; this.app = app; this.setup = { size: 'medium', type: 'continent', rivals: 3, difficulty: 'normal', victory: 'conquest', color: 1, personalities: Array(7).fill('random'), seed: '', seat: 1, back: 'title' }; }
+  // Shows a screen that handles its own buttons: `act` gets the data of a [data-m] button, or { m: 'pick', k, v } for a choice.
+  // Drawn again under the same heading, it stays scrolled where it was.
+  panel(html, act, cls = 'dim') {
+    const card = () => this.root.querySelector('.setup'), head = c => c && c.querySelector('h2').textContent, was = card(), h = head(was), top = was ? was.scrollTop : 0;
+    this.show(html, cls); if (card() && h === head(card())) card().scrollTop = top;
+    this.root.onclick = e => {
+      const b = e.target.closest('[data-m], [data-seg] [data-v]'); if (!b) return;
+      if (b.getAttribute('aria-disabled') === 'true') { this.app.audio.ui('deny'); return; }
+      this.app.audio.ui(b.dataset.m ? 'click' : 'tap');
+      act(b.dataset.m ? b.dataset : { m: 'pick', k: b.parentElement.dataset.seg, v: b.dataset.v }, b);
+    };
+  }
   clear() { this.stopSplash(); const t = document.getElementById('sTip'); if (t) t.classList.remove('on'); this.root.innerHTML = ''; this.root.className = ''; document.body.classList.remove('screen-open'); }
   show(html, cls = '') {
     this.stopSplash();
@@ -60,7 +75,7 @@ export class Screens {
     const g = this.app.game, inMatch = g && !g.options.attract && g.me > 0;   // over a match: that match's colour, else the one picked in setup
     wearColour(inMatch ? g.colorOf[g.me] : this.setup.color);
     document.body.classList.add('screen-open');
-    this.root.className = 'screen ' + cls; this.root.innerHTML = html; this.bind();
+    this.root.className = 'screen ' + cls; this.root.innerHTML = html; this.root.oninput = this.root.onchange = null; this.bind();
   }
 
   bind() {
@@ -127,12 +142,24 @@ export class Screens {
       return `<button class="mapcard ${k === s.type ? 'on' : ''}" data-v="${k}" ${lock ? `aria-disabled="true" data-title="Locked" data-tip="${esc(lock)}"` : `data-title="${esc(t.label)}" data-tip="${esc(t.desc)}"`}>
         ${mapArt(k)}<b>${esc(t.label)}</b>${lock ? `<span class="lock">Unlocks at rank ${unlockRank('map:' + k)}</span>` : ''}</button>`;
     }).join('');
+    // the player's own maps, whose rules replace the choices below
+    const own = listMaps().filter(e => e.m).map(e => ({ ...e, key: OWN + e.id, bad: badMap(e.code) })), pick = own.find(e => e.key === s.type && !e.bad);
+    if (s.type.startsWith(OWN) && !pick) { s.type = 'continent'; this.renderSetup(); return; }
+    const mine = own.map(e => `<button class="mapcard ${e === pick ? 'on' : ''}" data-v="${e.key}" ${e.bad ? 'aria-disabled="true"' : ''}><img class="mapart" alt="" src="${mapThumb(e.m, e.code)}"><b>${esc(e.m.name)}</b>${e.bad ? '<span class="lock">Has problems</span>' : ''}</button>`).join('');
+    const cards = `<div class="sub">Battlefield</div><div class="maps" data-seg="type">${maps}${mine}</div>`, foot = `<div class="row end"><button class="btn" data-go="${s.back}">Back</button><button class="btn gold big" data-go="start">Start battle</button></div>`;
+    if (pick) {
+      const m = pick.m; s.seat = Math.min(s.seat, m.nations.length); const c = m.nations[s.seat - 1].color;
+      this.show(`<div class="card setup"><div class="setup-h"><h2>New game</h2><span class="you"><span class="sw" style="--c:${NATION_COLORS[c].base}"></span>You play ${NATION_COLORS[c].name}</span></div>${cards}
+        <div class="picked"><b>${esc(m.name)}</b>${m.intro ? `<p>${esc(m.intro)}</p>` : ''}</div>
+        <div class="sub">Play as</div><div class="seg colors" data-seg="seat">${m.nations.map((N, k) => `<button class="${k + 1 === s.seat ? 'on' : ''}" data-v="${k + 1}" aria-label="${NATION_COLORS[N.color].name}"><span class="sw" style="--c:${NATION_COLORS[N.color].base}"></span></button>`).join('')}</div>
+        ${foot}</div>`, 'dim');
+      return;
+    }
     const dots = Array.from({ length: s.rivals }, (_, i) => `<span class="sw" style="--c:${NATION_COLORS[cols[i]].base}"></span>`).join('');
     this.show(`
       <div class="card setup">
         <div class="setup-h"><h2>New game</h2><span class="you"><span class="sw" style="--c:${NATION_COLORS[s.color].base}"></span>You play ${NATION_COLORS[s.color].name}</span></div>
-        <div class="sub">Battlefield</div>
-        <div class="maps" data-seg="type">${maps}</div>
+        ${cards}
         <div class="trio">
           <div class="size-pick"><div class="sub">Map size</div>${seg('size', ['small', 'medium', 'large', 'huge'].map(k => [k, MAP_SIZES[k].label, sizeTip(k), unlocked(p, 'size:' + k) ? '' : `Reach rank ${unlockRank('size:' + k)} to unlock.`]), s.size)}</div>
           <div><div class="sub">Rivals</div><div class="stepper" data-seg="rivals"><button data-v="${Math.max(1, s.rivals - 1)}" ${s.rivals <= 1 ? 'aria-disabled="true"' : ''} aria-label="Fewer rivals">−</button><b>${s.rivals}</b><span class="dots">${dots}</span><button data-v="${Math.min(maxRivals, s.rivals + 1)}" ${s.rivals >= maxRivals ? 'aria-disabled="true"' : ''} aria-label="More rivals">+</button></div></div>
@@ -146,10 +173,7 @@ export class Screens {
           </div>
           <div class="sub">Rival personalities</div>${rivals.join('')}
         </details>
-        <div class="row end">
-          <button class="btn" data-go="title">Back</button>
-          <button class="btn gold big" data-go="start">Start battle</button>
-        </div>
+        ${foot}
       </div>`, 'dim');
     const seed = this.root.querySelector('#seed'); seed.oninput = () => { this.setup.seed = seed.value.replace(/[^\w -]/g, ''); };
     const more = this.root.querySelector('.more'); more.ontoggle = () => { this.moreOpen = more.open; };
@@ -162,7 +186,7 @@ export class Screens {
       if (s.empty) return `<div class="slot empty"><b>${label}</b><small>Empty</small>${inMatch && s.slot !== 'auto' ? `<button class="btn sm" data-go="saveSlot" data-slot="${s.slot}">Save here</button>` : ''}</div>`;
       if (s.broken) return `<div class="slot"><b>${label}</b><small>Unreadable save</small><button class="btn sm" data-go="delSave" data-slot="${s.slot}">Delete</button></div>`;
       const m = s.meta;
-      return `<div class="slot"><b>${label}</b><small>${esc(m.nation)} in the ${esc(m.age)} Age with ${esc(m.regions)} ${+m.regions === 1 ? 'region' : 'regions'} after ${esc(m.time)}. Saved ${esc(new Date(m.saved).toLocaleString())}.</small>
+      return `<div class="slot"><b>${label}</b><small>${esc(m.nation)} in the ${esc(m.age)} Age with ${esc(m.regions)} ${+m.regions === 1 ? 'region' : 'regions'} after ${esc(m.time)}${m.map ? ` on ${esc(m.map)}` : ''}. Saved ${esc(new Date(m.saved).toLocaleString())}.</small>
         <span class="acts">${inMatch && s.slot !== 'auto' ? `<button class="btn sm" data-go="saveSlot" data-slot="${s.slot}">Overwrite</button>` : ''}<button class="btn sm ${inMatch ? '' : 'gold'}" data-go="loadSlot" data-slot="${s.slot}">Load</button><button class="btn sm" data-go="exportSave" data-slot="${s.slot}">Export</button><button class="btn sm" data-go="delSave" data-slot="${s.slot}">Delete</button></span></div>`;
     }).join('');
     this.show(`<div class="card setup"><h2>${inMatch ? 'Save or load' : 'Load game'}</h2>${rows}

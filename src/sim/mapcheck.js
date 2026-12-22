@@ -1,5 +1,5 @@
 // What is wrong with a custom map, in plain words. A `bad` problem stops the map from being played; the rest are advice.
-// Each problem has the tile to look at, or -1 when there is no single place.
+// Each problem has the tile to look at, or -1 when there is no single place; one without a capital names the nation.
 import { MOVE_COST, T, NATION_COLORS } from '../config.js';
 import { buildMap } from './custommap.js';
 
@@ -43,9 +43,9 @@ export function routes(map) {
 export function mapProblems(m, map = buildMap(m)) {
   const bad = [], tips = [], { w, regions, starts } = map;
   const name = k => NATION_COLORS[m.nations[k].color].name, first = R => R.mirror.every(o => o > R.id);
-  const say = (list, text, i = -1) => list.push({ bad: list === bad, text, i });
+  const say = (list, text, i = -1, nation = 0) => list.push({ bad: list === bad, text, i, nation });
 
-  starts.forEach((s, k) => { if (s < 0) say(bad, `${name(k)} has no capital.`); });
+  starts.forEach((s, k) => { if (s < 0) say(bad, `${name(k)} has no capital.`, -1, k + 1); });
   const placed = starts.map((s, k) => ({ k, R: regions[s] })).filter(c => c.R);
   for (const { k, R } of placed) if (R.passable < ROOM) say(bad, `${name(k)}'s capital has too little land.`, R.town);
 

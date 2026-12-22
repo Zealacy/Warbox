@@ -1,44 +1,31 @@
 // The map maker's screens: the list of the player's own maps, and starting a new one.
 import { MAP_SIZES, MAP_TYPES, T } from '../config.js';
-import { icon } from './icons.js';
-import { esc, seg, mapArt } from './screens.js';
-import { listMaps, loadMap, addMap, duplicateMap, removeMap } from '../client/maps.js';
+import { esc, seg, mapArt, OWN } from './screens.js';
+import { listMaps, loadMap, addMap, duplicateMap, removeMap, badMap } from '../client/maps.js';
 import { mapThumb } from '../render/thumb.js';
 import { Editor, sizeLabel } from '../editor/editor.js';
 import { Draft } from '../editor/draft.js';
 import { blankMap, fromGenerated } from '../sim/custommap.js';
 import { generateMap } from '../sim/mapgen.js';
 import { groupSize, MAP_LIMITS } from '../sim/mapcode.js';
-import { mapProblems } from '../sim/mapcheck.js';
-
-// Shows a screen whose buttons carry data-m; `act` gets the button's data and the button.
-export function mapScreen(app, html, act, cls = 'dim') {
-  const S = app.screens; S.show(html, cls);
-  S.root.onclick = e => {
-    const b = e.target.closest('[data-m], [data-seg] [data-v]'); if (!b) return;
-    if (b.getAttribute('aria-disabled') === 'true') { app.audio.ui('deny'); return; }
-    app.audio.ui(b.dataset.m ? 'click' : 'tap');
-    act(b.dataset.m ? b.dataset : { m: 'pick', k: b.parentElement.dataset.seg, v: b.dataset.v }, b);
-  };
-  return S.root;
-}
 
 // ------------------------------------------------------------ my maps
 export function openMaps(app, sure = '') {
   app.showBattle();
   const maps = listMaps(), rows = maps.map(e => {
     if (e.broken) return `<div class="mymap"><span class="thumb"></span><div><b>Unreadable map</b><small>${esc(e.broken)}</small></div><span class="acts">${sure === e.id ? confirm(e.id) : `<button class="btn sm" data-m="ask" data-id="${e.id}">Delete</button>`}</span></div>`;
-    const bad = mapProblems(e.m).filter(p => p.bad).length;
+    const bad = badMap(e.code);
     return `<div class="mymap"><img class="thumb" alt="" src="${mapThumb(e.m, e.code)}"><div><b>${esc(e.m.name)}</b><small>${esc(sizeLabel(e.m))}${e.m.sym ? ', mirrored' : ''}</small>${bad ? `<small class="bad">${bad} ${bad === 1 ? 'problem' : 'problems'} to fix</small>` : ''}</div>
-      <span class="acts">${sure === e.id ? confirm(e.id) : `<button class="btn sm gold" data-m="edit" data-id="${e.id}">Edit</button><button class="btn sm" data-m="copy" data-id="${e.id}">Duplicate</button><button class="btn sm" data-m="ask" data-id="${e.id}">Delete</button>`}</span></div>`;
+      <span class="acts">${sure === e.id ? confirm(e.id) : `${bad ? '' : `<button class="btn sm gold" data-m="play" data-id="${e.id}">Play</button>`}<button class="btn sm ${bad ? 'gold' : ''}" data-m="edit" data-id="${e.id}">Edit</button><button class="btn sm" data-m="copy" data-id="${e.id}">Duplicate</button><button class="btn sm" data-m="ask" data-id="${e.id}">Delete</button>`}</span></div>`;
   }).join('');
-  mapScreen(app, `<div class="card setup"><h2>My maps</h2>
+  app.screens.panel(`<div class="card setup"><h2>My maps</h2>
     <div class="mymaps">${rows || '<p class="lead">No maps yet.</p>'}</div>
     <div class="row end"><button class="btn" data-m="back">Back</button><button class="btn gold big" data-m="new">New map</button></div></div>`, d => {
     switch (d.m) {
       case 'back': app.showTitle(); break;
       case 'new': openNew(app); break;
       case 'edit': editMap(app, d.id); break;
+      case 'play': Object.assign(app.screens.setup, { type: OWN + d.id, seat: 1, back: 'maps' }); app.screens.renderSetup(); break;
       case 'copy': { const { why } = duplicateMap(d.id); if (why) alert(why); openMaps(app); break; }
       case 'ask': openMaps(app, d.id); break;
       case 'keep': openMaps(app); break;
@@ -60,7 +47,7 @@ const FROM = [['sea', 'Empty sea'], ['land', 'Empty land'], ...Object.entries(MA
 export function openNew(app) {
   const gs = groupSize(wish.sym || null), step = gs, least = Math.max(2, gs);
   wish.nations = Math.max(least, Math.min(MAP_LIMITS.nations, Math.round(wish.nations / gs) * gs));
-  mapScreen(app, `<div class="card setup"><h2>New map</h2>
+  app.screens.panel(`<div class="card setup"><h2>New map</h2>
     <div class="sub">Start from</div>
     <div class="maps three" data-seg="from">${FROM.map(([k, label]) => `<button class="mapcard ${k === wish.from ? 'on' : ''}" data-v="${k}">${mapArt(k)}<b>${esc(label)}</b></button>`).join('')}</div>
     <div class="sub">Map size</div>${seg('size', Object.entries(MAP_SIZES).map(([k, s]) => [k, s.label]), wish.size)}
@@ -91,6 +78,7 @@ function make(app) {
     m = fromGenerated(g);
     if (wish.nations > first) { const d = new Draft(m); d.setNations(wish.nations); m = d.m; }
   }
+  if (sym) m.rules.war = 8;   // as online matches have it
   const names = new Set(listMaps().map(e => e.m && e.m.name)); let k = 1; while (names.has('Map ' + k)) k++; m.name = 'Map ' + k;
   const { id, why } = addMap(m); if (why) alert(why);
   editMap(app, id, m);

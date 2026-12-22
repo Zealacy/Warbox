@@ -7,8 +7,10 @@ import { INK } from '../render/palette.js';
 import { T, MAP_SIZES, NATION_COLORS } from '../config.js';
 import { buildMap } from '../sim/custommap.js';
 import { previewMatch } from '../sim/sim.js';
-import { townName, groupSize } from '../sim/mapcode.js';
+import { mapProblems } from '../sim/mapcheck.js';
+import { encodeMap, townName } from '../sim/mapcode.js';
 import { storeMap } from '../client/maps.js';
+import { openRules } from '../ui/rules.js';
 import { icon } from '../ui/icons.js';
 import { Draft, BRUSHES, SIZES, RIVERS } from './draft.js';
 
@@ -24,6 +26,7 @@ export class Editor {
     this.app = app; this.id = id; this.draft = new Draft(m);
     this.tool = 'land'; this.size = { brush: 5, river: 1, town: 1 }; this.nation = 1; this.sel = -1;
     this.pointers = new Map(); this.keys = new Set(); this.hot = null; this.stroke = null; this.cost = 0; this.on = false;
+    this.problems = []; this.listOpen = false; this.hold = false;   // hold: the rules are open over the board
   }
 
   // ------------------------------------------------ opening and closing
@@ -33,7 +36,7 @@ export class Editor {
     this.ui = { selected: new Set(), region: -1, hoverRegion: -1, box: null, marker: null };
     this.build(); this.layout();
     this.map = buildMap(this.draft.snapshot()); this.state = previewMatch(this.map); this.colours = this.state.nations.map(N => N.color);
-    this.r.setMap(this.map, this.colours); this.shown = this.draft.version;
+    this.r.setMap(this.map, this.colours); this.shown = this.draft.version; this.checked = -1;
     if (this.cam) { Object.assign(this.r.cam, this.cam); this.r.clampCam(); }
     this.listen(); this.refreshUi(); this.last = performance.now();
     const loop = now => { if (!this.on) return; const dt = Math.max(0, Math.min(100, now - this.last)); this.last = now; this.frame(now, dt); requestAnimationFrame(loop); };
@@ -51,6 +54,7 @@ export class Editor {
     const k = this.keys, sp = 0.7 * dt, dx = (k.has('arrowleft') || k.has('a') ? sp : 0) - (k.has('arrowright') || k.has('d') ? sp : 0), dy = (k.has('arrowup') || k.has('w') ? sp : 0) - (k.has('arrowdown') || k.has('s') ? sp : 0);
     if (dx || dy) this.r.pan(dx, dy);
     this.refresh(now);
+    if (this.checked !== this.shown && !this.stroke && this.shown === this.draft.version) { this.checked = this.shown; this.problems = mapProblems(this.draft.m, this.map); this.problemList(); }
     const s = this.sel >= 0 ? this.map.regions.findIndex(R => R.town === this.sel) : -1; this.ui.region = s;
     this.r.render(this.state, 1, this.ui, dt / 1000);
     this.overlay(this.r.g);
@@ -73,8 +77,9 @@ export class Editor {
       <div class="ed-top">
         <div class="card ed-name"><button class="btn icon sm" data-ed="back" aria-label="Back to my maps">${icon('back', 20)}</button><div><b></b><small></small></div></div>
         <div class="ed-group"><button class="btn icon" data-ed="undo" aria-label="Undo">${icon('undo', 22)}</button><button class="btn icon" data-ed="redo" aria-label="Redo">${icon('redo', 22)}</button></div>
-        <div class="ed-group end" data-id="acts"></div>
+        <div class="ed-group end"><button class="btn" data-ed="problems"></button><button class="btn" data-ed="rules">Rules</button><button class="btn gold" data-ed="test">Test</button></div>
       </div>
+      <div class="card ed-list"></div>
       <div class="card ed-tools">
         <div class="ed-grid">${TOOLS.map(([k, label]) => `<button class="tool" data-ed="tool" data-v="${k}">${k === 'move' ? `<span class="pic">${icon('hand', 26)}</span>` : pic(k, 1)}<span>${label}</span></button>`).join('')}</div>
         <div class="ed-opts"></div>
@@ -141,6 +146,13 @@ export class Editor {
       </div>
       <div class="row"><button class="btn sm" data-ed="remove">Remove town</button></div>`;
   }
+  problemList() {
+    const list = this.problems, bad = list.filter(p => p.bad).length, b = this.$('[data-ed=problems]'), box = this.$('.ed-list');
+    b.innerHTML = `${icon(list.length ? 'warn' : 'tick', 18)}<span>Problems</span>${list.length ? `<b class="count ${bad ? 'bad' : ''}">${list.length}</b>` : ''}`;
+    b.setAttribute('aria-expanded', this.listOpen); this.$('[data-ed=test]').setAttribute('aria-disabled', bad > 0);
+    box.classList.toggle('on', this.listOpen);
+    box.innerHTML = list.length ? list.map((p, k) => `<button class="${p.bad ? 'bad' : ''}" data-ed="problem" data-v="${k}" ${p.i < 0 && !p.nation ? 'data-nowhere' : ''}>${icon('warn', 18)}<span>${esc(p.text)}</span></button>`).join('') : `<p>${icon('tick', 18)} Nothing to fix.</p>`;
+  }
   // The board keeps clear of the trays: how much of the view they cover on each side.
   layout() {
     const tools = this.$('.ed-tools').getBoundingClientRect(), top = this.$('.ed-top').getBoundingClientRect().bottom, low = tools.width > innerWidth * 0.6;
@@ -166,11 +178,15 @@ export class Editor {
   undo(redo) { this.finish(); if (redo ? this.draft.redo() : this.draft.undo()) { this.app.audio.ui('tap'); this.changed(); } else this.app.audio.ui('deny'); this.refreshUi(); }
 
   click(b) {
-    const { ed, v, k } = b.dataset, d = this.draft; if (b.getAttribute('aria-disabled') === 'true') { this.app.audio.ui('deny'); return; }
+    const { ed, v, k } = b.dataset, d = this.draft; if (b.getAttribute('aria-disabled') === 'true') { this.app.audio.ui('deny'); if (ed === 'test') { this.showList(true); this.say('Fix the red problems first.'); } return; }
     if (ed === 'undo' || ed === 'redo') { this.undo(ed === 'redo'); return; }
     this.app.audio.ui('tap');
     switch (ed) {
       case 'back': this.app.go('maps'); break;
+      case 'problems': this.showList(!this.listOpen); break;
+      case 'problem': { const p = this.problems[+v]; if (p && p.i >= 0) { this.look(p.i); this.ping = { i: p.i, t: performance.now() }; } else if (p && p.nation) { this.setTool('capital'); this.nation = p.nation; this.refreshUi(); } if (this.narrow()) this.showList(false); break; }
+      case 'rules': this.finish(); this.sel = -1; this.showList(false); openRules(this); break;
+      case 'test': this.finish(); this.flush(); this.app.startCustom(encodeMap(d.m), 1, true); break;
       case 'tool': this.setTool(v); break;
       case 'size': this.size[this.kind()] = v === FILL ? FILL : +v; this.refreshUi(); break;
       case 'nation': this.nation = +v; this.refreshUi(); { const t = d.capitalOf(this.nation); if (t) this.look(t.i); } break;
@@ -187,6 +203,8 @@ export class Editor {
     if (v === 'capital') { const free = this.draft.m.nations.findIndex((_, k) => !this.draft.capitalOf(k + 1)); if (free >= 0) this.nation = free + 1; }
     this.refreshUi(); this.layout();
   }
+  narrow() { return innerWidth <= 760; }
+  showList(on) { this.listOpen = on; if (on && this.narrow()) { this.sel = -1; this.refreshUi(); } this.problemList(); }
   // Moves the view to a tile, close enough to see it.
   look(i) { const c = this.r.cam; c.zoom = Math.max(c.zoom, Math.min(1.1, c.zoom * 2.2)); this.r.centerOn(i % this.draft.w + 0.5 - (this.r.pad.l - this.r.pad.r) / 2 / this.r.ppt, Math.floor(i / this.draft.w) + 0.5 - (this.r.pad.t - this.r.pad.b) / 2 / this.r.ppt); }
 
@@ -268,7 +286,7 @@ export class Editor {
   // A tap with a tool that places things, or with Move.
   tap(at, town) {
     if (at.out) return;
-    const d = this.draft, i = at.y * d.w + at.x, pick = j => { this.sel = j; this.app.audio.ui('select'); this.refreshUi(); };
+    const d = this.draft, i = at.y * d.w + at.x, pick = j => { this.sel = j; if (j >= 0 && this.narrow()) this.showList(false); this.app.audio.ui('select'); this.refreshUi(); };
     if (this.tool === 'move') { const r = this.map.region[i], to = town >= 0 ? town : r >= 0 ? this.map.regions[r].town : -1; pick(to === this.sel && town < 0 ? -1 : to); return; }
     if (this.tool === 'town') {
       if (this.size.town === FILL) { if (this.act(() => d.scatter(i))) this.app.audio.ui('order'); return; }
@@ -285,12 +303,12 @@ export class Editor {
   }
   key(e) {
     if (/INPUT|TEXTAREA|SELECT/.test((document.activeElement && document.activeElement.tagName) || '')) return;
-    const k = e.key.toLowerCase();
+    const k = e.key.toLowerCase(); if (this.hold) return;
     if (e.ctrlKey || e.metaKey) { if (k === 'z' || k === 'y') { e.preventDefault(); this.undo(k === 'y' || e.shiftKey); } return; }
     if (k === ' ') e.preventDefault();
     this.keys.add(k);
     if ((k === '[' || k === ']') && this.size[this.kind()]) { const list = this.kind() === 'river' ? RIVERS : this.kind() === 'town' ? [1, FILL] : [...SIZES, FILL], at = list.indexOf(this.size[this.kind()]); this.size[this.kind()] = list[Math.max(0, Math.min(list.length - 1, at + (k === ']' ? 1 : -1)))]; this.refreshUi(); }
-    if (k === 'escape') { if (this.sel >= 0) { this.sel = -1; this.refreshUi(); } }
+    if (k === 'escape') { if (this.listOpen) this.showList(false); else if (this.sel >= 0) { this.sel = -1; this.refreshUi(); } }
     if ((k === 'delete' || k === 'backspace') && this.sel >= 0) this.act(() => this.draft.removeTown(this.sel));
   }
 
@@ -307,7 +325,9 @@ export class Editor {
     const ring = (i, col, lw = 3, rad = 1.25) => { const [x, y] = r.toScreen(i % w + 0.5, Math.floor(i / w) + 0.6); for (const [c, l] of [[INK, lw + 2.5], [col, lw]]) { g.strokeStyle = c; g.lineWidth = l; g.beginPath(); g.ellipse(x, y, rad * p, rad * 0.62 * p, 0, 0, 6.283); g.stroke(); } };
     const s = this.stroke, grabbed = s && s.mode === 'grab' && s.moved ? s.town : -1;
     if (grabbed >= 0 || this.sel >= 0) { const [a, ...rest] = d.orbit(grabbed >= 0 ? grabbed : this.sel); for (const j of rest) ring(j, 'rgba(255,255,255,.75)', 2); ring(a, '#ffcb3a'); }
-    const at = this.hot; if (!at || at.out || this.pinch || (s && s.mode === 'pan')) return;
+    const ago = this.ping ? performance.now() - this.ping.t : 9e9;
+    if (ago < 2600) { g.globalAlpha = Math.min(1, (2600 - ago) / 600); ring(this.ping.i, '#ff6a55', 4, 1.6 + 1.2 * Math.abs(Math.sin(ago / 260))); g.globalAlpha = 1; }
+    const at = this.hot; if (!at || this.hold || at.out || this.pinch || (s && s.mode === 'pan')) return;
     const i = at.y * w + at.x, size = this.size[this.kind()];
     if (BRUSHES[this.tool] !== undefined) {
       const key = `${i},${size},${this.tool},${d.m.sym},${size === FILL ? d.version : 0}`;

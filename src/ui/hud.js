@@ -241,7 +241,7 @@ export class Hud {
       <span data-title="Town level ${R.level} of ${top}" data-tip="Towns grow when no fighting is nearby. Each level adds yield and militia.${top < 4 ? ` Level 4 comes with the ${AGES[2].name} Age.` : ''}">${('<i class="star on">' + icon('star', 14) + '</i>').repeat(R.level)}${('<i class="star">' + icon('star', 14) + '</i>').repeat(top - R.level)}</span>
       ${R.capital ? `<span>${icon('crown', 16)} Capital</span>` : ''}</div>`;
     const slots = slotsOf(st, R), extra = bigTownSlot(st, R), base = slots - extra;
-    if (base > 1) html += `<div class="slotnote ${base === 3 ? 'gold' : ''}" data-title="${base === 3 ? 'Bandit stronghold' : 'Contested ground'}" data-tip="Most regions hold one building.">${icon('barracks', 14)} ${base === 3 ? 'Stronghold' : 'Contested'}: ${base} building slots</div>`;
+    if (base > 1) html += `<div class="slotnote ${base === 3 ? 'gold' : ''}" data-title="${base === 3 ? 'Stronghold' : 'Contested ground'}" data-tip="Most regions hold one building.">${icon('barracks', 14)} ${base === 3 ? 'Stronghold' : 'Contested'}: ${base} building slots</div>`;
     if (extra && !R.capital) html += `<div class="slotnote" data-title="Level 4 town" data-tip="In the ${AGES[3].name} Age a level 4 town holds one more building.">${icon('barracks', 14)} Level 4 town: +${extra} building slot</div>`;
     if (!R.capital && (R.buildings.length || slots > 1)) {
       html += `<div class="blist">` + R.buildings.map(b => `<span data-title="${BUILDINGS[b].name}" data-tip="${esc(this.buildingTip(b, R.owner))}">${icon(b, 16)} ${BUILDINGS[b].name}${ECON[b] ? ` <small>+${econYield(st, R, b).toFixed(1)} ${ECON[b]}/s${this.goodsNote(R, b)}</small>` : b === 'harbour' ? ` <small>${perSec(harbourYield(st, R))}/s${this.goodsNote(R, b)}</small>` : ''}</span>`).join('')
@@ -357,7 +357,7 @@ export class Hud {
     if (this.modalOpen) { if (k === 'escape' && this.modalClosable) { this.closeModal(); if (this.game.session.canPause) { this.game.session.paused = false; this.pauseChanged(); } return true; } return true; }
     const st = this.st, g = this.game, rid = g.ui.region;
     if (k === 's' && (e.ctrlKey || e.metaKey)) {
-      if (st.mode === 'sp') g.onExit && g.onExit('save'); else this.toast(st.mode === 'mp' ? 'Multiplayer matches are not saved.' : 'This match cannot be saved.', 'bad');
+      if (st.mode === 'sp' && !g.options.test) g.onExit && g.onExit('save'); else this.toast(st.mode === 'mp' ? 'Multiplayer matches are not saved.' : 'This match cannot be saved.', 'bad');
       return true;
     }
     if (k === 'escape' && this.tradeOpen) { this.tradeOpen = null; this.renderTrade(); this.renderTop(); return true; }
@@ -540,12 +540,12 @@ export class Hud {
   openMenu() {
     const g = this.game, sp = g.session.canPause;
     if (sp) { g.session.paused = true; this.pauseChanged(); }
-    const single = this.st.mode === 'sp';
+    const single = this.st.mode === 'sp' && !g.options.test;
     this.modal(`<h2>${sp ? 'Paused' : 'Menu'}</h2><div class="col list">
       <button class="btn gold" data-act="resume">Resume</button>
       ${single ? `<button class="btn" data-act="save">Save game</button><button class="btn" data-act="load">Load game</button>` : ''}
       ${this.st.mode !== 'battle' && this.st.mode !== 'tutorial' ? `<button class="btn" data-act="surrender">Surrender</button>` : ''}
-      <button class="btn" data-act="quit">Quit to title</button></div>
+      <button class="btn" data-act="quit">${g.options.test ? 'Back to the editor' : 'Quit to title'}</button></div>
       ${touch() ? '' : `<div class="keys">${KEYS.map(([a, b]) => `<span>${kbd(a)} ${b}</span>`).join('')}</div>`}`);
   }
   // World Trade: the Food and Wood a Market or Harbour also brings in.
@@ -579,9 +579,9 @@ export class Hud {
     const s = N.stats, chart = this.matchChart();
     this.modal(`<h2 class="${won ? 'win' : 'lose'}">${won ? 'Victory' : 'Defeat'}</h2><p class="lead">${lead}</p>
       ${chart}
-      <div class="stats"><div><b>${fmtTime(st.tick, TICK_RATE)}</b><small>Match time</small></div><div><b>${s.kills || 0}</b><small>Enemies defeated</small></div><div><b>${s.losses || 0}</b><small>Soldiers lost</small></div>${chart ? '' : `<div><b>${s.peak || 0}</b><small>Most regions</small></div>`}<div><b>${AGES[N.age].name}</b><small>Final age</small></div></div>
-      ${this.game.reward ? `<p class="reward">${icon('crown', 18)} +${this.game.reward.gain} rank points, rank ${this.game.reward.level}.${this.game.reward.newly.length ? ' Unlocked: ' + this.game.reward.newly.map(k => UNLOCK_NAMES[k] || k).join(', ') + '.' + ({ 0: '', 1: ' Pick it in Settings.' }[this.game.reward.newly.filter(k => !/^(map|size):/.test(k)).length] ?? ' Pick them in Settings.') : ''}</p>` : ''}
-      <div class="col"><button class="btn gold" data-act="rematch">${st.mode === 'mp' ? 'Rematch' : 'Play again'}</button><button class="btn" data-act="quit">Title screen</button></div>`, false, chart ? 'end' : '');
+      <div class="stats"><div><b>${fmtTime(st.tick, TICK_RATE)}</b><small>Match time</small></div><div><b>${s.kills || 0}</b><small>Enemies defeated</small></div><div><b>${s.losses || 0}</b><small>Soldiers lost</small></div>${chart ? '' : `<div><b>${s.peak || 0}</b><small>Most regions</small></div>`}<div><b class="word">${AGES[N.age].name}</b><small>Final age</small></div></div>
+      ${this.game.reward ? `<p class="reward">${icon('crown', 18)} +${this.game.reward.gain} rank points, rank ${this.game.reward.level}.${this.game.reward.newly.length ? ' Unlocked: ' + this.game.reward.newly.map(k => UNLOCK_NAMES[k] || k).join(', ') + '.' + ({ 0: '', 1: ' Pick it in Settings.' }[this.game.reward.newly.filter(k => !/^(map|size):/.test(k)).length] ?? ' Pick them in Settings.') : ''}</p>` : st.mapOpts.custom && !this.game.options.test ? '<p class="reward">Custom maps earn no rank points.</p>' : ''}
+      <div class="col"><button class="btn gold" data-act="rematch">${st.mode === 'mp' ? 'Rematch' : 'Play again'}</button><button class="btn" data-act="quit">${this.game.options.test ? 'Back to the editor' : 'Title screen'}</button></div>`, false, chart ? 'end' : '');
     this.game.audio && this.game.audio.ui(won ? 'victory' : 'defeat');
   }
   // The match as a chart: regions held by each nation over time. On your line, the ages you reached and the wars
