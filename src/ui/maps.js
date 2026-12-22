@@ -1,9 +1,10 @@
 // The map maker's screens: the list of the player's own maps, and starting a new one.
 import { MAP_SIZES, MAP_TYPES, T } from '../config.js';
 import { esc, seg, mapArt, OWN } from './screens.js';
-import { listMaps, loadMap, addMap, duplicateMap, removeMap, badMap } from '../client/maps.js';
+import { listMaps, loadMap, addMap, duplicateMap, removeMap, badMap, sizeLabel } from '../client/maps.js';
 import { mapThumb } from '../render/thumb.js';
-import { Editor, sizeLabel } from '../editor/editor.js';
+import { Editor } from '../editor/editor.js';
+import { openShare, openImport } from './share.js';
 import { Draft } from '../editor/draft.js';
 import { blankMap, fromGenerated } from '../sim/custommap.js';
 import { generateMap } from '../sim/mapgen.js';
@@ -16,16 +17,18 @@ export function openMaps(app, sure = '') {
     if (e.broken) return `<div class="mymap"><span class="thumb"></span><div><b>Unreadable map</b><small>${esc(e.broken)}</small></div><span class="acts">${sure === e.id ? confirm(e.id) : `<button class="btn sm" data-m="ask" data-id="${e.id}">Delete</button>`}</span></div>`;
     const bad = badMap(e.code);
     return `<div class="mymap"><img class="thumb" alt="" src="${mapThumb(e.m, e.code)}"><div><b>${esc(e.m.name)}</b><small>${esc(sizeLabel(e.m))}${e.m.sym ? ', mirrored' : ''}</small>${bad ? `<small class="bad">${bad} ${bad === 1 ? 'problem' : 'problems'} to fix</small>` : ''}</div>
-      <span class="acts">${sure === e.id ? confirm(e.id) : `${bad ? '' : `<button class="btn sm gold" data-m="play" data-id="${e.id}">Play</button>`}<button class="btn sm ${bad ? 'gold' : ''}" data-m="edit" data-id="${e.id}">Edit</button><button class="btn sm" data-m="copy" data-id="${e.id}">Duplicate</button><button class="btn sm" data-m="ask" data-id="${e.id}">Delete</button>`}</span></div>`;
+      <span class="acts">${sure === e.id ? confirm(e.id) : `${bad ? '' : `<button class="btn sm gold" data-m="play" data-id="${e.id}">Play</button>`}<button class="btn sm ${bad ? 'gold' : ''}" data-m="edit" data-id="${e.id}">Edit</button><button class="btn sm" data-m="share" data-id="${e.id}">Share</button><button class="btn sm" data-m="copy" data-id="${e.id}">Duplicate</button><button class="btn sm" data-m="ask" data-id="${e.id}">Delete</button>`}</span></div>`;
   }).join('');
   app.screens.panel(`<div class="card setup"><h2>My maps</h2>
     <div class="mymaps">${rows || '<p class="lead">No maps yet.</p>'}</div>
-    <div class="row end"><button class="btn" data-m="back">Back</button><button class="btn gold big" data-m="new">New map</button></div></div>`, d => {
+    <div class="row end"><button class="btn" data-m="back">Back</button><span class="pair"><button class="btn" data-m="import">Import</button><button class="btn gold big" data-m="new">New map</button></span></div></div>`, d => {
     switch (d.m) {
       case 'back': app.showTitle(); break;
       case 'new': openNew(app); break;
       case 'edit': editMap(app, d.id); break;
       case 'play': Object.assign(app.screens.setup, { type: OWN + d.id, seat: 1, back: 'maps' }); app.screens.renderSetup(); break;
+      case 'import': openImport(app); break;
+      case 'share': { const { m, code } = loadMap(d.id); openShare(app, m, code, () => openMaps(app)); break; }
       case 'copy': { const { why } = duplicateMap(d.id); if (why) alert(why); openMaps(app); break; }
       case 'ask': openMaps(app, d.id); break;
       case 'keep': openMaps(app); break;

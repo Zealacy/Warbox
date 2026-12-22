@@ -7,6 +7,7 @@ import { encodeMap, decodeMap, findCode, seal, cleanText, MapError, MAP_LIMITS, 
 import { buildMap, customMap, mapPrint, blankMap, fromGenerated } from '../src/sim/custommap.js';
 import { mapProblems, playable, onlineMode } from '../src/sim/mapcheck.js';
 import { createMatch, previewMatch, step } from '../src/sim/sim.js';
+import { mapLink, mapFile, takeMap, takeFile, LINK_LIMIT, FILE_LIMIT } from '../src/client/maps.js';
 import { Draft, BRUSHES, SIZES } from '../src/editor/draft.js';
 import { serialize, deserialize, checksum } from '../src/sim/state.js';
 import { T, TICK_RATE, MAP_SIZES, MOVE_COST } from '../src/config.js';
@@ -182,6 +183,22 @@ export async function mapChecks(check, assert) {
     assert(st.over && st.winner > 0, 'nobody had won after 40 minutes');
     assert(st.regions.some(R => R.buildings.includes('harbour')), 'no AI built a harbour, though a rival is across the sea');
     return `${st.endHow} at ${(st.tick / TICK_RATE / 60).toFixed(1)} min`;
+  });
+
+  await check('sharing: links, files and pasted text carry the whole map, and anything else is refused', async () => {
+    const m = paintedMap(), code = encodeMap(m), web = new URL('https://example.org/game/?x=1#old'), disk = new URL('file:///home/me/Warbox.html'), same = (o, what) => { deepStrictEqual(o.m, m, what); assert(o.code === code, what); };
+    const link = mapLink(code, web), file = mapFile(m, code);
+    assert(link === 'https://example.org/game/#map=' + code && mapLink(code, disk).startsWith('https://') && !mapLink(code, disk).includes('/home/'), 'a link has the wrong address');
+    same(takeMap(link), 'link'); same(takeMap(code), 'code'); same(takeMap(`Try this one: ${link} (it is hard)`), 'message'); same(takeMap(code.replace(/(.{60})/g, '$1\n  ')), 'broken lines');
+    same(await takeFile(new Blob([file.text])), 'file'); same(await takeFile(new Blob(['\uFEFF' + file.text.replace('\n', '\r\n')])), 'file from Windows');
+    assert(/^[\p{L}\p{N}-]+\.warbox\.txt$/u.test(file.name) && mapFile({ name: '../..' }, code).name === 'map.warbox.txt', `odd file name ${file.name}`);
+    const big = fromGenerated(generated('huge', 'highlands', 'big')), long = encodeMap(big); assert(long.length > LINK_LIMIT && mapLink(long, web) === '', 'a map too big for a link got one');
+    deepStrictEqual((await takeFile(new Blob([mapFile(big, long).text]))).m, big);
+    const no = async f => { try { await f(); } catch (e) { assert(e instanceof MapError, e.stack); return e.message; } throw new Error('accepted'); };
+    let read = false; const huge = { size: FILE_LIMIT + 1, text: async () => { read = true; return code; } };
+    const why = [await no(() => takeFile(huge)), await no(() => takeMap('hello')), await no(() => takeMap(link.slice(0, -9))), await no(() => takeFile(new Blob([new Uint8Array(3000)]))), await no(() => takeMap('#map=<img src=x onerror=alert(1)>'))];
+    assert(!read, 'a file that is too big was read'); assert(/too big/.test(why[0]) && /no Warbox map/.test(why[1]) && /damaged/.test(why[2]), why.join(' '));
+    return `${code.length} characters as a code; Huge ${long.length}`;
   });
 
   // ------------------------------------------------ painting

@@ -4,13 +4,14 @@ import { Renderer } from '../render/renderer.js';
 import { paintBoard, TILE, MARGIN } from '../render/terrain.js';
 import { TownSprites, drawTown } from '../render/towns.js';
 import { INK } from '../render/palette.js';
-import { T, MAP_SIZES, NATION_COLORS } from '../config.js';
+import { T, NATION_COLORS } from '../config.js';
 import { buildMap } from '../sim/custommap.js';
 import { previewMatch } from '../sim/sim.js';
 import { mapProblems } from '../sim/mapcheck.js';
 import { encodeMap, townName } from '../sim/mapcode.js';
-import { storeMap } from '../client/maps.js';
+import { storeMap, sizeLabel } from '../client/maps.js';
 import { openRules } from '../ui/rules.js';
+import { openShare } from '../ui/share.js';
 import { icon } from '../ui/icons.js';
 import { Draft, BRUSHES, SIZES, RIVERS } from './draft.js';
 
@@ -19,7 +20,6 @@ const TOOLS = [['move', 'Move'], ['land', 'Land'], ['sea', 'Sea'], ['hills', 'Hi
 const FILL = 'fill';
 const NEAR = 1.7;             // tiles from a town that still count as pointing at it
 const FLAT = { [T.WATER]: '#6cc4ee', [T.SAND]: '#f0d58f', [T.PLAINS]: '#8fd067', [T.FOREST]: '#62ad4e', [T.HILLS]: '#b7c66a', [T.MOUNTAIN]: '#a7ae8a' };
-export const sizeLabel = m => `${MAP_SIZES[m.size].label}, ${m.nations.length} nations`;
 
 export class Editor {
   constructor(app, id, m) {
@@ -77,7 +77,7 @@ export class Editor {
       <div class="ed-top">
         <div class="card ed-name"><button class="btn icon sm" data-ed="back" aria-label="Back to my maps">${icon('back', 20)}</button><div><b></b><small></small></div></div>
         <div class="ed-group"><button class="btn icon" data-ed="undo" aria-label="Undo">${icon('undo', 22)}</button><button class="btn icon" data-ed="redo" aria-label="Redo">${icon('redo', 22)}</button></div>
-        <div class="ed-group end"><button class="btn" data-ed="problems"></button><button class="btn" data-ed="rules">Rules</button><button class="btn gold" data-ed="test">Test</button></div>
+        <div class="ed-group end"><button class="btn" data-ed="problems"></button><button class="btn" data-ed="rules">Rules</button><button class="btn" data-ed="share">Share</button><button class="btn gold" data-ed="test">Test</button></div>
       </div>
       <div class="card ed-list"></div>
       <div class="card ed-tools">
@@ -186,6 +186,7 @@ export class Editor {
       case 'problems': this.showList(!this.listOpen); break;
       case 'problem': { const p = this.problems[+v]; if (p && p.i >= 0) { this.look(p.i); this.ping = { i: p.i, t: performance.now() }; } else if (p && p.nation) { this.setTool('capital'); this.nation = p.nation; this.refreshUi(); } if (this.narrow()) this.showList(false); break; }
       case 'rules': this.finish(); this.sel = -1; this.showList(false); openRules(this); break;
+      case 'share': this.finish(); this.flush(); this.sel = -1; this.showList(false); this.refreshUi(); this.hold = true; openShare(this.app, d.m, encodeMap(d.m), () => { this.app.screens.clear(); this.hold = false; }); break;
       case 'test': this.finish(); this.flush(); this.app.startCustom(encodeMap(d.m), 1, true); break;
       case 'tool': this.setTool(v); break;
       case 'size': this.size[this.kind()] = v === FILL ? FILL : +v; this.refreshUi(); break;

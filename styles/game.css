@@ -405,15 +405,20 @@ kbd { display: inline-block; min-width: 21px; text-align: center; font: 400 12px
 
 /* ---------------------------------------------------------------- map maker: my maps */
 .mymaps { margin-top: 14px; }
-.mymap { display: grid; grid-template-columns: 148px 1fr; gap: 4px 16px; align-items: center; padding: 14px 0; border-top: 2px dashed var(--line); }
+.mymap { display: grid; grid-template-columns: 148px 1fr; gap: 4px 14px; align-items: center; padding: 14px 0; border-top: 2px dashed var(--line); }
 .mymap:first-child { border-top: 0; }
 .mymap .thumb { width: 148px; aspect-ratio: 3 / 2; object-fit: cover; border: 3px solid var(--ink); border-radius: var(--r-sm); background: var(--tray-3); box-shadow: 0 3px 0 var(--ink); grid-row: span 2; }
 .mymap b { font: 400 21px/1.1 var(--head); overflow-wrap: anywhere; }
 .mymap small { display: block; color: var(--text-2); font-size: 14px; margin-top: 3px; }
 .mymap small.bad { color: var(--bad); }
-.mymap .acts { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; align-self: start; }
+.mymap .acts { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; align-self: start; }
 .mymap .sure { font-weight: 800; margin-right: 4px; }
+.mymap p { margin: 6px 0 0; color: var(--text-2); overflow-wrap: anywhere; }
 .maps.three { grid-template-columns: repeat(3, 1fr); }
+.pair { display: inline-flex; gap: 10px; align-items: center; }
+.copy { display: flex; gap: 8px; } .copy .inp { min-width: 0; text-overflow: ellipsis; font-weight: 600; } .copy .btn { flex: none; }
+.share textarea.inp { width: 100%; flex: none; resize: vertical; font-weight: 600; overflow-wrap: anywhere; } .share .why { color: var(--bad); font-weight: 800; margin: 10px 0 0; } .share .row:not(.end) { margin-top: 14px; } .share .row:not(.end) .btn { flex: 0 0 auto; } .share > .btn { align-self: flex-start; }
+.share h2 + .mymap { margin-top: 12px; }
 
 /* ---------------------------------------------------------------- map maker: the editor */
 .ed-top { position: fixed; top: 10px; left: 10px; right: 10px; display: flex; gap: 10px; align-items: flex-start; pointer-events: none; z-index: 5; }
@@ -496,9 +501,9 @@ kbd { display: inline-block; min-width: 21px; text-align: center; font: 400 12px
   .ed-mirror { display: flex; align-items: center; margin: 0 0 0 auto; padding: 0; border: 0; gap: 8px; } .ed-mirror .seg { margin: 0; } .ed-mirror .seg button { min-height: 38px; }
   .ed-town { left: 6px; right: 6px; bottom: 6px; width: auto; max-height: 60vh; z-index: 6; padding-top: 8px; } .ed-form { gap: 6px 12px; margin-top: 6px; }
   .ed .toast { bottom: 190px; top: auto; }
-  .ed-group.end .btn { flex: 1 1 auto; justify-content: center; } .ed-list { left: 6px; right: 6px; top: 124px; width: auto; }
-  .amounts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; } .amounts .inp { width: 100%; min-width: 0; } .army { grid-template-columns: 1fr; } .army > span { grid-template-columns: 22px 80px auto; justify-content: start; }
-  .mymap { grid-template-columns: 104px 1fr; gap: 8px 12px; } .mymap .thumb { width: 104px; grid-row: auto; } .mymap .acts { grid-column: 1 / -1; } .mymap b { font-size: 18px; }
+  .ed-group.end { gap: 5px; } .ed-group.end .btn { flex: 1 1 auto; justify-content: center; padding-left: 9px; padding-right: 9px; font-size: 15px; gap: 6px; } .ed-list { left: 6px; right: 6px; top: 124px; width: auto; }
+  .amounts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; } .amounts span { display: flex; min-width: 0; } .amounts .inp { flex: 1 1 0; width: 0; min-width: 0; padding-left: 9px; padding-right: 4px; } .army { grid-template-columns: 1fr; } .army > span { grid-template-columns: 22px 80px auto; justify-content: start; }
+  .mymap { grid-template-columns: 104px 1fr; gap: 8px 12px; } .mymap .thumb { width: 104px; grid-row: auto; } .mymap .acts { grid-column: 1 / -1; } .mymap .acts .btn { padding-left: 9px; padding-right: 9px; } .pair .btn.big { font-size: 19px; padding-left: 16px; padding-right: 16px; } .mymap b { font-size: 18px; }
   .maps.three { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 480px) { .ed-mirror > span { display: none; } .ed-opts { flex: 1 1 180px; } .seg.sizes button { height: 40px; } .ed-mirror .seg button { min-height: 40px; font-size: 12.5px; } }

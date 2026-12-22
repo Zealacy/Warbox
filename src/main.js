@@ -27,6 +27,14 @@ class App {
     window.addEventListener('pointerdown', () => this.audio.unlock(), { once: false });
     window.addEventListener('keydown', () => this.audio.unlock());
     this.showTitle();
+    window.addEventListener('hashchange', () => this.openLink()); this.openLink();
+  }
+
+  // A shared map arrives in the address (#map=…). During a match or in the editor it waits for the title screen.
+  openLink() {
+    if (location.hash.startsWith('#map=')) { this.linked = location.hash.slice(5); history.replaceState(null, '', location.pathname + location.search); }
+    if (!this.linked || !this.game || !this.game.attract) return;
+    const text = this.linked; this.linked = ''; import('./ui/share.js').then(m => m.openImport(this, text));
   }
 
   // the toy-box looks go into the palette before a board is painted; changing one repaints the board behind Settings
@@ -75,7 +83,7 @@ class App {
     this.run(attractWorld(), -1, { attract: true });
     this.audio.music('title');
   }
-  showTitle() { this.stopGame(); this.showBattle(); this.screens.title(); }
+  showTitle() { this.stopGame(); this.showBattle(); this.screens.title(); this.openLink(); }
 
   go(action, data = {}) {
     switch (action) {

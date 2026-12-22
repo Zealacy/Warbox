@@ -1,5 +1,6 @@
 // The player's own maps, kept in this browser: one map code each (sim/mapcode.js), and a list of which there are.
-import { encodeMap, decodeMap } from '../sim/mapcode.js';
+import { encodeMap, decodeMap, findCode, MapError } from '../sim/mapcode.js';
+import { MAP_SIZES } from '../config.js';
 import { mapProblems } from '../sim/mapcheck.js';
 
 const LIST = 'warbox2-maps', KEY = id => 'warbox2-map-' + id;
@@ -44,4 +45,25 @@ export function duplicateMap(id) {
   const { m } = loadMap(id), base = m.name.replace(/ \d+$/, ''), names = new Set(listMaps().map(e => e.m && e.m.name));
   let k = 2; while (names.has(`${base} ${k}`)) k++;
   return addMap({ ...m, name: Array.from(base).slice(0, 27).join('').trim() + ' ' + k });
+}
+export const sizeLabel = m => `${MAP_SIZES[m.size].label}, ${m.nations.length} nations`;
+
+// ------------------------------------------------------------ sharing
+// Chats and mail cut longer links short, so a bigger map goes as a file.
+export const LINK_LIMIT = 2000, FILE_LIMIT = 64 * 1024;
+const SITE = 'https://zealacy.github.io/Warbox/';   // for the single-file game, whose own address means nothing to anyone else
+export function mapLink(code, at) {
+  const link = (/^https?:$/.test(at.protocol) ? at.origin + at.pathname : SITE) + '#map=' + code;
+  return link.length <= LINK_LIMIT ? link : '';
+}
+export const mapFile = (m, code) => ({ name: `${m.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '') || 'map'}.warbox.txt`, text: code + '\n' });
+// The map in a pasted link, message or code: { m, code }, or a MapError that says what is wrong with it.
+export function takeMap(text) {
+  const code = findCode(text); if (!code) throw new MapError('There is no Warbox map in this.');
+  return { m: decodeMap(code), code };
+}
+// The size is checked before anything is read.
+export async function takeFile(file) {
+  if (file.size > FILE_LIMIT) throw new MapError('This file is too big to be a Warbox map.');
+  return takeMap(await file.text());
 }
