@@ -271,7 +271,7 @@ export class ToyRenderer extends Renderer {
       const tint = this.tintOf(sq.n), sel = ui.selected && ui.selected.has(sq.id), N = state.nations && state.nations[sq.n], age = N ? N.age : 0, role = sq.role, keys = this.castOf(role, age), kind = isBuilt(role, age) ? 2 : role === 'shock' ? 1 : 0; sq._age = age;
       for (const s of sq._m) {
         if (s.ab || sq.ship) continue; const x = s.px + (s.x - s.px) * alpha, y = s.py + (s.y - s.py) * alpha; if (!seen(x, y)) continue;
-const p = pose(this, s, sq, x, y, dt, kind), lift = this.rise(x, y); p.z = p.z === undefined ? lift : p.z + (lift - p.z) * min(1, dt * 12); p.key = keys[s.id % 3];
+        const p = pose(this, s, sq, x, y, dt, kind), lift = this.rise(x, y); p.z = p.z === undefined ? lift : p.z + (lift - p.z) * min(1, dt * 12); p.key = keys[s.id % 3];
         const roll = p.out, tip = kind === 2 ? p.pitch : p.lean, worn = min(3, Math.floor((1 - s.hp / s.mhp) * 4)); this.put(p.key, x, y, p.z + p.up + abs(sin(tip)) * (kind ? 19 : 9) + abs(sin(roll)) * (kind ? 11 : 10.5), p.yaw, tip, roll, 1, tint, worn + (s.id * 0.3719) % 1 * 0.99, p.wheel, p.turret, p.kick); if (sel) rings.push([x, y, p.yaw, role === 'line' || role === 'ranged' ? 1 : role === 'shock' ? 1.6 : 2.1]);
       }
     }
@@ -350,7 +350,7 @@ const p = pose(this, s, sq, x, y, dt, kind), lift = this.rise(x, y); p.z = p.z =
     const hw = this.W >> 1, hh = this.H >> 1, px = this.sharp;
     if (Q.ao) { pass('ao', F.aoA, hw, hh, { uDepth: [0, T.depth], uCam: cam, uLens: lens, uPixel: [1 / hw, 1 / hh] }); for (const [a, b, s] of [['aoA', 'aoB', [1 / hw, 0]], ['aoB', 'aoA', [0, 1 / hh]]]) pass('aoBlur', F[b], hw, hh, { uSrc: [0, T[a]], uDepth: [1, T.depth], uStep: s, uLens: lens }); }
     // tilt-shift: a sharp band across the middle, softer towards the top and bottom
-    const half = vh / 2 * CE / SE, most = this.noBlur || !Q.blur ? 0 : min(7.5, 0.9 + ppt * 0.11) * px, band = max(half * 0.60, this.ppt > 95 ? 0.95 : 1.5);   // never so narrow that a figure in the middle goes soft
+    const half = vh / 2 * CE / SE, most = this.noBlur || !Q.blur ? 0 : min(4.8, 0.9 + ppt * 0.09) * px, band = max(half * 0.60, this.ppt > 95 ? 0.95 : 1.5);   // never so narrow that a figure in the middle goes soft
     pass('focus', F.focus, this.W, this.H, { uSrc: [0, T.color], uDepth: [1, T.depth], uAo: [2, Q.ao ? T.aoA : this.white], uLens: lens, uFocus: [0.42, band, most / max(half - band, 1) * 0.95, most] });
     pass('blur', F.sharp, this.W, this.H, { uSrc: [0, T.focus], uPixel: [1 / this.W, 1 / this.H], uMost: most, uTaps: Q.blur });
     if (most) pass('fill', F.focus, this.W, this.H, { uSrc: [0, T.sharp], uPixel: [1 / this.W, 1 / this.H] }); const done = most ? T.focus : T.sharp;

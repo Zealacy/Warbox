@@ -264,6 +264,19 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - [x] Speed: eight Hard AIs on a Huge Archipelago take 3.7 ms a tick on average (2.8 in 2.15) with up to 62 ships, worst tick 21.5 ms of the 50 allowed
 - [x] Tests: replays from saves, ships never stuck or on land, ships wait where they are sent, blockades stop and restore income, shelling never captures, forts and siege sink ships, repairs, refusals, AIs at sea on each difficulty and none on land maps
 
+## Warbox 2.17 (real toys on a real table)
+- [x] The board is drawn in WebGL 2 by hand-written code in `src/render3d/`, with no libraries and no image files: physically based plastic, metal, wood, felt, card and cellophane under one window light, with soft shadows, ambient occlusion and depth of field. Flags, names and marks stay on the sharp 2D canvas above it
+- [x] Every model is sculpted in code and meshed in background workers: soldiers of every role and age with bases and seam lines, guns, vehicles, boats and warships, houses, forts, harbours, farms, trees, hills and mountains
+- [x] Motion: soldiers rock as they march, tip and fall over; vehicles lose parts; cotton smoke, sand and plastic chips; boats shed planks as they sink
+- [x] Interface as packaging: corrugated card, punched card buttons, stickers, label tape; map pictures and map maker tools photographed from the board
+- [x] Graphics setting (Auto, High, Medium, Low, Classic), changed in the middle of a match. Auto steps down on slow frames and uses Classic where the browser draws in software; a lost graphics context is rebuilt
+- [x] Teams at a glance: helmets and shoulders are in the nation's plastic, measured as the share of a soldier's upper half in its colour (pikemen 63% to 81%, spearmen 65% to 79%, cuirassiers 50% to 56%; the rest 72% to 90%)
+- [x] Speed: a whole Huge map at High went from 12.0 to 3.7 million triangles with far-off copies; Low draws 0.75 to 1.9 million
+- [x] `src/sim`, `src/net`, `server`, `src/config.js` and `src/client/input.js` are unchanged from 2.16
+- [x] `npm test` passes (60 checks). New: every toy on the board can be built (198 models); it fails if a model's code has a missing name, which happened to the catapult during the final tidy
+- [x] Browser (Chromium via Playwright): real mouse, keyboard and touch input at 1280 × 800 and on a phone size, a two-player match between the new board and Classic, the graphics setting, a lost graphics context, the map maker, and the one-file build (1,410 KB) from `file://`; no page errors
+- [ ] Frame rate on a real graphics card, a real phone, Safari and Firefox: not tested, since the test machine draws WebGL in software
+
 ## Verification log
 - `npm test`: determinism, save/load continuation, mirror symmetry (18 maps), command validation (including trade), a four-AI match, an AI duel, the playout buffer under network jitter, and the server's turn and sanitizing logic.
 - Fairness, mirrored AI duels: 80 1v1 games before the economy changes (slot 1 won 41, slot 2 won 39; east side 43, west 37). After the trade and economy changes: 1v1 11 to 9 (median 12.3 min), 2v2 9 to 7 (median 9.7 min).

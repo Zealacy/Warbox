@@ -6,7 +6,7 @@ import { arch, brick, card, cast, clear, cloth, cork, disc, metal, own, painted,
 const { sin, cos, PI, max } = Math;
 const PINE = wood('#d0a066'), BEECH = wood('#c08a52'), OAK = wood('#8f5f38'), MATCH = wood('#dcb980'), TIP = plastic('#8e2b22', { rough: 0.7 });
 const CREAM = painted('#e0d3b2'), WHITE = painted('#e6e0d2'), STONE = painted('#a9a294'), DARKSTONE = painted('#7d776c'), BROWN = painted('#4f3221'), GLASS = painted('#26323b', { rough: 0.12 }), LIT = painted('#d9b45c');
-const TIN = metal('#b4b7ba'), DULL = metal('#7c7f84', { rough: 0.42 }), BRASS = metal('#c79a48'), IRON = cast('#34363b'), KRAFT = card(), GREYCARD = card('#8c8a84'), CLEAR = clear(), SMOKED = clear('#5b7480');
+const TIN = metal('#b4b7ba'), DULL = metal('#7c7f84', { rough: 0.42 }), BRASS = metal('#c79a48'), IRON = cast('#34363b'), GREYCARD = card('#8c8a84'), CLEAR = clear(), SMOKED = clear('#5b7480');
 const GREY = plastic('#a5a9ac'), PALE = plastic('#cfd0cc'), DARK = plastic('#55595e'), OLIVE = plastic('#5f6846'), BLACK = rubber('#1d1b1a'), RED = painted('#a5342a');
 const OWN = own(painted('#ffffff')), OWNROOF = own(scored('#ffffff')), OWNTIN = own(cast('#ffffff')), OWNPLASTIC = own(plastic('#ffffff')), OWNCLOTH = own(cloth('#ffffff')), OWNDARK = own(painted('#ffffff'), '#a8a8a8'), OWNCARD = own(waved('#ffffff'));
 

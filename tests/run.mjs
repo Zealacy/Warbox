@@ -23,6 +23,7 @@ import { shipChecks } from './ships.mjs';
 import { generateMap } from '../src/sim/mapgen.js';
 import { Draft } from '../src/editor/draft.js';
 import { encodeMap } from '../src/sim/mapcode.js';
+import { cooked, everyModel, recipe } from '../src/render3d/recipes.js';
 import { blankMap, customMap, fromGenerated, mapPrint } from '../src/sim/custommap.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -1218,6 +1219,16 @@ await check('multiplayer server: rooms, lockstep turns, commands', async () => {
     a.close(); b.close();
     return `room ${code}, turn ${turn.n}`;
   } finally { srv.kill(); }
+});
+
+await check('every toy on the board can be built', () => {
+  const bad = [], keys = everyModel(); let points = 0;
+  for (const key of keys) try {
+    const m = cooked(key, recipe(key).levels - 1), all = [m, ...(m.parts || []).map(p => p.mesh)]; points += m.verts;
+    if (!all.some(q => q.count) || all.some(q => q.pos.some(v => !Number.isFinite(v)) || q.idx.some(i => i >= q.verts))) bad.push(key + ' is broken');
+  } catch (e) { bad.push(`${key}: ${e.message}`); }
+  assert(!bad.length, bad.join('\n       '));
+  return `${keys.length} models, ${points} points at their simplest`;
 });
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed');

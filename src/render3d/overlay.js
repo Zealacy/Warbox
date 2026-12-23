@@ -25,7 +25,7 @@ function cloth(g, shape, top, w, h) {
   else { g.bezierCurveTo(8, top - 0.7, 17, top + 0.9, w + 1, top + 0.3); if (shape !== 'square') g.lineTo(w - 4, top + h / 2 + 0.3); g.lineTo(w + 1, top + h + 0.3); g.bezierCurveTo(17, top + h + 0.9, 8, top + h - 0.7, -1.6, top + h); }
   g.closePath();
 }
-function flag(g, r, sq, x, y, sel, s, tall) {
+function flag(g, r, sq, x, y, sel, s) {
   const c = colour(r, sq.n), w = 25, h = 18, top = -h - 4, frac = sq.ship ? sq._m[0].hp / sq._m[0].mhp : sq._m.length / sq.size, rout = sq.st === 'rout';
   const shape = r.bannerShape && (r.bannerOwner < 0 || sq.n === r.bannerOwner) ? r.bannerShape : 'swallow', k = r.dpr * s, sway = sin(r.time * 1.7 + sq.id) * 0.02;
   g.save(); g.translate(Math.round(x), Math.round(y)); g.scale(s, s); if (sel) g.translate(0, -4); g.rotate(sway);
@@ -40,7 +40,7 @@ function flag(g, r, sq, x, y, sel, s, tall) {
     if (sel) { cloth(g, shape, top, w, h); g.strokeStyle = '#fffdf4'; g.lineWidth = 2; g.stroke(); }
   });
   g.fillStyle = 'rgba(28,20,14,0.82)'; g.beginPath(); g.roundRect(-1, 3, w + 2, 5, 1.2); g.fill(); g.fillStyle = frac > 0.5 ? '#7fce5b' : frac > 0.25 ? '#efb73a' : '#e5503f'; g.fillRect(0.2, 4.2, max(1.5, (w - 0.4) * frac), 2.6);
-  g.restore(); void tall;
+  g.restore();
 }
 export function flags(g, r, state, alpha, ui) {
   const ppt = r.ppt, s = max(0.42, min(1, ppt / 30)); r.banners = [];

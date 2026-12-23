@@ -14,7 +14,6 @@ const F = PAINT;
 
 // ------------------------------------------------------------------ small sums
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = a => sqrt(dot(a, a)), unit = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, mix = (a, b, u) => add(a, add(b, a, -1), u);
-const times = (A, B) => { const o = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) o.push(A[r * 3] * B[c] + A[r * 3 + 1] * B[3 + c] + A[r * 3 + 2] * B[6 + c]); return o; };
 // where the elbow or knee goes: two bones from a to b, bent towards `way`
 function bend(a, b, l1, l2, way) {
   const d = add(b, a, -1), L = min(len(d), (l1 + l2) * 0.995), u = unit(d), c = (l1 * l1 + L * L - l2 * l2) / (2 * L), h = sqrt(max(0, l1 * l1 - c * c)); return add(add(a, u, c), unit(add(way, u, -dot(way, u))), h);
@@ -83,13 +82,14 @@ const bar = (p, d, a, b, r0, r1 = r0, sq = 1) => limb(add(p, d, a), add(p, d, b)
 
 // ------------------------------------------------------------------ hats
 const HAT = {
+  // Helmets keep their skulls in the nation's plastic, with only rims and combs in steel: from above, a crowd is mostly helmets.
   kettle(r) {   // broad steel brim over a mail hood
     r.head(less(egg([0, 3.4, -0.3], [3.75, 4.7, 3.95]), ball([0, 3.7, 4.4], 2.9), 0.4), F.mail, 0.2).chest(skirt([0, 13.4, 0], 4.4, [6.2, 5.2], [3, 3], 0.6), F.mail, 0.5);
-    r.head(only(egg([0, 5.6, 0], [4.1, 4.3, 4.3]), (x, y) => 5.4 - y), F.steel, 0.1).head(skirt([0, 4.7, 0], 1.5, [6.9, 7.2], [4, 4.2], 0.3), F.steel, 0.5).head(limb([0, 9.6, -3], [0, 9.9, 2.6], 0.5), F.steel, 0.5);
+    r.head(only(egg([0, 5.6, 0], [4.1, 4.3, 4.3]), (x, y) => 5.4 - y), null, 0.1).head(skirt([0, 4.7, 0], 1.5, [6.9, 7.2], [4, 4.2], 0.3), F.steel, 0.5).head(limb([0, 9.6, -3], [0, 9.9, 2.6], 0.5), F.steel, 0.5);
   },
   hood(r) { r.head(less(plus(egg([0, 4, -0.5], [3.9, 4.8, 4.2]), folds(0.14, 0.9, 1.1)), egg([0, 3.7, 4.6], [2.6, 3.3, 3]), 0.5), null, 0.2).head(limb([0, 7, -2.4], [0.3, 4.2, -7.4], 2.3, 0.7), null, 1.2).chest(plus(skirt([0, 12.2, 0], 6, [7.6, 5.9], [2.9, 3], 0.6), folds(0.25, 0.3, 1.2)), null, 0.6); },
   morion(r) {   // a comb along the top and a brim that sweeps up to two points
-    r.head(only(egg([0, 5.6, 0], [3.95, 4.5, 4.3]), (x, y) => 5.2 - y), F.steel, 0.1).head(only(egg([0, 7.6, 0], [0.55, 5.4, 5.2]), (x, y) => 6 - y), F.steel, 0.6).head((x, y, z) => egg([0, 5.1, 0], [4.9, 0.55, 7.1])(x, y - z * z * 0.052 + x * x * 0.02, z) * 0.8, F.steel, 0.4);
+    r.head(only(egg([0, 5.6, 0], [3.95, 4.5, 4.3]), (x, y) => 5.2 - y), null, 0.1).head(only(egg([0, 7.6, 0], [0.55, 5.4, 5.2]), (x, y) => 6 - y), F.steel, 0.6).head((x, y, z) => egg([0, 5.1, 0], [4.9, 0.55, 7.1])(x, y - z * z * 0.052 + x * x * 0.02, z) * 0.8, F.steel, 0.4);
     r.head(ball([3.6, 6.2, 1.2], 0.45), F.brass, 0.1).head(ball([-3.6, 6.2, 1.2], 0.45), F.brass, 0.1);
   },
   cavalier(r) {   // a wide felt hat with a feather
@@ -104,8 +104,8 @@ const HAT = {
   combat(r) {
     r.head(less(egg([0, 5.1, -0.3], [4.25, 4.5, 4.7]), brick([0, 1.2, 3.4], [6, 3.6, 3.2], 1.2), 0.5), null, 0.1).head(band([0, 6, -0.2], 4.35, 4.75, 0.45, 0.2), F.gear, 0.15).head(brick([0, 7.3, 4.15], [2.6, 1.15, 0.7], 0.6), F.gear, 0.2); for (const s of [-1, 1]) r.head(egg([s * 1.2, 7.35, 4.6], [1.05, 0.85, 0.6]), F.lens, 0.05).head(limb([s * 3.6, 3.6, 0.6], [s * 1.6, 0.6, 2.6], 0.34), F.gear, 0.1).head(egg([s * 3.9, 3.4, -0.2], [0.9, 1.5, 1.4]), F.gear, 0.2);
   },
-  crest(r) {   // a heavy cavalry helmet: steel skull, brass comb, a mane of horsehair down the back
-    r.head(only(egg([0, 5.4, -0.1], [3.9, 4.9, 4.3]), (x, y, z) => 4.9 - y + min(0, z) * 0.35), F.steel, 0.1).head(only(turn(egg([0, 5.5, 3], [3.5, 0.55, 3.9]), [0, 5.5, 3], 14), (x, y, z) => 1.4 - z), F.steel, 0.15).head(plus(limb([0, 9.4, 3.2], [0, 11.8, -2.6], 1, 1.4), () => 0), F.brass, 0.4);
+  crest(r) {   // a heavy cavalry helmet: steel peak, brass comb, a mane of horsehair down the back
+    r.head(only(egg([0, 5.4, -0.1], [3.9, 4.9, 4.3]), (x, y, z) => 4.9 - y + min(0, z) * 0.35), null, 0.1).head(only(turn(egg([0, 5.5, 3], [3.5, 0.55, 3.9]), [0, 5.5, 3], 14), (x, y, z) => 1.4 - z), F.steel, 0.15).head(plus(limb([0, 9.4, 3.2], [0, 11.8, -2.6], 1, 1.4), () => 0), F.brass, 0.4);
     r.head(plus(limb([0, 12, -1.8], [0, 7.4, -7], 1.7, 1.9), (x, y, z) => 0.18 * sin(x * 4 + y)), F.felt, 0.3).head(plus(limb([0, 7.4, -7], [0, 0, -6.4], 1.9, 1), (x, y, z) => 0.18 * sin(x * 4)), F.felt, 0.6);
   },
   great(r) {   // a bucket helm with a slit, and a pair of horns so a knight reads from above
@@ -149,7 +149,7 @@ const breeches = { thigh: null, shin: F.cream, foot: F.boot, baggy: 1, cuff: F.b
 function coatTails(r, long = 9) { const h = r.hip; r.add(less(plus(skirt([h[0], h[1] - long + 2, h[2] - 0.2], long + 1, [7.2, 6.4], [5, 4.1], 0.5), folds(0.32, 0.22, 1.3)), limb([h[0], h[1] - long - 1, h[2] + 9], [h[0], h[1] + 2, h[2] + 5], 3.4, 0.5), 0.5), null, 0.6); }
 function pikeman(pose) {
   const r = new Rig([{ twist: -8, look: [2, 4] }, { lean: 12, twist: -36, look: [-8, 30], hip: [0, 25.4, 0.4] }, { lean: 3, look: [0, 0], hip: [0, 26.8, 0] }][pose]); stand(r.m, 11.6, 9.8); r.legs(...[FEET.stand, FEET.lunge, FEET.step][pose], breeches); coatTails(r, 7);
-  r.torso(null); const plate = only(plus(r.body, () => -0.45), (x, y) => max(0.6 - y, y - 14.6)); r.chest(plate, F.steel, 0.1).chest(limb([0, 3, 4.7], [0, 12, 5], 0.6, 0.4), F.steel, 0.9); for (const s of [-1, 1]) r.chest(turn(brick([s * 3.2, -1.8, 4.2], [2.9, 3, 0.45], 0.35), [s * 3.2, 0, 4.2], -20, s * 22), F.steel, 0.2).chest(ball([s * 3.2, 0.2, 5.1], 0.42), F.brass, 0.1).chest(egg([s * 6.2, 14.6, 0], [2.9, 2.2, 3.1]), F.steel, 0.2);
+  r.torso(null); const plate = only(plus(r.body, () => -0.45), (x, y) => max(0.6 - y, y - 14.6)); r.chest(plate, F.steel, 0.1).chest(limb([0, 3, 4.7], [0, 12, 5], 0.6, 0.4), F.steel, 0.9); for (const s of [-1, 1]) r.chest(turn(brick([s * 3.2, -1.8, 4.2], [2.9, 3, 0.45], 0.35), [s * 3.2, 0, 4.2], -20, s * 22), F.steel, 0.2).chest(ball([s * 3.2, 0.2, 5.1], 0.42), F.brass, 0.1).chest(egg([s * 6.2, 14.6, 0], [2.9, 2.2, 3.1]), null, 0.2);
   r.chest(band([0, 17, 0.2], 4.3, 4.1, 0.6, 0.6), F.cream, 0.3); r.face({ beard: 0.9, tache: 1 }); HAT.morion(r); r.chest(limb([5.4, 1.6, 1.4], [8.8, -9.6, -8.4], 0.7, 0.5), F.hide, 0.1).chest(limb([5.1, 2.6, 2.2], [4.8, 4.6, 3.4], 0.55), F.brass, 0.1);   // short sword
   const d = unit([[0.02, 1, 0.01], [0.09, 0.03, 1], [0.03, 0.9, -0.44]][pose]), g = [[-6.4, 37, 6.4], [-6.6, 36, -4.4], [-6.3, 31.6, 5.8]][pose], [t0, t1] = [[-34.4, 44], [-13, 43], [-5.5, 56]][pose], g2 = pose === 0 ? add(g, d, -8) : add(g, d, 15);
   r.arm(-1, g, d, pose === 1 ? [-1, 0.2, -0.6] : undefined, { puff: 1, cuff: F.cream }); if (pose === 2) r.arm(1, [8.4, 26.6, 4.6], FRONT, undefined, { puff: 1, cuff: F.cream }); else r.arm(1, g2, d, pose ? [0.7, -0.9, 0] : [0.9, -0.5, 0.2], { puff: 1, cuff: F.cream });
@@ -202,7 +202,7 @@ function gunner(pose) {
   const Y = 19.4, d = unit([0, 0.03, 1]), g = [0, Y, 5], t = (f, p, k) => r.thin(f, p, k); t(brick([0, Y + 0.4, 4.4], [1.5, 2, 4.6], 0.4), F.gun, 0.1); r.add(plus(limb([0, Y + 0.9, 8.6], [0, Y + 1.4, 20.6], 2.15), (x, y, z) => 0.16 * sin(z * 4.4)), F.gun, 0.2); t(limb([0, Y + 1.4, 20], [0, Y + 1.6, 24.4], 0.75), F.steel).thin(limb([0, Y + 1.6, 23.6], [0, Y + 1.65, 25.4], 1.15), F.gun);
   for (const [x, z] of [[8, 12.4], [-8, 12.4], [0, -3.4]]) r.add(limb([x * 0.12, Y - 3, 6 + (z - 6) * 0.1], [x, 2.7, z], 0.95, 0.75), F.gun, 0.4).add(ball([x, 2.7, z], 1.15), F.gun, 0.3); r.add(limb([0, Y - 1.4, 6], [0, Y - 4, 6], 1.5), F.gun, 0.4);
   r.add(brick([-8.8, 4.6, 5.6], [2.4, 2.5, 3.6], 0.35), null, 0.1).add(plus(limb([-7.6, 7.4, 5.6], [-1.6, Y, 5], 0.95, 0.95, 1), (x, y) => 0.2 * sin(y * 5)), F.brass, 0.1);   // ammunition belt out of its box
-  for (const s of [-1, 1]) t(limb([s * 1.5, Y - 1, -0.6], [s * 1.5, Y + 2, -0.8], 0.6), F.wood); r.arm(-1, [-1.6, Y + 0.6, -0.7], UP); if (pose === 2) r.arm(1, r.at([9, 17, 9]), d, [0.6, -0.8, 0.2]); else r.arm(1, [1.6, Y + 0.6, -0.7], UP); void g; return r.m;
+  for (const s of [-1, 1]) t(limb([s * 1.5, Y - 1, -0.6], [s * 1.5, Y + 2, -0.8], 0.6), F.wood); r.arm(-1, [-1.6, Y + 0.6, -0.7], UP); if (pose === 2) r.arm(1, r.at([9, 17, 9]), d, [0.6, -0.8, 0.2]); else r.arm(1, [1.6, Y + 0.6, -0.7], UP); return r.m;
 }
 function rocketeer(pose) {
   const low = pose !== 1, r = new Rig([{ hip: [0, 17, -1.4], lean: 8, twist: -10, look: [-4, 4, 6] }, { lean: 6, twist: -16, look: [-2, 6, 6], hip: [0, 26.2, 0] }, { hip: [0, 17, -1.4], lean: 3, twist: 6, look: [-10, -4, 4] }][pose]); stand(r.m, 11.6, 10.6); r.legs(...(low ? FEET.kneel : FEET.guard), { thigh: null, shin: null, foot: F.hide, pad: true });
@@ -240,14 +240,12 @@ function cuirassier(pose) {
   const r = new Rig([{ hip: [0, 37, -1.6], lean: 15, twist: -10, look: [-10, 6], deep: 60 }, { hip: [0, 37, -1.6], lean: 0, twist: 6, look: [0, -4], deep: 60 }, { hip: [0, 37, -1.6], lean: 7, twist: 10, look: [-4, -6], deep: 60 }][pose]); stand(r.m, 12.4, 21.5); const H = horse(r, pose === 2 ? F.felt : F.bay, F.felt, pose === 0 ? 0 : 1); bridle(r, H, F.strap);
   const cut = (x, y, z) => max(20.6 - y - max(0, -6 - z) * 0.25, abs(z + 4.6) - 9.4); r.add(only(plus(H.body, () => -0.75), cut), null, 0.3).add(only(plus(H.body, () => -0.95), (x, y, z) => max(cut(x, y, z), -(cut(x, y, z) + 1.3))), F.cream, 0); r.add(brick([0, 36, -5.8], [3.8, 2, 1], 0.7), F.hide, 0.5).add(plus(limb([-5.4, 36.4, -9], [5.4, 36.4, -9], 1.9), () => 0), null, 0.3);
   r.add(less(disc([0, 28.6, 13], [0, 0.2, 1], 7.2, 0.5), disc([0, 28.6, 13], [0, 0.2, 1], 6.2, 3)), F.strap, 0.1); r.legs([8, 18, 3, 8, [7.2, 28.4, 5.2]], [-8, 18, 3, -8, [-7.2, 28.4, 5.2]], { thigh: F.cream, shin: F.boot, foot: F.boot, cuff: true });
-  r.torso(null); r.chest(only(plus(r.body, () => -0.55), (x, y) => max(1 - y, y - 14.2)), F.steel, 0.1).chest(limb([0, 3, 4.9], [0, 12, 5.1], 0.6, 0.4), F.steel, 0.9); r.strap(UP, 1.6, 0.8, 0.8, F.cream); for (const s of [-1, 1]) r.chest(egg([s * 6.6, 15, 0], [2.7, 1.3, 2.9]), F.brass, 0.2); r.chest(band([0, 16.6, 0], 2.8, 2.7, 0.9, 0.4), null, 0.3); r.face({ tache: 1 }); HAT.crest(r); r.chest(limb([5.6, 0, 0], [8.6, -13, -9], 0.75, 0.55), F.steel, 0.1);
+  r.torso(null); r.chest(only(plus(r.body, () => -0.55), (x, y) => max(1 - y, y - 14.2)), F.steel, 0.1).chest(limb([0, 3, 4.9], [0, 12, 5.1], 0.6, 0.4), F.steel, 0.9); r.strap(UP, 1.6, 0.8, 0.8, F.cream); for (const s of [-1, 1]) r.chest(egg([s * 6.6, 15, 0], [2.7, 1.3, 2.9]), null, 0.2); r.chest(band([0, 16.6, 0], 2.8, 2.7, 0.9, 0.4), null, 0.3); r.face({ tache: 1 }); HAT.crest(r); r.chest(limb([5.6, 0, 0], [8.6, -13, -9], 0.75, 0.55), F.steel, 0.1);
   r.arm(1, [2.6, 40, 8.4], FRONT, [0.9, -0.6, 0], { cuff: F.cream }); r.thin(limb([2.6, 40, 8.8], add(H.nose, [1.6, 1.4, -1.6]), 0.4), F.strap); const g = [[-8.6, 48, 9], [-10.6, 55, 1], [-9.8, 41, 6]][pose], d = unit([[0.12, 0.18, 1], [0.25, 1, 0.35], [-0.12, 1, 0.3]][pose]); r.arm(-1, g, d, pose ? undefined : [-0.8, -0.5, 0.2], { cuff: F.cream });
   const q = t => add(add(g, d, t), unit(add([0, 0, -1], d, d[2])), t * t * 0.010); r.thin(limb(q(-1.4), q(1.6), 0.7), F.brass).thin(disc(q(1.8), d, 1.8, 0.45), F.brass); for (const t of [2, 9, 16]) r.thin(limb(q(t), q(t + 7), 1.05 - t * 0.02, 0.95 - t * 0.03 - (t > 15 ? 0.3 : 0), 1), F.steel, 0.1); return r.m;
 }
 
 const MOULDS = { line: [spearman, pikeman, rifleman, trooper], ranged: [archer, musketeer, gunner, rocketeer], shock: [knight, cuirassier] };
-export const POSES = 3;
-export const isCast = (role, age) => !!(MOULDS[role] && MOULDS[role][age]);   // the rest of an army is built, not cast: see vehicles.js
 export const figure = (role, age, pose) => MOULDS[role][age](pose);
 
 // ------------------------------------------------------------------ what comes off when one is beaten: 0 its hat, 1 what it carried

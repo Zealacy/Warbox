@@ -93,25 +93,31 @@ Before 2.16 whoever crossed first usually got across, because only shooters on l
 
 **The AI at sea** (`src/sim/ai_navy.js`, numbers in `AI_NAVY`). The sea matters to an AI when a rival it might fight has its capital on another island. Then a share of what its forces cost goes into ships: a fifth at peace, half at war. On a map with one landmass it builds none, unless enemy ships shell its coast. Each time it thinks, its ships take the first job that fits: go home to repair, drive off ships near its towns, close the best enemy harbour they can stand up to (a third of the patrol ships, and they stay there), hunt troop boats, escort its own boats (up to half the patrol ships), shell the town its army is about to land at, join a blockade, or go home. A landing waits up to 45 seconds for the gunships to start firing, then eight more.
 
-## Art direction: "Painted Toy Diorama"
+## Art direction (since 2.17): real toys, photographed
 
-- **The board** sits in a wooden toy chest (honey wood with mitred corners and brass caps, inner walls shaded on the far sides) standing on a plum-coloured rug. Land is a raised plate with rounded coasts, a visible cliff edge, white surf and an ink outline. Plains are felt green with tufts and flowers; trees are shaded clustered canopies, hills are lit domes and mountains are faceted grey with snow caps. Food regions show crop fields, wood regions log piles and gold regions ore. Water deepens from bright toy-blue shallows to a mid blue, with painted white wave strokes. Squads at sea ride in a boat of their age (longship, galleon, steamer, landing craft) with the soldiers seated aboard; boats bob, leave a wake, and cannot fight.
-- **Nations** are eight bold plastic-toy colours (crimson, cobalt, amber, jade, violet, rose, teal, onyx) with dark ink outlines and a flat highlight. Owned regions are edged with thick coloured borders like fences on a game board.
-- **Units** are shaded painted figurines on round team-coloured bases, in the same three-quarter view and upper-left light as the buildings. Each role keeps a clear silhouette per age (spear, bow, knight, catapult; pike, musket, cuirassier, cannon; rifle, machine gun, armoured car, howitzer; assault rifle, launcher, tank, rocket truck), and each age has its own uniform and headgear. They step as they march, strike when they attack, flash when hit and topple over when killed.
-- **Effects** are cartoon smoke puffs, sparks and arcing shells; captures throw confetti and new ages sweep a shockwave of colour.
-- **The interface** is described in its own section below.
+The owner's brief for 2.17: a war being fought with real, physical toys, filmed by a great miniature photographer. The toy part is obvious and the rendering is realistic, not cartoony. One tile is 40 mm of tabletop and a soldier stands about 55 mm tall; everything else on the board is sized to match.
+
+- **The board** is a wooden box on a woven rug. Land is felt and packing paper on thick card with a cut edge, hills are stepped cork, mountains crumpled paper with dry-brushed tips, trees railway-model foam and bottle-brush pines, and the sea is wrinkled cellophane, taped down, over blue card. Borders are two-ply wool with map pins. A pencil, a cotton reel, dice and buttons lie on the rug to give the scale.
+- **Nations** keep their eight colours as the colour of the plastic. A soldier is mostly bare plastic with small painted details, and simpler copies seen from far off hold the paint back, so a crowd always reads as its nation first.
+- **Units** keep one silhouette per role and age. Soldiers are sculpted as one moulding with a seam, a base and three poses; vehicles, siege engines and ships are assembled from wood, plastic, card and die-cast metal. Wear grows with damage: scuffs, chipped paint, bare plastic at the edges.
+- **Motion** has weight: rocking marches, a tip on stopping, a topple with a bounce. Beaten toys lie where they fell for a while. No gore, ever.
+- **Effects** are things that could be on the table: cotton wool, sand, plastic chips, card flames, paper confetti, thread for tracer.
+- **The camera** is a shallow lens over the board. The sharp band always covers the middle of the screen, the blur is measured against the size of a soldier so figures at the edges can still be told apart, and flags, names, bars and marks are drawn over the picture, never blurred.
+- **Classic** (`src/render/`) is the painted, outlined board of 2.8 to 2.16. It stays as a choice in Settings and as the fallback.
 - **Sound** is all procedural: wooden clacks, musket pops and cannon booms, and music that changes band with your age (since 2.12): a pipe and hand drum in the Medieval Age, a fife and snare march in the Gunpowder Age, a brass band in the Industrial Age, a driving bass with timpani and brass in the Modern Age. It swells when battles start and speeds up at Total War and the Last Stand.
 
-## Interface (since 2.8): the toy box
+## Interface (since 2.17): the packaging
 
-The owner's brief for 2.8: the game is toys fighting in a toy box, so the interface should be friendly and toy-like, with lettering like the letters in a child's room, and should not look serious. Every piece of the interface is a toy from the same box as the soldiers.
+The interface is what the toys came in. The owner's brief for 2.8 still holds: friendly and toy-like, and not serious.
 
-- **Trays.** Panels and dialogs are trays of warm white plastic (`#fffaf0`) with a 3 px ink outline, a moulded lip along the bottom and a hard shadow straight down. No blur, glow or soft shadows.
-- **Plastic pieces.** Buttons have a glossy top edge and a thick bottom edge (`inset 0 -5px 0` plus a 3 px hard shadow); they rise a pixel under the pointer and press down 3 px when clicked. Sun yellow (`#ffcb3a`) for the main action, white for the rest, toy red for war. A picked option is pressed in and yellow. Disabled pieces are faded and flat.
-- **Lettering.** Titan One (fat, rounded toy letters) for names, headings, buttons and numbers; Baloo 2 (round and friendly, readable small) for running text and map labels.
-- **The WARBOX logo** is six wooden alphabet blocks (`src/ui/logo.js`), each letter in a nation colour inside a raised frame, tilted and lifted a little differently.
-- **The splash line** (`src/ui/splash.js`) is the owner's list of lines, shuffled so none repeats until all have shown, in yellow with a dark shadow, tilted and bouncing beside the logo. It respects reduced motion.
-- **Big plastic letters for events.** Banners (WAR, TOTAL WAR) and Victory / Defeat are white or yellow Titan One with a fat ink outline and a deep ink bottom edge.
+- **Card.** Panels are kraft card with a corrugated lower edge. The card, paper, flute and tape surfaces are painted at start-up (`src/ui/paper.js`), so there are no image files.
+- **Punched pieces.** Buttons are thick card tokens printed white, yellow (the main action) or red (war). They press down when clicked. A disabled button is still in its sheet: a dashed outline with no thickness.
+- **Stickers.** Nations, unit roles and states are vinyl stickers with a white die-cut border. Numbers sit on white labels.
+- **Tape.** Announcements, messages, Victory and Defeat are embossed label tape. The hint bar and the splash line are masking tape.
+- **Lettering.** Alfa Slab One, a wood-type slab, for headings, buttons and numbers; Barlow Semi Condensed for running text and map labels.
+- **The WARBOX logo** is six wooden alphabet blocks (`src/ui/logo.js`), carved and lit pixel by pixel, each letter in a nation colour.
+- **The splash line** (`src/ui/splash.js`) is the owner's list of lines, shuffled so none repeats until all have shown. It respects reduced motion.
+- **Pictures of the board** are taken from the board. Map choices are small card-and-felt boards painted from a generated map (`src/render/thumb.js`), and the map maker photographs its own tools.
 - **Your colour** still marks your nation (`src/ui/theme.js`) where it means "you": the colour swatch, your tag on the map.
 - **Keys look like keys** (little white keycaps), in the hint bar and the pause menu.
 - **The end screen tells the match** (since 2.12): a chart of every nation's land over time, with your ages, wars and peace, each capital's fall, Total War and the Last Stand marked on it, details on hover.
@@ -131,11 +137,11 @@ Tells as of December 2026, and where Warbox stands:
 | Purple or blue gradients, gradient text, glow and coloured shadows | None since 2.6 |
 | Glassmorphism: backdrop blur behind panels and dialogs | Removed in 2.7 |
 | Small uppercase labels with wide letter-spacing ("BATTLEFIELD", "RECRUIT") | Removed in 2.7 |
-| Pill badges and pill buttons | Map labels are round tags again in 2.8, on purpose: they are toy tags with an ink rim and a lip, not flat pills |
+| Pill badges and pill buttons | Map labels are paper place cards since 2.17 |
 | An icon on every button and before every heading; icons in rounded coloured tiles | Removed from menus and headings in 2.7; icons stay where they carry meaning (resources, unit roles, buildings) |
 | Everything centred: logo, tagline, button stack, footer slogan | The title is a left-aligned column; dialogs are centred trays |
 | Rows of identical rounded cards with equal weight | Map choices are painted pictures that press in like the other pieces |
-| Uniform 10–16 px corner radius everywhere, or the opposite: a different radius on every element | Rounded again in 2.8 because the toy look asks for it, but by piece rather than uniform: keys 6 px, small buttons 11, buttons 14, trays 18, big trays 24, tags fully round. Since 2.10.2 these are the only sizes, as CSS variables (`--r-key` to `--r-round`); add a new piece to the nearest one rather than inventing a size |
+| Uniform 10–16 px corner radius everywhere, or the opposite: a different radius on every element | Radius goes by material: card and punched pieces are nearly square (3 to 5 px), only pegs and pins are round. The sizes are CSS variables (`--r-key` to `--r-round`); add a new piece to the nearest one |
 | Entrance animations on every panel; looping pulses | Panels pop open only when you open them; the one looping motion is the splash line the owner asked for, and the starving and tutorial warnings blink because they need attention. All of it stops under reduced motion |
 | Middle-dot separators and arrow links ("→ More options") | Removed in 2.7 |
 | Near-black with an acid accent, all-caps monospace chrome, hairline "broadsheet" layouts (the newer tells) | Not used: keep it that way |
@@ -170,11 +176,14 @@ Tells as of December 2026, and where Warbox stands:
 ## Engineering shape
 
 - **Simulation:** fixed-step (20 ticks per second), deterministic, seeded, with no `Math.random` or trigonometry. It runs unchanged in the browser and in Node, for tests and AI-vs-AI balancing. Every player and AI action is a command.
-- **Rendering** is Canvas 2D at 60 FPS, interpolating between ticks, using pre-rendered sprite atlases and a terrain plate drawn once.
+- **Rendering** is hand-written WebGL 2 with no libraries (`src/render3d/`), interpolating between ticks. Models are made in code: figures and scenery are sculpted as distance fields and turned into triangles, buildings and vehicles are put together from bevelled parts (`src/render3d/kit.js`). Background workers make them when they are first needed, and prepare the next age while idle.
+- **Detail:** every model has three to six copies, picked by its size on screen. Each quality level sets a budget of triangles for a picture, shadows included, and the heaviest groups give way first. Quality levels also set the resolution, shadow size, blur and number of loose bits (`QUALITY` in `src/render3d/toyrenderer.js`).
+- **Auto quality** starts at High or Medium by device, steps down when frames come too slowly, puts the last step back if it did not help, and falls back to the Classic board when Low is still too slow or there is no graphics chip.
+- **Flags, labels, marks and the selection box** are drawn on a second, flat canvas on top, which also takes all input.
 - **Multiplayer:** a lockstep room (`src/net/relay.js`) that runs in the browser of the player who created it, over Supabase Realtime broadcast channels (`src/net/cloud.js`), or in the Node server for play on a local network. If the room's player drops, the next player takes the room over from the room view, start message and turns they already hold. Clients send only commands; the room stamps them into 50 ms turns, sends them four at a time online and keeps the command log, so reconnecting is a snapshot plus replay. Desyncs are caught with state checksums, and only the client that diverged reloads. Each client plays turns on a steady clock that trails their arrival just enough to absorb network jitter, so armies move smoothly over real connections. Maps are exact mirrors (rotated for 1v1, mirrored both ways for 2v2), and every unit placement is mirrored too.
 - **Unlocks** are sideways: map types and the Large map size up to rank 4, the Huge map size at rank 5, and looks for the toy box (two more chest woods, two rugs, two flag shapes for your own squads) from rank 5 to rank 10. Nothing unlocked makes an army stronger.
 - **Balance:** every number lives in `src/config.js`.
 - **Movement:** whole-map flow fields with a clearance margin, small local fields round corners, and string-pulled waypoints. Soldiers steer around friends and give way by firmness; armies march as a block behind a lead squad. `tests/pathing_bench.mjs` measures it.
 - **Scale:** a Large map holds 8 nations (120×80 tiles, about 66 regions), and a Huge map the same 8 on 160×106 tiles (about 116 regions). Huge stops there because the terrain plate and territory layer are each one canvas of 4,648 × 3,136 pixels, under the 16.7 million pixels Safari allows a canvas. Enemy searches, and the AI's count of armies near a town, use a spatial grid with a per-cell nation mask, so a tick stays near 2 ms with 1,000 soldiers. Each AI takes its turn on its own tick of a cycle, spread evenly, so AIs of the same difficulty never think on the same tick.
-- **Buildings** are small 3D toy models in an oblique projection, drawn once per kind, colour and age into cached canvases at 3× resolution.
-- **Soldiers and terrain** use the same toy kit (`src/render/toy.js`). Soldier sheets (4 roles × 6 frames × 2 facings per colour and age) are drawn as vectors at the exact zoom a row at a time; the ground is painted at the exact zoom in 512 px tiles, and only tiles near a region that changes hands are repainted.
+- **Classic buildings** are small 3D toy models in an oblique projection, drawn once per kind, colour and age into cached canvases at 3× resolution.
+- **Classic soldiers and terrain** use the same toy kit (`src/render/toy.js`). Soldier sheets (4 roles × 6 frames × 2 facings per colour and age) are drawn as vectors at the exact zoom a row at a time; the ground is painted at the exact zoom in 512 px tiles, and only tiles near a region that changes hands are repainted.

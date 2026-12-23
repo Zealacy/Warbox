@@ -2,6 +2,20 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.17: real toys on a real table (December 2026)
+
+The whole game has a new look: a war fought with toys on a tabletop, photographed up close. Soldiers are moulded plastic on small bases, with seam lines, painted webbing, scuffs and dust. Vehicles, cannon and boats are built from painted wood and die-cast metal, with screws, rivets and wheels that turn. The land is felt and packing paper glued to thick card, hills are cork, mountains are crumpled brown paper, and the sea is blue cellophane taped to the box. Borders are lengths of wool held down with map pins.
+
+One warm window lights the board, with real shadows and reflections. The camera has a shallow focus: the middle of the picture is sharp and the edges soften a little, less so as you zoom out. Flags, place names and health bars are always sharp.
+
+Toys move like toys. Soldiers rock from side to side as they march, tip when they stop and fall over when they are beaten, and their paint chips as they take damage. Tanks and trucks lose wheels and turrets. Shells throw sand and plastic chips and leave cotton wool smoke, and boats shed planks as they go down.
+
+The menus and panels are made from the packaging: corrugated card, punched card buttons, stickers and label tape. The map pictures in New game and the tools in the map maker are now photographs of the board itself.
+
+Settings has a new Graphics choice. Auto starts from what your device can manage and lowers the quality if the game runs slowly. High, Medium and Low fix it in place, and Classic brings back the flat board from earlier versions, which is also what you see if a browser cannot draw the new one.
+
+Rules, balance, controls and saved games are unchanged, and players with different graphics settings can share a multiplayer match.
+
 ## Warbox 2.16: naval war (December 2026)
 
 A Harbour now builds two warships. Patrol ships are fast and cheap: they hunt troop boats, and sink an unguarded one in about seven seconds. A boat with one of your own warships beside it takes a quarter of the damage. Gunships are slow and expensive: they shell towns, walls and troops near the coast from further off than an archer can shoot back. Both change with every age, from the Galley and Catapult Ship through the Sloop and Frigate, the Torpedo Boat and Ironclad, to the Destroyer and Battleship. For the same price patrol ships beat gunships. Forts near the coast reach further at ships and hit them harder, Siege units wreck gunships, and Ranged squads slowly beat a patrol ship that stays in range.

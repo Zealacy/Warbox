@@ -4,7 +4,7 @@ import { card, clear, lit, metal, own, painted, plastic, print, wood } from './k
 const { sin, cos, PI } = Math;
 const spikes = (k, n, seed, f) => { for (let i = 0; i < n; i++) { const a = i * 2.39996 + seed, u = 1 - (i + 0.5) / n * 1.15, r = Math.sqrt(Math.max(0, 1 - u * u)); f([cos(a) * r, u, sin(a) * r], i); } };
 const cone = (k, d, a, b, r, paint) => k.rod(d.map(v => v * a), d.map(v => v * b), r, paint, { r1: 0.05, n: 6 });
-const LOOSE = {
+export const LOOSE = {
   grit(k) { k.lathe([0, 0.5, 0], [[0.01, -0.9], [0.95, 0], [0.01, 0.9]], own(plastic('#ffffff', { rough: 0.95 })), { n: 4 }); },
   chunk(k) { k.box([0, 0, 0], [3.4, 1.6, 2.4], own(plastic('#ffffff')), { bevel: 0.2, ry: 12 }).box([1.4, 0.4, 0.6], [2, 1.5, 1.2], own(plastic('#ffffff')), { bevel: 0.2, ry: -30 }); },
   stick(k) { k.box([0, 0, 0], [1.3, 1, 9], own(wood('#ffffff')), { bevel: 0.2 }).box([0.5, 0.2, 3], [0.7, 0.8, 5], own(wood('#ffffff')), { bevel: 0.1, ry: 9 }); },

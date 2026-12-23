@@ -2,11 +2,11 @@
 
 **A war of nations fought in a toy box. Swords to tanks in fifteen minutes.**
 
-Claim land, choose what each region builds, send your armies at the enemy and race through four ages: Medieval, Gunpowder, Industrial and Modern. You give orders to squads and make the big decisions; the little painted soldiers do the fighting. Play against up to seven AI rivals with their own personalities, or against friends in 1v1 and 2v2.
+Claim land, choose what each region builds, send your armies at the enemy and race through four ages: Medieval, Gunpowder, Industrial and Modern. You give orders to squads and make the big decisions; the little plastic soldiers do the fighting. Play against up to seven AI rivals with their own personalities, or against friends in 1v1 and 2v2.
 
 Warbox runs in the browser. Single player needs nothing installed.
 
-![Green and amber musketeers fight over Thorncrag while amber cannons wait near Bramblewood, at minute 4:28](docs/screenshots/battle.jpg)
+![Red archers and amber pikemen, cuirassiers and musketeers fight through the toy town of Cinderwood, at minute 5:25](docs/screenshots/battle.jpg)
 
 ## Play
 
@@ -52,7 +52,7 @@ Every button that cannot be used says why when you hover over it (or tap it).
 
 **Warships:** a Harbour builds two kinds, and both change with every age. **Patrol ships** (Galley, Sloop, Torpedo Boat, Destroyer) are fast and cheap: they hunt troop boats and guard crossings. **Gunships** (Catapult Ship, Frigate, Ironclad, Battleship) are slow and expensive: they shell towns, walls and troops near the coast. Ships can't capture a town, so troops still have to land. A town under shellfire earns half and can't repair its walls. Troops in a boat take a quarter of the damage while one of your warships is beside it, and an unguarded boat rarely gets past a patrol ship.
 
-![Red and blue torpedo boats and ironclads fight between islands; one blue ship is going under](docs/screenshots/warships.jpg)
+![Blue ironclads guarding two paddle steamers trade fire with red frigates under puffs of cotton wool smoke](docs/screenshots/warships.jpg)
 
 **Blockades:** a warship waiting off an enemy harbour closes it after two seconds. The harbour earns nothing, and nobody can board or land there until the ship is driven off. Damaged ships repair off your own harbours.
 
@@ -64,7 +64,7 @@ Every button that cannot be used says why when you hover over it (or tap it).
 
 ## Map maker
 
-![A 1v1 map being painted in mirror mode: the same hills, forest and river on both sides of a dashed line](docs/screenshots/map-maker.jpg)
+![A 1v1 map being painted in mirror mode: each half is the other turned halfway round, and the brush shows on both](docs/screenshots/map-maker.jpg)
 
 **Map maker** on the title screen lists your maps. Make a new one from sea, from land or from a generated map, then:
 
@@ -135,7 +135,8 @@ Every balance number lives in `src/config.js`.
 | Folder | What's in it |
 | --- | --- |
 | `src/sim/` | The deterministic simulation: map generation, units, world rules, commands, AI. No DOM, so it runs in Node for tests and AI balancing |
-| `src/render/` | Canvas renderer: terrain plate, sprite atlas, towns, particles |
+| `src/render3d/` | The toy board: WebGL 2 renderer, shaders, and the code that sculpts every model |
+| `src/render/` | The Classic board (flat canvas) and what both boards share: the camera, terrain layout, nation colours |
 | `src/ui/` | HUD, title and setup screens, icons, tutorial |
 | `src/editor/` | The map maker: the draft with its brushes and undo (`draft.js`), and the screen (`editor.js`) |
 | `src/client/` | Game loop, input, local session, saves, your maps, profile and unlocks |

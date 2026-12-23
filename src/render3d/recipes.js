@@ -6,8 +6,8 @@ import { building } from './buildings.js';
 import { bead, bush, button, cotton, cube, foamTree, mapPin, peak, pebbles, pencil, pine, reel, shard, tape } from './scenery.js';
 import { SURFACES } from './textures.js';
 import { debris, figure } from './figures.js';
-import { vehicle } from './vehicles.js';
-import { bit } from './bits.js';
+import { isBuilt, vehicle } from './vehicles.js';
+import { LOOSE, bit } from './bits.js';
 import { sailor, ship, wake } from './ships.js';
 
 export const GRAIN = [0.5, 0.95, 1.7, 3, 4.6];   // figures: size of the sculpting grid in mm, near to far
@@ -63,5 +63,19 @@ export function* cook(key, level) {
   const R = recipe(key), far = level === R.levels - 1, m = R.make(far ? level - 1 : level), whole = typeof m.next === 'function' ? yield* m : m; return far ? melt(whole, R.kind) : whole;
 }
 export const cooked = (key, level) => finished(cook(key, level));
+// the name of every model, for the test that builds them all
+export function everyModel() {
+  const out = [...Object.keys(FIXED), ...Object.keys(LOOSE).map(k => 'bit.' + k), 'wake', 'camp', 'scaffold', 'logs', 'ore'];
+  for (let v = 0; v < 3; v++) out.push('hill.' + v);
+  for (let c = 0; c < 4; c++) out.push(`field.${c}.0`, `field.${c}.1`);
+  for (let age = 0; age < 4; age++) {
+    for (const k of ['keep', 'barracks', 'fort', 'market', 'workshop', 'harbour', 'farm', 'lumber', 'jetty', 'post', 'lamp', 'sailor']) out.push(`${k}.${age}`);
+    for (let v = 0; v < 3; v++) out.push(`house.${age}.${v}`);
+    for (let l = 0; l < 5; l++) out.push(`plaza.${age}.${l}`);
+    for (const k of ['transport', 'patrol', 'gunship']) out.push(`ship.${k}.${age}`);
+    for (const k of ['line', 'ranged', 'shock', 'siege']) if (isBuilt(k, age)) out.push(`car.${k}.${age}`); else for (let n = 0; n < 3; n++) { out.push(`man.${k}.${age}.${n}`); if (n < 2) out.push(`drop.${k}.${age}.${n}`); }
+  }
+  return out;
+}
 // the buffers inside a finished model, to hand over without copying
 export function buffersOf(m) { const out = []; for (const k in m) if (m[k] && m[k].buffer instanceof ArrayBuffer) out.push(m[k].buffer); for (const p of m.parts || []) out.push(...buffersOf(p.mesh)); return out; }

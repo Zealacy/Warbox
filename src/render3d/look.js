@@ -4,7 +4,6 @@ import { Renderer } from '../render/renderer.js';
 import { ToyRenderer } from './toyrenderer.js';
 
 let toy = null, broken = '', slow = false, losses = 0;
-export const toyBoard = () => toy;
 export const cannot = () => broken;           // why the toy board is not available, or ''
 export const tooSlow = () => { slow = true; };   // the automatic setting stays with the flat board from here on
 export function makeRenderer(canvas, graphics = 'auto') {

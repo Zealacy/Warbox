@@ -2,7 +2,7 @@
 // bevel, and every vertex knows how close to an edge it is, so paint wears off corners first. Lengths in millimetres.
 // Models stand on y = 0, face +z and have their left side on +x, like the sculpted figures.
 
-const { sin, cos, sqrt, max, min, abs, PI, hypot, floor } = Math;
+const { sin, cos, sqrt, max, min, PI, hypot, floor } = Math;
 
 // What a part is made of. A paint is { col, mat, rough, tint, coat }: `tint` multiplies the nation's colour into it, `coat`
 // says the colour is painted on (it chips and shows the material under it).
@@ -109,7 +109,7 @@ export class Kit {
       R.push([a[0], a[1], A[0], A[1], 0]); if (F === 0) R.push([(a[0] + b[0]) / 2 + m[0] / l * k * 0.2, (a[1] + b[1]) / 2 + m[1] / l * k * 0.2, m[0] / l, m[1] / l, 1]); R.push([b[0], b[1], B[0], B[1], 0]);
     }
     const base = this.n; for (const [r, y, nr, ny, e] of R) for (let i = 0; i <= N; i++) { const t = (from + (to - from) * i / N) * D, C = cos(t), S = sin(t), nn = unit([C * nr, ny, S * nr / oval]); this.point([c[0] + C * r, c[1] + y, c[2] + S * r * oval], nn, e); }
-    const W = N + 1; for (let j = 0; j + 1 < R.length; j++) for (let i = 0; i < N; i++) { const a = base + j * W + i; this.quad(a, a + W, a + W + 1, a + 1); } void open;
+    const W = N + 1; for (let j = 0; j + 1 < R.length; j++) for (let i = 0; i < N; i++) { const a = base + j * W + i; this.quad(a, a + W, a + W + 1, a + 1); }
     return this.end();
   }
   cyl(c, r, h, paint, o = {}) { const t = o.top ?? r; return this.lathe(c, [[0, 0], [r, 0], [t, h], [0, h]], paint, o); }
@@ -202,5 +202,3 @@ function ears(pts) {
 // outlines for prism()
 export const disc = (r, n = 24, sx = 1, sy = 1) => Array.from({ length: n }, (_, i) => { const a = i / n * PI * 2; return [cos(a) * r * sx, sin(a) * r * sy]; });
 export const arch = (w, h, n = 8) => { const p = [[-w / 2, 0], [w / 2, 0]], r = w / 2; for (let i = 0; i <= n; i++) { const a = i / n * PI; p.push([cos(a) * r, h - r + sin(a) * r]); } return p; };
-export const sideways = (pts) => pts.map(([x, y]) => [x, y]);
-void abs;
