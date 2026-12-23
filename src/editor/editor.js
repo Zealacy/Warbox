@@ -1,6 +1,6 @@
 // The map maker's editor: brushes, towns and mirror mode over the same board a match is played on. It draws with the
 // match renderer and shows the first moment of a match on the map, so what you paint is what you play.
-import { makeRenderer } from '../render3d/look.js';
+import { makeRenderer, tooSlow } from '../render3d/look.js';
 import { paintBoard, TILE, MARGIN } from '../render/terrain.js';
 import { drawTown } from '../render/towns.js';
 import { INK } from '../render/palette.js';
@@ -62,6 +62,7 @@ export class Editor {
   }
 
   frame(now, dt) {
+    if (this.r.lost || this.r.hopeless) { if (this.r.hopeless) tooSlow(); this.finish(); this.close(); this.open(); return; }
     const k = this.keys, sp = 0.7 * dt, dx = (k.has('arrowleft') || k.has('a') ? sp : 0) - (k.has('arrowright') || k.has('d') ? sp : 0), dy = (k.has('arrowup') || k.has('w') ? sp : 0) - (k.has('arrowdown') || k.has('s') ? sp : 0);
     if (dx || dy) this.r.pan(dx, dy);
     this.refresh(now);

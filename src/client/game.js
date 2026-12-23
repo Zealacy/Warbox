@@ -1,6 +1,6 @@
 // The in-match client: owns the renderer, input, HUD and selection, and talks to a session
 // (local single player or networked lockstep). It never changes the simulation directly; it sends commands.
-import { makeRenderer } from '../render3d/look.js';
+import { makeRenderer, tooSlow } from '../render3d/look.js';
 import { Input } from './input.js';
 import { Hud } from '../ui/hud.js';
 import { hostile } from '../sim/units.js';
@@ -10,14 +10,9 @@ const NULL_HUD = { update() {}, events() {}, selectionChanged() {}, hover() {}, 
 export class Game {
   constructor({ canvas, hudRoot, session, colorOf, audio, onExit, options = {} }) {
     this.canvas = canvas; this.session = session; this.audio = audio; this.onExit = onExit; this.options = options;
-    this.renderer = makeRenderer(canvas, options.graphics);
-    this.colorOf = colorOf;
-    this.renderer.setMap(this.state.map, colorOf);
+    this.colorOf = colorOf; this.attract = !!options.attract;
+    this.setBoard(options.graphics);
     this.ui = { selected: new Set(), region: -1, hoverRegion: -1, box: null, marker: null };
-    this.attract = !!options.attract;
-    this.renderer.shakeOn = options.shake !== false;
-    this.renderer.bannerShape = (options.looks && options.looks.banner) || 'swallow';
-    this.renderer.bannerOwner = this.attract ? -1 : this.me;
     this.input = this.attract ? null : new Input(canvas, this);
     this.hud = this.attract ? NULL_HUD : new Hud(hudRoot, this);
     this.running = false; this.last = 0;
@@ -32,6 +27,14 @@ export class Game {
   get state() { return this.session.state; }
   get me() { return this.session.me; }
 
+  // how the board is drawn; it can change in the middle of a match
+  setBoard(graphics) {
+    const old = this.renderer, cam = old && { ...old.cam }, pad = old && old.pad; this.options.graphics = graphics;
+    const r = this.renderer = makeRenderer(this.canvas, graphics); r.setMap(this.state.map, this.colorOf);
+    r.shakeOn = this.options.shake !== false; r.bannerShape = (this.options.looks && this.options.looks.banner) || 'swallow'; r.bannerOwner = this.attract ? -1 : this.me;
+    if (old) { if (pad) r.pad = pad; Object.assign(r.cam, cam); r.clampCam(); this.hud.miniDirty = true; this.hud.miniPlate = false; }
+  }
+
   start() {
     this.running = true; this.last = performance.now();
     const loop = now => {
@@ -45,6 +48,7 @@ export class Game {
   stop() { this.running = false; window.removeEventListener('resize', this.onResize); this.hud.destroy(); if (this.input) this.input.detach(); }
 
   frame(dt) {
+    if (this.renderer.hopeless) { tooSlow(); this.setBoard(this.options.graphics); } else if (this.renderer.lost) this.setBoard(this.options.graphics);
     if (this.input) this.input.tick(dt / 1000);
     if (this.drift) this.driftCamera(dt);
     if (this.onFrame) this.onFrame();

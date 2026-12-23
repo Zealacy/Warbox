@@ -31,19 +31,21 @@ const LIGHT = 0.14;                         // how wide the window looks from th
 export const linear = hex => { const n = parseInt(hex.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => (v / 255) ** 2.2); };
 const WHITE = [1, 1, 1], EDGE = 2.6;        // the sea reaches this far past the map (tiles)
 
-export const QUALITY = {   // bits: how much flies about
-  high: { scale: 1, msaa: 4, shadow: 4096, taps: 28, ao: true, blur: 40, budget: 3.2e6, bits: 1 },
-  medium: { scale: 0.8, msaa: 4, shadow: 2048, taps: 16, ao: true, blur: 22, budget: 1.6e6, bits: 0.6 },
-  low: { scale: 0.65, msaa: 0, shadow: 1024, taps: 8, ao: false, blur: 0, budget: 0.7e6, bits: 0.25 },
+export const QUALITY = {   // pixels: the most the board is drawn with; budget: triangles a picture, shadows included; bits: how much flies about
+  high: { scale: 1, msaa: 4, shadow: 4096, taps: 28, ao: true, blur: 40, pixels: 4.2e6, budget: 5e6, bits: 1 },
+  medium: { scale: 0.8, msaa: 4, shadow: 2048, taps: 16, ao: true, blur: 22, pixels: 2.2e6, budget: 2.4e6, bits: 0.6 },
+  low: { scale: 0.65, msaa: 0, shadow: 1024, taps: 8, ao: false, blur: 0, pixels: 1.1e6, budget: 1e6, bits: 0.25 },
 };
 
 const SHEER = new Set(['bit.flash', 'bit.blast', 'bit.flame', 'bit.crown', 'bit.drop']);   // clear plastic: light goes through
 
 // How many screen pixels a millimetre takes before a model needs its finer copies
 const levelFor = (key, kind, fine) => {
+  if (fine < 0.3) return 99;
   if (key.startsWith('man')) { const l = GRAIN.findIndex(g => g * fine > 0.95); return l < 0 ? GRAIN.length - 1 : l; }
-  if (kind === 'KIT') return fine > 2.4 ? 0 : fine > 0.95 ? 1 : 2; return fine > 1.5 ? 0 : fine > 0.85 ? 1 : 2;
+  if (kind === 'KIT') return fine > 2.4 ? 0 : fine > 0.95 ? 1 : 2; return fine > 1.5 ? 0 : fine > 0.85 ? 1 : fine > 0.42 ? 2 : 3;
 };
+const DOWN = { high: 'medium', medium: 'low' };
 
 // ------------------------------------------------------------------ placing things
 // A placement is three rows of [left, up, forward, position] in tiles, a tint and a random number: 16 floats.
@@ -71,13 +73,15 @@ class Pile {   // every copy of one model in this picture
 }
 
 export class ToyRenderer extends Renderer {
-  constructor(canvas, view, quality = 'high') {
+  constructor(canvas, view, careful = false) {   // careful: give up if the browser would have to draw without a graphics chip
     super(canvas);                          // the 2D canvas on top carries flags, marks and the selection box
     this.view = view;
-    const gl = this.gl = view.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
+    const gl = this.gl = view.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: careful });
     if (!gl || !gl.getExtension('EXT_color_buffer_float')) throw new Error('This browser cannot draw the 3D board (it needs WebGL 2).');
-    gl.getExtension('OES_texture_float_linear');
-    this.quality = quality; this.mind = new Map(); this.fallenToys = []; this.loose = []; this.waves = []; this.ghosts = []; this.piles = new Map(); this.towns3 = []; this.M = new Float32Array(16); this.fade = 0;
+    gl.getExtension('OES_texture_float_linear'); const x = gl.getExtension('WEBGL_debug_renderer_info'); this.chip = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    if (careful && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(this.chip)) throw new Error('No graphics chip: the flat board is faster here.');
+    view.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; }, { once: true });
+    this.mind = new Map(); this.fallenToys = []; this.loose = []; this.waves = []; this.ghosts = []; this.piles = new Map(); this.towns3 = []; this.M = new Float32Array(16); this.fade = 0;
     const P = (n, v, f, d = '') => program(gl, n, v, f, d);
     this.prog = {}; for (const k of ['PLASTIC', 'THING', 'WOOD', 'BRUSH', 'FOAM', 'COTTON', 'PAPER', 'YARN', 'RING', 'KIT']) this.prog[k] = P(k, OBJECT_VS, OBJECT_FS, `#define ${k}`);
     for (const k of ['LAND', 'WALL', 'SEA', 'TABLE']) this.prog[k] = P(k, GROUND_VS, GROUND_FS, `#define ${k}`);
@@ -87,12 +91,39 @@ export class ToyRenderer extends Renderer {
     const cmp = this.compare = gl.createSampler(); for (const [k, v] of [[gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.samplerParameteri(cmp, k, v);
     const ring = 40, pos = [], nor = [], idx = []; for (let k = 0; k < ring; k++) { const a = k / ring * 2 * PI; for (const r of [12.9, 15.3]) { pos.push(cos(a) * r, 0.5, sin(a) * r * 0.88); nor.push(0, 1, 0); } const b = k * 2, c = (k + 1) % ring * 2; idx.push(b, b + 1, c, c, b + 1, c + 1); }
     const n = pos.length / 3; this.ring = sculpted(gl, { pos: new Float32Array(pos), nor: new Float32Array(nor), col: new Uint8Array(n * 4), srf: new Uint8Array(n * 4), idx: new Uint16Array(idx) });
-    this.setQuality(quality);
+    this.setQuality('high');
   }
   // a new match, or a new choice in Settings
   begin(graphics) {
-    this.auto = graphics === 'auto'; const q = QUALITY[graphics] ? graphics : this.quality; if (q !== this.quality) this.setQuality(q);
+    const auto = graphics === 'auto', q = auto ? this.found || (this.found = this.guess()) : graphics; if (q !== this.quality) this.setQuality(q);
+    this.auto = auto; this.watch = null; this.hopeless = false;
     this.fx = new Particles(); this.banners = []; this.pad = { l: 0, r: 0, t: 0, b: 0 }; this.bannerShape = 'swallow'; this.bannerOwner = -1; this.shake = 0; this.resize();
+  }
+  // Automatic quality: a first guess from the kind of machine, then lower if the pictures come too slowly
+  guess() {
+    const chip = this.chip;
+    return matchMedia('(pointer: coarse)').matches || /intel|mali|adreno|powervr|videocore|radeon\(tm\) graphics/i.test(chip) && !/arc/i.test(chip) ? 'medium' : 'high';
+  }
+  keepUp() {
+    const now = performance.now(), W = this.watch || (this.watch = { gaps: [], at: now, last: now, since: now + 4000, slow: 0, before: 0, done: false }), gap = now - W.last; W.last = now;
+    if (W.done || !this.auto || document.hidden || this.bare) { W.gaps.length = 0; W.at = now; return; }
+    if (!this.store.ready || now < W.since || (this.store.busy > 1 && now < W.since + 6000)) { W.gaps.length = 0; W.at = now; return; }   // models still being made
+    W.gaps.push(gap); if (now - W.at < 2500 || W.gaps.length < 5) return;
+    const mid = W.gaps.sort((a, b) => a - b)[W.gaps.length >> 1]; W.gaps.length = 0; W.at = now;
+    if (W.before) {   // did the last step help? If not, something else is slow: put it back and leave it
+      const helped = mid < W.before * 0.88; if (!helped && mid < 90) { this.found = W.from; this.setQuality(W.from); W.done = true; return; } W.before = 0;
+    }
+    W.slow = mid > 27 ? W.slow + 1 : 0; if (W.slow < 2) return; W.slow = 0;
+    const next = DOWN[this.quality]; if (next) { W.before = mid; W.from = this.quality; this.found = next; this.setQuality(next); } else if (mid > 100) this.hopeless = true; else W.done = true;
+  }
+  // While the workers are idle, make what each nation will need in its next age, so nobody waits for a model
+  foresee(state) {
+    const S = this.store; if (!state.nations || S.wants.size || S.busy || this.time < (this.foresaw || 0)) return; this.foresaw = this.time + 0.2; let n = 0;
+    for (const N of state.nations) if (N && !N.dead) for (const age of [N.age, Math.min(3, N.age + 1)]) {
+      const keys = []; for (const role of ['line', 'ranged', 'shock', 'siege']) keys.push(...this.castOf(role, age)); for (const v of [0, 1, 2]) keys.push(`house.${age}.${v}`); keys.push(`keep.${age}`);
+      for (const k of keys) if (!S.have.get(k) && !n) { S.want(k, recipe(k).levels - 2, 0.01); n++; }
+    }
+    if (!n) this.foresaw = this.time + 5;
   }
   // the small flat picture of the whole board, for the corner map
   little(w, h) { if (!this.small || this.small.width !== w) this.small = paintMap(this.map.tiles, this.map.w, this.map.h, w, h); return this.small; }   // the small map in the corner
@@ -185,7 +216,7 @@ export class ToyRenderer extends Renderer {
   // ------------------------------------------------------------------ picture sizes
   setQuality(q) { this.quality = q; this.Q = QUALITY[q]; this.size = ''; this.shade = null; }
   buffers() {
-    const gl = this.gl, Q = this.Q, W = max(2, Math.round(this.w * this.dpr * Q.scale)), H = max(2, Math.round(this.h * this.dpr * Q.scale)), key = `${W}x${H}/${this.quality}`;
+    const gl = this.gl, Q = this.Q, sharp = this.sharp = this.dpr * min(Q.scale, Math.sqrt(Q.pixels / (this.w * this.h * this.dpr * this.dpr))), W = max(2, Math.round(this.w * sharp)), H = max(2, Math.round(this.h * sharp)), key = `${W}x${H}/${this.quality}`;
     if (key === this.size) return;
     for (const o of this.made || []) o(); this.made = []; this.size = key; this.W = W; this.H = H; this.view.width = W; this.view.height = H;
     const tex = (w, h, o) => { const t = texture(gl, w, h, o); this.made.push(() => gl.deleteTexture(t)); return t; }, fb = (c, d) => { const f = target(gl, c, d); this.made.push(() => gl.deleteFramebuffer(f)); return f; };
@@ -252,7 +283,7 @@ const p = pose(this, s, sq, x, y, dt, kind), lift = this.rise(x, y); p.z = p.z =
   // Which copy of each model to draw. The whole picture has a budget of triangles: the heaviest piles give way first.
   choose(fine) {
     const S = this.store, list = []; let sum = 0;
-    for (const p of this.piles.values()) if (p.n) { const r = recipe(p.key); p.level = min(r.levels - 1, levelFor(p.key, p.kind, fine)); p.last = r.levels - 1; p.tris = this.weigh(p, p.level); sum += p.tris; list.push(p); }
+    for (const p of this.piles.values()) if (p.n) { const r = recipe(p.key); p.last = r.levels - (fine < 0.45 ? 1 : 2); p.level = min(p.last, levelFor(p.key, p.kind, fine)); p.tris = this.weigh(p, p.level); sum += p.tris; list.push(p); }
     for (let guard = 0; sum > this.Q.budget && guard < 200; guard++) { let big = null; for (const p of list) if (p.level < p.last && (!big || p.tris > big.tris)) big = p; if (!big) break; big.level++; sum -= big.tris; big.tris = this.weigh(big, big.level); sum += big.tris; }
     const draws = [], cast = [], gl = this.gl; list.sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
     for (const p of list) {
@@ -271,11 +302,12 @@ const p = pose(this, s, sq, x, y, dt, kind), lift = this.rise(x, y); p.z = p.z =
     }
     return [draws, cast];
   }
-  weigh(p, level) { const S = this.store.have.get(p.key); if (!S) return 0; for (let d = 0; d < 5; d++) { if (S[level + d]) return S[level + d].count / 3 * p.n * 3 ** d; if (S[level - d]) return S[level - d].count / 3 * p.n / 3 ** d; } return 0; }
+  weigh(p, level) { return this.heft(p, level) + (SHEER.has(p.key) ? 0 : this.heft(p, min(p.last, level + 1))); }   // drawn once for the picture and once for its shadow
+  heft(p, level) { const S = this.store.have.get(p.key); if (!S) return 0; for (let d = 0; d < 5; d++) { if (S[level + d]) return S[level + d].count / 3 * p.n * 3 ** d; if (S[level - d]) return S[level - d].count / 3 * p.n / 3 ** d; } return 0; }
 
   render(state, alpha, ui, dt) {
-    const gl = this.gl, dpr = this.dpr; this.time += dt; this.fx.update(dt); if (!this.map) return;
-    this.store.tend(this.time); this.buffers();
+    const gl = this.gl; this.time += dt; this.fx.update(dt); if (!this.map || this.lost) return;
+    this.store.tend(this.time); this.keepUp(); this.buffers(); this.foresee(state);
     if (!this.store.ready) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(0.05, 0.035, 0.03, 1); gl.clear(gl.COLOR_BUFFER_BIT); this.banners = []; this.g.setTransform(1, 0, 0, 1, 0, 0); this.g.clearRect(0, 0, this.canvas.width, this.canvas.height); return; }
     if (state.regions && this.terrVer !== state.terrVer) this.lay(state); if (state.regions) this.townsOf(state); this.fade = min(1, this.fade + max(dt, 0.016) * 1.8);
     let jx = 0, jy = 0; if (this.shake > 0) { if (this.shakeOn !== false) { jx = (Math.random() - 0.5) * this.shake; jy = (Math.random() - 0.5) * this.shake; } this.shake = max(0, this.shake - dt * 20); }
@@ -290,7 +322,7 @@ const p = pose(this, s, sq, x, y, dt, kind), lift = this.rise(x, y); p.z = p.z =
 
     const wx0 = cx - vw / 2 - 1.5, wx1 = cx + vw / 2 + 1.5, wy0 = cy - vh / 2 - 1.5, wy1 = cy + vh / 2 + 2.4, seen = (x, y, r = 0) => x > wx0 - r && x < wx1 + r && y > wy0 - r && y < wy1 + r;
     this.wx0 = wx0; this.wx1 = wx1; this.wy0 = wy0; this.wy1 = wy1;
-    const rings = this.gather(state, alpha, ui, dt, seen), [draws, cast] = this.choose(ppt * dpr * Q.scale / 40);
+    const rings = this.gather(state, alpha, ui, dt, seen), [draws, cast] = this.choose(ppt * this.sharp / 40);
     let n = 0; if (rings.length) { const d = new Float32Array(rings.length * 16); for (const [x, y, a, k = 1, c = [1.5, 1.45, 1.3], z, slim, thin = 1] of rings) { placed(this.M, x, y, z ?? this.rise(x, y), a, 0, 0, k, c, thin); if (slim) for (const i of [0, 4, 8]) this.M[i] *= slim; d.set(this.M, 16 * n++); } place(gl, this.ring, d, n); draws.push(['RING', this.ring]); }
     draws.push(['KIT', this.board.rim]); cast.push(this.board.rim); const wool = this.wool || [];
 
@@ -315,10 +347,10 @@ const p = pose(this, s, sq, x, y, dt, kind), lift = this.rise(x, y); p.z = p.z =
     // the lens
     gl.bindVertexArray(this.empty);
     const pass = (k, to, ww, hh, vals) => { const p = this.prog[k]; gl.bindFramebuffer(gl.FRAMEBUFFER, to); gl.viewport(0, 0, ww, hh); gl.useProgram(p.p); uniforms(gl, p, vals); gl.drawArrays(gl.TRIANGLES, 0, 3); };
-    const hw = this.W >> 1, hh = this.H >> 1, px = dpr * Q.scale;
+    const hw = this.W >> 1, hh = this.H >> 1, px = this.sharp;
     if (Q.ao) { pass('ao', F.aoA, hw, hh, { uDepth: [0, T.depth], uCam: cam, uLens: lens, uPixel: [1 / hw, 1 / hh] }); for (const [a, b, s] of [['aoA', 'aoB', [1 / hw, 0]], ['aoB', 'aoA', [0, 1 / hh]]]) pass('aoBlur', F[b], hw, hh, { uSrc: [0, T[a]], uDepth: [1, T.depth], uStep: s, uLens: lens }); }
     // tilt-shift: a sharp band across the middle, softer towards the top and bottom
-    const half = vh / 2 * CE / SE, most = this.noBlur || !Q.blur ? 0 : min(7.5, 3 + ppt * 0.026) * px, band = max(half * 0.60, this.ppt > 95 ? 0.95 : 1.5);   // never so narrow that a figure in the middle goes soft
+    const half = vh / 2 * CE / SE, most = this.noBlur || !Q.blur ? 0 : min(7.5, 0.9 + ppt * 0.11) * px, band = max(half * 0.60, this.ppt > 95 ? 0.95 : 1.5);   // never so narrow that a figure in the middle goes soft
     pass('focus', F.focus, this.W, this.H, { uSrc: [0, T.color], uDepth: [1, T.depth], uAo: [2, Q.ao ? T.aoA : this.white], uLens: lens, uFocus: [0.42, band, most / max(half - band, 1) * 0.95, most] });
     pass('blur', F.sharp, this.W, this.H, { uSrc: [0, T.focus], uPixel: [1 / this.W, 1 / this.H], uMost: most, uTaps: Q.blur });
     if (most) pass('fill', F.focus, this.W, this.H, { uSrc: [0, T.sharp], uPixel: [1 / this.W, 1 / this.H] }); const done = most ? T.focus : T.sharp;

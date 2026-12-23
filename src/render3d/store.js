@@ -44,7 +44,7 @@ export class Store {
   // the nearest copy that is ready, or null
   get(key, level) {
     const n = recipe(key).levels, l = Math.min(level, n - 1), S = this.have.get(key); if (S && S[l]) return S[l];
-    if (!S) { this.want(key, n - 1, 1e3); if (l < n - 1) this.want(key, l, 1); return null; }
+    if (!S) { const first = Math.max(l, n - 2); this.want(key, first, 1e3); if (l < first) this.want(key, l, 1); return null; }   // the last copy is only for views of the whole board
     this.want(key, l, 10 - l); for (let d = 1; d < n; d++) { if (S[l + d]) return S[l + d]; if (l - d >= 0 && S[l - d]) return S[l - d]; } return null;
   }
   kind(key) { return recipe(key).kind; }

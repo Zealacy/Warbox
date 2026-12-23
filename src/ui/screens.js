@@ -9,6 +9,7 @@ import { nextSplash, splashSize } from './splash.js';
 import { LOOKS } from '../render/palette.js';
 import { listMaps, badMap } from '../client/maps.js';
 import { mapThumb, mapSample } from '../render/thumb.js';
+import { cannot } from '../render3d/look.js';
 
 export const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 // The colours rivals get, in order: every nation colour but the player's.
@@ -186,6 +187,7 @@ export class Screens {
       <div class="grid2">
         <label>Music</label><input type="range" min="0" max="100" value="${Math.round(st.music * 100)}" id="sMusic">
         <label>Effects</label><input type="range" min="0" max="100" value="${Math.round(st.sfx * 100)}" id="sSfx">
+        <label>Graphics</label>${seg('graphics', [['auto', 'Auto'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low'], ['classic', 'Classic']].map(([v, name]) => [v, name, '', v !== 'classic' && v !== 'auto' && cannot() || '']), st.graphics)}
         <label>Screen shake</label>${seg('shake', [['on', 'On'], ['off', 'Off']], st.shake ? 'on' : 'off')}
       </div>
       <div class="sub">Toy box</div>
@@ -199,6 +201,10 @@ export class Screens {
     f.oninput = () => this.app.setSetting('sfx', f.value / 100);
     // these options are settings, not match setup: stop the click before the screen's setup handler sees it
     this.root.querySelector('[data-seg="shake"]').onclick = e => { e.stopPropagation(); const b = e.target.closest('button'); if (b) { this.app.audio.ui('click'); this.app.setSetting('shake', b.dataset.v === 'on'); this.settings(this.app.settings); } };
+    this.root.querySelector('[data-seg="graphics"]').onclick = e => {
+      e.stopPropagation(); const b = e.target.closest('button'); if (!b) return; if (b.getAttribute('aria-disabled') === 'true') { this.app.audio.ui('deny'); return; }
+      this.app.audio.ui('click'); this.app.setSetting('graphics', b.dataset.v); if (this.app.game) { this.app.game.setBoard(b.dataset.v); this.app.showWholeBox(); } this.settings(this.app.settings);
+    };
     for (const kind of Object.keys(LOOK_LABELS)) this.root.querySelector(`[data-seg="${kind}"]`).onclick = e => {
       e.stopPropagation();
       const b = e.target.closest('button'); if (!b) return;

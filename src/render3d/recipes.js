@@ -14,17 +14,37 @@ export const GRAIN = [0.5, 0.95, 1.7, 3, 4.6];   // figures: size of the sculpti
 const sculpt = (kind, model, ...grains) => ({ kind, levels: grains.length, make: l => meshing(model(), grains[l]) });
 const plain = (kind, ...makes) => ({ kind, levels: makes.length, make: l => makes[l]() });
 const FIXED = {
-  pineA: plain('BRUSH', () => pine(1500, 1), () => pine(420, 1), () => pine(130, 1)), pineB: plain('BRUSH', () => pine(1300, 2, 50, 15), () => pine(360, 2, 50, 15), () => pine(110, 2, 50, 15)),
-  treeA: sculpt('FOAM', () => foamTree(1), 1, 2, 3.4), treeB: sculpt('FOAM', () => foamTree(5), 1, 2, 3.4), bush: sculpt('FOAM', () => bush(3), 1, 2, 3.4), stones: sculpt('THING', () => pebbles(4), 0.8, 1.8, 3),
-  peakA: plain('PAPER', () => peak(1), () => peak(1, 27, 50, 40), () => peak(1, 27, 50, 24)), peakB: plain('PAPER', () => peak(7, 24, 41), () => peak(7, 24, 41, 40), () => peak(7, 24, 41, 24)),
+  pineA: plain('BRUSH', () => pine(1500, 1), () => pine(420, 1), () => pine(130, 1), () => pine(34, 1)), pineB: plain('BRUSH', () => pine(1300, 2, 50, 15), () => pine(360, 2, 50, 15), () => pine(110, 2, 50, 15), () => pine(30, 2, 50, 15)),
+  treeA: sculpt('FOAM', () => foamTree(1), 1, 2, 3.4, 6), treeB: sculpt('FOAM', () => foamTree(5), 1, 2, 3.4, 6), bush: sculpt('FOAM', () => bush(3), 1, 2, 3.4, 5), stones: sculpt('THING', () => pebbles(4), 0.8, 1.8, 3),
+  peakA: plain('PAPER', () => peak(1), () => peak(1, 27, 50, 40), () => peak(1, 27, 50, 24), () => peak(1, 27, 50, 14)), peakB: plain('PAPER', () => peak(7, 24, 41), () => peak(7, 24, 41, 40), () => peak(7, 24, 41, 24), () => peak(7, 24, 41, 14)),
   pin: sculpt('PLASTIC', mapPin, 0.5, 1.4), cotton: plain('COTTON', () => cotton(2, 1.1, 1500), () => cotton(2, 2, 260), () => cotton(2, 3.2, 60)), shard: sculpt('THING', () => shard(3), 0.4, 0.9), bead: sculpt('THING', bead, 0.45, 1.1),
   pencil: sculpt('THING', pencil, 1), button: sculpt('THING', button, 0.7), cubeA: sculpt('WOOD', () => cube({ col: '#c4472f', rough: 0.4 }), 1.2), cubeB: sculpt('WOOD', () => cube({ col: '#e8dcc0', rough: 0.45 }), 1.2), reel: sculpt('WOOD', () => reel('#2f4f86'), 1), tape: plain('PAPER', () => tape(2)),
 };
+// The copy for views of the whole board, where a soldier is ten pixels tall: points of the simplest copy that lie within
+// a few millimetres of each other, and face the same way, become one.
+const SPECK = { FOAM: 9, BRUSH: 9, PAPER: 8 };
+function melt(m, kind) {
+  const n = m.verts, ids = new Map(), to = new Uint32Array(n), W = [], P = [], N = [], C = [], S = [], L = [];
+  for (let i = 0; i < n; i++) {
+    const a = i * 3, q = i * 4, nx = m.nor[a], ny = m.nor[a + 1], nz = m.nor[a + 2], size = SPECK[kind] || 4.2, X = Math.abs(nx), Y = Math.abs(ny), Z = Math.abs(nz), face = X > Y && X > Z ? (nx > 0 ? 0 : 1) : Y > Z ? (ny > 0 ? 2 : 3) : nz > 0 ? 4 : 5;
+    const id = [0, 1, 2].map(k => Math.floor(m.pos[a + k] / size)).join() + face; let j = ids.get(id);
+    if (j === undefined) { ids.set(id, j = W.length); W.push(0); P.push(0, 0, 0); N.push(0, 0, 0); C.push(0, 0, 0, 0); S.push(0, 0, 0, 0); if (m.loc) L.push(...m.loc.subarray(q, q + 4)); }
+    to[i] = j; W[j]++; for (let k = 0; k < 3; k++) { P[j * 3 + k] += m.pos[a + k]; N[j * 3 + k] += m.nor[a + k]; } for (let k = 0; k < 4; k++) { C[j * 4 + k] += m.col[q + k]; S[j * 4 + k] += m.srf[q + k]; }
+  }
+  W.forEach((w, j) => { const l = Math.hypot(N[j * 3], N[j * 3 + 1], N[j * 3 + 2]) || 1; for (let k = 0; k < 3; k++) { P[j * 3 + k] /= w; N[j * 3 + k] /= l; } for (let k = 0; k < 4; k++) { C[j * 4 + k] /= w; S[j * 4 + k] /= w; } });
+  const idx = [], seen = new Set(); for (let i = 0; i < m.idx.length; i += 3) { const a = to[m.idx[i]], b = to[m.idx[i + 1]], c = to[m.idx[i + 2]]; if (a === b || b === c || a === c) continue; const id = [a, b, c].sort((x, y) => x - y).join(); if (!seen.has(id)) { seen.add(id); idx.push(a, b, c); } }
+  if (idx.length < 24) return m;
+  const out = { ...m, pos: new Float32Array(P), nor: new Float32Array(N), col: new Uint8Array(C), srf: new Uint8Array(S), idx: new Uint16Array(idx), count: idx.length, verts: W.length, parts: (m.parts || []).map(p => ({ ...p, mesh: melt(p.mesh, kind) })) };
+  if (m.loc) out.loc = new Float32Array(L); return out;
+}
 const made = new Map();
-// { kind: which shader draws it, levels, make(level) }
+// { kind: which shader draws it, levels, make(level) }; the last level is always the melted copy
 export function recipe(key) {
-  if (FIXED[key]) return FIXED[key];
   let r = made.get(key); if (r) return r;
+  r = plan(key); r = { kind: r.kind, levels: r.levels + 1, make: r.make }; made.set(key, r); return r;
+}
+function plan(key) {
+  if (FIXED[key]) return FIXED[key]; let r;
   const [name, a, b, c] = key.split('.');
   if (name === 'man') r = { kind: 'PLASTIC', levels: GRAIN.length, make: l => meshing(figure(a, +b, +c), GRAIN[l]) };
   else if (name === 'drop') r = { kind: 'PLASTIC', levels: 3, make: l => meshing(debris(a, +b, +c), [0.55, 1, 1.8][l]) };
@@ -35,12 +55,12 @@ export function recipe(key) {
   else if (name === 'piece') { const [, , role, age, n] = key.split('.'); r = { kind: 'KIT', levels: 3, make: l => vehicle(new Kit(l), role, +age).done().parts[+n].mesh }; }
   else if (name === 'car') r = { kind: 'KIT', levels: 3, make: l => vehicle(new Kit(l), a, +b).done() };
   else r = { kind: 'KIT', levels: 3, make: l => building(new Kit(l), name, +(a || 0), +(b || 0)).done() };
-  made.set(key, r); return r;
+  return r;
 }
 // Makes a model, or a surface picture ('~felt'), a step at a time: a generator that returns the finished data.
 export function* cook(key, level) {
   if (key[0] === '~') return SURFACES[key.slice(1)]();
-  const m = recipe(key).make(level); return typeof m.next === 'function' ? yield* m : m;
+  const R = recipe(key), far = level === R.levels - 1, m = R.make(far ? level - 1 : level), whole = typeof m.next === 'function' ? yield* m : m; return far ? melt(whole, R.kind) : whole;
 }
 export const cooked = (key, level) => finished(cook(key, level));
 // the buffers inside a finished model, to hand over without copying
