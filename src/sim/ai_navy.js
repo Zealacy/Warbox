@@ -99,6 +99,8 @@ export function navy(state, N, ai, D, ctx) {
   };
   const closest = (q, pred = () => true) => [...free].filter(sq => water(sq) === water(q) && pred(sq)).sort((a, b) => dist(a, q.x, q.y) - dist(b, q.x, q.y) || a.id - b.id);
 
+  const left = () => [...free].filter(sq => health(sq) >= A.hurt), fit = list => list.reduce((a, sq) => a + strength(sq), 0);
+
   // 1. badly damaged ships go home, and stay until they are mended
   for (const sq of sea.ships) {
     const h = health(sq); if (h >= A.mended) continue;
@@ -113,13 +115,32 @@ export function navy(state, N, ai, D, ctx) {
     for (const sq of list) { if (sum >= all * 1.6) break; go.push(sq); sum += strength(sq); }
     if (go.length && sum >= all * A.odds * 0.7) against(go, first);
   }
-  // 3. boats full of enemy troops: the nearest patrol ships, two to a boat
+  // the enemy harbour these ships should close: the best earner within reach whose guns they can stand up to
+  const harbourFor = list => {
+    const lead = list[0], p = fit(list); let best = null, bs = -Infinity;
+    if (lead && ctx.enemies.length) for (const R of state.regions) {
+      if (!has(R, 'harbour') || !hostile(state, N.id, R.owner)) continue;
+      const d = dockAt(state, R); if (d.i < 0 || P.wpart[d.i] !== water(lead)) continue;
+      if (danger(state, N, sea, d.x, d.y) * A.odds > p) continue;
+      const score = R.level * 3 + (R.blk && R.blk.by === N.id ? 8 : 0) + (R.id === ai.target ? 6 : 0) - dist(d, lead.x, lead.y) * 0.15;
+      if (score > bs) { bs = score; best = d; }
+    }
+    return best;
+  };
+  // 3. a harbour to close: some of the patrol ships, those off one already before the others. No boat leaves a closed harbour.
+  {
+    const posted = sq => state.regions.some(R => R.blk && R.blk.by === N.id && dist(dockAt(state, R), sq.x, sq.y) <= BLOCKADE.radius);
+    const patrols = left().filter(sq => sq.role === 'patrol'), most = Math.ceil(patrols.length * A.close);
+    const go = patrols.filter(sq => !sq.order.esc && water(sq) === water(patrols[0])).sort((a, b) => posted(b) - posted(a) || a.id - b.id).slice(0, most);
+    const d = harbourFor(go); if (d) send(go, d.x, d.y);
+  }
+  // 4. boats full of enemy troops: the nearest patrol ships, two to a boat
   const boats = state.squads.filter(q => q.ab && q._m.length && hostile(state, N.id, q.n));
   for (const q of boats) {
     const go = closest(q, sq => sq.role === 'patrol' && dist(sq, q.x, q.y) < A.hunt).slice(0, 2);
     if (go.length && danger(state, N, sea, q.x, q.y) <= go.reduce((a, sq) => a + strength(sq), 0) * 1.5) against(go, q);
   }
-  // 4. at war, our own boats: an escort for every second one, and for squads on their way to the pier, from up to half the patrol ships
+  // 5. at war, our own boats: an escort for every second one, and for squads on their way to the pier, from up to half the patrol ships
   const crossing = !ctx.enemies.length ? [] : state.squads.filter(q => q.n === N.id && !q.ship && q._m.length && (q.ab || q.order.sea));
   const guards = new Set(sea.ships.filter(sq => sq.order.esc).map(sq => sq.order.tgt));
   for (const sq of sea.ships) if (sq.order.esc && free.has(sq) && crossing.some(q => q.id === sq.order.tgt)) free.delete(sq);   // (already at it)
@@ -131,27 +152,16 @@ export function navy(state, N, ai, D, ctx) {
     const go = closest(at, sq => sq.role === 'patrol')[0]; if (!go) break;
     against([go], q, 'escort'); want--;
   }
-  // 5. the town our army is about to land at: gunships shell it, and patrol ships stay round them (closer in, archers would sink them)
-  const left = () => [...free].filter(sq => health(sq) >= A.hurt), fit = list => list.reduce((a, sq) => a + strength(sq), 0);
+  // 6. the town our army is about to land at: gunships shell it, and patrol ships stay round them (closer in, archers would sink them)
   const T = ai.shell && state.regions[ai.shell.r];
   if (T && hostile(state, N.id, T.owner)) {
     const M = state.map.regions[T.id], go = left().filter(sq => shellable(state, sq, M)), guns = go.filter(sq => sq.role === 'gunship');
     if (guns.length && fit(go) >= danger(state, N, sea, M.cx, M.cy) * A.odds) { send(guns, M.cx, M.cy); send(go.filter(sq => sq.role === 'patrol').slice(0, guns.length), guns[0].x, guns[0].y); }
   }
-  // 6. an enemy harbour we can close: the best earner within reach whose guns we can stand up to
-  const pool = left();
-  if (pool.length && ctx.enemies.length) {
-    const lead = pool[0], p = fit(pool); let best = null, bs = -Infinity;
-    for (const R of state.regions) {
-      if (!has(R, 'harbour') || !hostile(state, N.id, R.owner)) continue;
-      const d = dockAt(state, R); if (d.i < 0 || P.wpart[d.i] !== water(lead)) continue;
-      if (danger(state, N, sea, d.x, d.y) * A.odds > p) continue;
-      const score = R.level * 3 + (R.blk && R.blk.by === N.id ? 8 : 0) + (R.id === ai.target ? 6 : 0) - dist(d, lead.x, lead.y) * 0.15;
-      if (score > bs) { bs = score; best = d; }
-    }
-    if (best) send(pool.filter(sq => water(sq) === water(lead)), best.x, best.y);
-  }
-  // 7. nothing to do, or too hot where they are (archers and guns have come down to the shore): off the nearest harbour of ours
+  // 7. whoever is left joins in closing a harbour
+  const pool = left(), port = harbourFor(pool);
+  if (port) send(pool.filter(sq => water(sq) === water(pool[0])), port.x, port.y);
+  // 8. nothing to do, or too hot where they are (archers and guns have come down to the shore): off the nearest harbour of ours
   for (const sq of [...free]) {
     const d = nearestDock(sq, false); if (!d) continue;
     const prey = sq.order.tgt >= 0 && !sq.order.esc && state.squads.find(q => q.id === sq.order.tgt), ashore = prey && !prey.ab && !prey.ship;

@@ -79,7 +79,7 @@ export const ROLES = {
   siege:  { size: 2,  hp: 150, dmg: 30, reach: 0,    range: 10,  cd: 4.2, speed: 1.0,  acquire: 11, engage: 11,  radius: 0.55, spacing: 1.6,  cols: 2, splash: 1.35, vsBuilding: 5 },
   // Warships (ship: true) are squads of one that sail (src/sim/ships.js); their speed is in SHIPS. engage: how far one
   // goes for an enemy afloat. vsBoat: damage to troops packed in a boat; boatHits: how many of them each shot hits.
-  patrol:  { size: 1, hp: 420,  dmg: 24, reach: 0,   range: 5,   cd: 1.0, speed: 2.8,  acquire: 8,  engage: 9,   radius: 0.6,  spacing: 1.7,  cols: 4, vsBoat: 4.5, boatHits: 2, vsBuilding: 0.4, ship: true },
+  patrol:  { size: 1, hp: 420,  dmg: 24, reach: 0,   range: 5,   cd: 1.0, speed: 2.8,  acquire: 8,  engage: 9,   radius: 0.6,  spacing: 1.7,  cols: 4, vsBoat: 4.5, boatHits: 4, vsBuilding: 0.4, ship: true },
   gunship: { size: 1, hp: 1000, dmg: 40, reach: 0,   range: 8.5, cd: 3.4, speed: 1.5,  acquire: 9,  engage: 8.5, radius: 0.8,  spacing: 1.9,  cols: 4, vsBoat: 0.5, splash: 1.4, vsBuilding: 3, ship: true },
 };
 export const SHIP_ORDER = ['patrol', 'gunship'];
@@ -125,8 +125,8 @@ export const RECRUIT = {
   ranged: { cost: { gold: 40, wood: 30 }, time: 8,  upkeep: 0.03 },
   shock:  { cost: { gold: 90 },           time: 11, upkeep: 0.08 },
   siege:  { cost: { gold: 70, wood: 80 }, time: 14, upkeep: 0.16 },
-  patrol:  { cost: { gold: 75, wood: 40 },   time: 10, upkeep: 0.25 },   // (a ship's whole crew)
-  gunship: { cost: { gold: 160, wood: 90 }, time: 20, upkeep: 0.5 },
+  patrol:  { cost: { gold: 75, wood: 40 },   time: 10, upkeep: 0.4 },   // (a ship's whole crew)
+  gunship: { cost: { gold: 160, wood: 90 }, time: 20, upkeep: 0.8 },
 };
 // A squad at a friendly barracks or the capital regains a soldier every `interval` s for 90% of its share of the price.
 // From the Industrial Age a squad anywhere in its own land (and with Supply Lines, anywhere outside a fight) regains one every `field` s.
@@ -138,9 +138,10 @@ export const SHIPS = {
   speed: { patrol: [2.8, 3.4, 3.8, 4.2], gunship: [1.5, 1.8, 2.0, 2.3] },   // tiles per second by age (a boat full of troops: BOATS.speed)
   turn: { patrol: 0.16, gunship: 0.08 },   // how quickly each swings round, 0 to 1 a tick
   spacing: 1.7,          // ships sent to one place keep this far apart
+  offShore: 2.5,         // a ship sent close to land waits up to this far from there if that takes it off the shore
   leash: 8,              // a ship waiting on the water goes this far from its place after an enemy, then comes back
   escort: 1.7,           // how far off a boat's side its escort sails
-  screen: { radius: 3, damage: 0.5 },   // troops in a boat take this share of damage with a warship of their side this near
+  screen: { radius: 3, damage: 0.25 },   // troops in a boat take this share of damage with a warship of their side this near
   fortReach: 3,          // forts and keeps reach this much further out to sea...
   fortDmg: 2,            // ...and hit ships this many times as hard
   // off a harbour of its own a damaged ship regains `rate` of its health a second for `costShare` of that share of its
@@ -323,13 +324,14 @@ export const DIFFICULTY = {
 // The AI at sea (src/sim/ai_navy.js); each difficulty's `navy` scales what it spends.
 export const AI_NAVY = {
   army: 16,              // soldiers before the first ship
-  share: [0.12, 0.5],    // part of what its forces cost that goes into ships: at peace, and at war with someone across the sea
+  share: [0.2, 0.5],     // part of what its forces cost that goes into ships: at peace, and at war with someone across the sea
   pressed: 0.6,          // enemy strength at its towns, against its own army, that stops it building ships
   answer: 0.12,          // the same where the sea does not matter but enemy ships shell its coast
   guns: 0.45,            // part of the fleet's cost in gunships, at war
   most: 12,              // ships at most
   hurt: 0.5, mended: 0.9,   // ships below this share of their health go home, and stay until they have this much
   raid: 10,              // enemy ships within this many tiles of one of its towns are raiders
+  close: 0.34,           // part of the patrol ships that go to close an enemy harbour before any go hunting
   hunt: 26,              // patrol ships go this far after a troop boat
   fort: 110,             // how strong a fort counts against ships (a new gunship: about 120)
   shore: 6, massed: 3.5, // archers and siege guns this close to a place on the water count too, each this many times as much for shooting together

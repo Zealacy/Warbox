@@ -53,8 +53,9 @@ export function orderShips(state, ships, x, y, mode, target = -1) {
   return cut;
 }
 
-// A place on the water near c for one more ship: the closest one with room around it that no other ship has taken, tried
-// ring by ring across and along the way the ships are heading.
+// A place on the water near c for one more ship, tried ring by ring across and along the way the ships are heading: the
+// closest free one, away from the shore if there is one right beside c. In a strait the shore is never far, so there the
+// ships wait where they were sent.
 const RINGS = [];
 for (let a = -5; a <= 5; a++) for (let b = -5; b <= 5; b++) RINGS.push([a, b]);
 RINGS.sort((p, q) => p[0] * p[0] + p[1] * p[1] - q[0] * q[0] - q[1] * q[1] || q[1] - p[1] || p[0] - q[0]);
@@ -62,7 +63,7 @@ function openWater(state, c, fx, fy, taken) {
   const P = state.path, gap = SHIPS.spacing, near = gap * 0.9;
   for (const roomy of [true, false]) for (const [a, b] of RINGS) {
     const x = c.x + (-fy * a - fx * b) * gap, y = c.y + (fx * a - fy * b) * gap;
-    if (!P.wet(x, y) || (roomy && P.wpen[P.tileAt(x, y)] >= PATHING.edgeCost)) continue;
+    if (!P.wet(x, y) || (roomy && (dist(c, x, y) > SHIPS.offShore || P.wpen[P.tileAt(x, y)] >= PATHING.edgeCost))) continue;
     if (taken.some(t => dist(t, x, y) < near) || !P.clearLine(c.x, c.y, x, y, P.wcost)) continue;
     return { x, y };
   }

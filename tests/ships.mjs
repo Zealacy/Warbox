@@ -83,6 +83,22 @@ export async function shipChecks(check, assert) {
     return `${trips} voyages, the longest ${longest.toFixed(0)} s`;
   });
 
+  await check('ships wait where they are sent, in a strait and close to shore too', () => {
+    const st = quiet('strait'), P = st.path, seas = [];
+    for (let i = 0; i < P.wpart.length; i++) if (P.wpart[i] >= 0) seas.push(i);
+    const a = mid(st, seas[0]), pair = [put(st, 1, 'patrol', a.x, a.y), put(st, 1, 'gunship', a.x, a.y)];
+    let sent = 0, worst = 0;
+    for (let k = 0; k < seas.length; k += 17) {
+      if (P.wpart[seas[k]] !== P.wpart[seas[0]]) continue;
+      const c = mid(st, seas[k]);
+      step(st, [order(pair, 1, c.x, c.y, 'move')]); sent++;
+      for (const q of pair) worst = Math.max(worst, Math.hypot(q.order.gx - c.x, q.order.gy - c.y));
+      // (in a channel one tile wide the second ship lines up behind the first)
+      assert(worst < 4, `ships sent to ${c.x},${c.y} went to wait ${worst.toFixed(1)} tiles away`);
+    }
+    return `${sent} places, never more than ${worst.toFixed(1)} tiles off`;
+  });
+
   await check('ships replay identically from a save, at sea and in a fight', () => {
     const setup = () => {
       const st = quiet('fleet'), R = town(st, 2, ['harbour']), F = town(st, 2, ['fort'], 1), d = dockOf(st, R), f = dockOf(st, F);
