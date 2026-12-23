@@ -239,4 +239,35 @@ export async function shipChecks(check, assert) {
     assert(sanitize({ type: 'recruit', region: 3, role: 'gunship' }).role === 'gunship', 'the relay drops a ship order');
     return `${cases.length} cases`;
   });
+
+  const P = ['warlord', 'architect', 'merchant', 'opportunist'];
+  for (const difficulty of ['easy', 'normal', 'hard']) await check(`AIs use warships on an archipelago: ${difficulty}`, () => {
+    const built = new Set(), did = { escort: 0, hunt: 0, shell: 0, blockade: 0 };
+    for (const g of [0, 1]) {
+      const st = createMatch({ seed: 'fleet' + g, mode: 'sp', size: 'small', type: 'islands', players: [0, 1].map(k => ({ name: 'AI ' + k, ai: { personality: P[k + g * 2], difficulty } })) });
+      for (let t = 0; t < 7 * 60 * TICK_RATE && !st.over; t++) {
+        step(st, null);
+        for (const e of st.events) if (e.type === 'blockade' && e.on) did.blockade++;
+        if (t % 20) continue;
+        for (const q of st.squads) {
+          if (!q.ship) continue;
+          built.add(g * 1e6 + q.id);
+          assert(st.path.wet(q.x, q.y), 'an AI ship is on land');
+          const prey = q.foe >= 0 ? q.foe : q.order.tgt, f = st.squads.find(o => o.id === prey);
+          if (q.order.esc) did.escort++; else if (f && f.ab && !f.ship) did.hunt++;
+        }
+        for (const R of st.regions) if (underFire(st, R)) did.shell++;
+      }
+    }
+    assert(built.size >= 4, `only ${built.size} ships in two matches`);
+    for (const k in did) assert(did[k] > 0, `the AIs never ${{ escort: 'escorted a boat', hunt: 'hunted a boat', shell: 'shelled a town', blockade: 'blockaded a harbour' }[k]}`);
+    return `${built.size} ships, ${did.blockade} blockades`;
+  });
+
+  await check('AIs build no warships where the sea does not matter', () => {
+    for (const type of ['continent', 'highlands', 'rivers']) {
+      const st = createMatch({ seed: 'dry', mode: 'sp', size: 'medium', type, players: P.map((p, k) => ({ name: 'AI ' + k, ai: { personality: p, difficulty: 'hard' } })) });
+      for (let t = 0; t < 4 * 60 * TICK_RATE && !st.over; t++) { step(st, null); if (t % 100 === 0) assert(!st.squads.some(q => q.ship) && !st.regions.some(R => R.queue.some(q => ROLES[q.role].ship)), `an AI built a warship on ${type}`); }
+    }
+  });
 }

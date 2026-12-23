@@ -1,7 +1,7 @@
 // AI players. They run inside the deterministic simulation and act only through commands,
 // exactly like a human, so every client computes the same AI decisions.
-import { DIFFICULTY, PERSONALITIES, TICK_RATE } from '../config.js';
-import { applyCommand } from './commands.js';
+import { DIFFICULTY, PERSONALITIES, ROLES, TICK_RATE } from '../config.js';
+import { applyCommand, validate } from './commands.js';
 import { hooks } from './world.js';
 
 export function initAI({ personality = 'warlord', difficulty = 'normal' }) {
@@ -10,6 +10,10 @@ export function initAI({ personality = 'warlord', difficulty = 'normal' }) {
 }
 
 export function issue(state, cmd) { return applyCommand(state, cmd, hooks); }
+// Issues a nation's command if it is allowed. True when it was.
+export function tryCmd(state, N, cmd) { const c = { p: N.id, ...cmd }; return validate(state, c) ? false : (issue(state, c), true); }
+// How much one soldier (or warship) counts for when armies are compared.
+export const power = s => s.hp * ROLES[s.role].dmg / ROLES[s.role].cd / 100;
 
 export function aiTick(state) {
   for (const N of state.nations) {

@@ -1,22 +1,22 @@
 // Full-match AI: economy, buildings, ages, army composition, attacks, defence and diplomacy.
 // Deterministic (uses state.rng only) and acts only through commands, like a human player.
-import { ROLES, ROLE_ORDER, RECRUIT, TICK_RATE, AGES, BUILDINGS, ECON, PERSONALITIES, DIFFICULTY, FORT, KEEP, DIPLOMACY, TRADE, ALLIANCE } from '../config.js';
+import { ROLES, ROLE_ORDER, RECRUIT, TICK_RATE, AGES, BUILDINGS, ECON, PERSONALITIES, DIFFICULTY, FORT, KEEP, DIPLOMACY, TRADE, ALLIANCE, AI_NAVY } from '../config.js';
 import { next } from '../core/rng.js';
-import { setMatchAI, issue } from './ai.js';
-import { validate } from './commands.js';
-import { hostile, atWar, eachNear } from './units.js';
-import { incomeOf, ownedRegions, claimCost, recruitCost, ageCost, developCost, canAfford, feed, nameOf, setWar, enemyNearTown, towardCentre, claimDistance, has as hasB, freeSlots, econYield, markBetrayal, regionAtPoint } from './world.js';
+import { setMatchAI, issue, tryCmd, power } from './ai.js';
+import { hostile, atWar, eachNear, blockaded } from './units.js';
+import { isShip } from './ships.js';
+import { lookToSea, shipToBuild, buildShip, holdLanding, navy } from './ai_navy.js';
+import { incomeOf, ownedRegions, claimCost, buildingCost, recruitCost, ageCost, developCost, canAfford, feed, nameOf, setWar, enemyNearTown, towardCentre, claimDistance, has as hasB, freeSlots, econYield, markBetrayal, regionAtPoint } from './world.js';
 import { maxLevel, claimsAtOnce, queueSize, upkeepMult, doctrineOffer, doctrineParent, freeRegions } from './ages.js';
 const m0 = state => state.map;
 const AI_HOARD_MAX = 2;   // a gold hoard at most doubles the army an AI is willing to keep
 
-const power = s => s.hp * ROLES[s.role].dmg / ROLES[s.role].cd / 100;
-
-function armyPower(state, n) { let p = 0; for (const s of state.soldiers) if (s.n === n) p += power(s); return p; }
+// Armies are counted without warships: those have an AI of their own (ai_navy.js).
+function armyPower(state, n) { let p = 0; for (const s of state.soldiers) if (s.n === n && !isShip(s.role)) p += power(s); return p; }
 function powerNear(state, x, y, r, pred) {
   let nations = 0, p = 0;
   for (let n = 0; n < state.nations.length; n++) if (pred(n)) nations |= 1 << n;
-  if (nations) eachNear(state, x, y, r, nations, s => { p += power(s); });
+  if (nations) eachNear(state, x, y, r, nations, s => { if (!isShip(s.role)) p += power(s); });
   return p;
 }
 
@@ -32,16 +32,17 @@ function analyze(state, N) {
     const p = powerNear(state, M.cx, M.cy, 7, n => n !== N.id && hostile(state, N.id, n) && n !== 0);
     if (p > 0) threats.push({ R, M, p });
   }
-  const squads = state.squads.filter(sq => sq.n === N.id && !sq.militia);
+  const squads = state.squads.filter(sq => sq.n === N.id && !sq.militia && !sq.ship);
   // islands: where we hold land, and where we have a harbour to sail from
   const islands = new Set(own.map(R => m.regions[R.id].island)), ports = new Set();
-  for (const R of own) if (hasB(R, 'harbour')) ports.add(m.regions[R.id].island);
+  const docks = own.filter(R => hasB(R, 'harbour') && m.regions[R.id].dock >= 0);
+  for (const R of own) if (hasB(R, 'harbour') && !blockaded(state, R)) ports.add(m.regions[R.id].island);
   // a place is in reach when it shares an island with our land, or when we can sail from somewhere
   const inReach = M => islands.has(M.island) || ports.size > 0;
-  return { own, ownSet, enemies, frontier, threats, squads, islands, ports, inReach, inc: N.inc && N.inc.regions !== undefined ? N.inc : incomeOf(state, N.id) };
+  const ctx = { own, ownSet, enemies, frontier, threats, squads, islands, ports, docks, inReach, inc: N.inc && N.inc.regions !== undefined ? N.inc : incomeOf(state, N.id) };
+  ctx.sea = lookToSea(state, N, ctx);
+  return ctx;
 }
-
-function tryCmd(state, N, cmd) { const c = { p: N.id, ...cmd }; return validate(state, c) ? false : (issue(state, c), true); }
 
 export function matchAI(state, N, ai, D, P) {
   const ctx = analyze(state, N);
@@ -51,6 +52,7 @@ export function matchAI(state, N, ai, D, P) {
   defend(state, N, ai, ctx);
   economy(state, N, ai, D, P, ctx);
   military(state, N, ai, D, P, ctx);
+  navy(state, N, ai, D, ctx);
 }
 
 // ------------------------------------------------------------ doctrines
@@ -67,7 +69,7 @@ const FOLLOW_UP = 0.1, CHANCE = 0.25;
 export function doctrineFit(state, N, ctx = analyze(state, N)) {
   let mine = 0, abroad = 0, shock = 0, count = 0;
   for (const s of state.soldiers) {
-    if (s.n !== N.id) continue;
+    if (s.n !== N.id || isShip(s.role)) continue;
     mine += power(s); count++;
     if (s.role === 'shock') shock++;
     const R = regionAtPoint(state, s.x, s.y);
@@ -115,6 +117,7 @@ function chooseDoctrine(state, N, ai, ctx) {
 
 // ------------------------------------------------------------ defence
 function defend(state, N, ai, ctx) {
+  repel(state, N, ctx);
   if (!ctx.threats.length) return;
   ctx.threats.sort((a, b) => b.p - a.p || a.R.id - b.R.id);
   const t = ctx.threats[0];
@@ -127,17 +130,30 @@ function defend(state, N, ai, ctx) {
   if (chosen.length) { tryCmd(state, N, { type: 'order', squads: chosen, x: t.M.cx, y: t.M.cy + 0.5 * towardCentre(m0(state), t.M)[1], mode: 'attack' }); ai.defending = state.tick; }
 }
 
+// Warships off one of our towns: siege guns and archers near by go down to the shore. (Swords cannot reach a ship.)
+function repel(state, N, ctx) {
+  const r = ctx.sea.raiders[0]; if (!r) return;
+  const M = state.map.regions[r.R.id], w = state.map.w, at = M.pier >= 0 ? { x: (M.pier % w) + 0.5, y: Math.floor(M.pier / w) + 0.5 } : { x: M.cx, y: M.cy };
+  const near = ctx.squads.filter(sq => (sq.role === 'siege' || sq.role === 'ranged') && (sq.st === 'idle' || sq.st === 'move') && !sq.order.sea && (sq.x - at.x) ** 2 + (sq.y - at.y) ** 2 < 400 && !((sq.order.rx - at.x) ** 2 + (sq.order.ry - at.y) ** 2 < 9));
+  const go = near.sort((a, b) => (b.role === 'siege') - (a.role === 'siege') || a.id - b.id).slice(0, 3);
+  if (go.length) tryCmd(state, N, { type: 'order', squads: go.map(sq => sq.id), x: at.x, y: at.y, mode: 'attack' });
+}
+
 // ------------------------------------------------------------ economy
 function economy(state, N, ai, D, P, ctx) {
   const m = state.map, inc = ctx.inc, own = ctx.own;
   const threatened = ctx.threats.length > 0;
-  const soldiers = state.soldiers.filter(s => s.n === N.id).length;
+  const soldiers = state.soldiers.filter(s => s.n === N.id && !isShip(s.role)).length;
   // 0. trade a surplus for whatever runs short, keeping enough of everything for the next age
   const K = ['food', 'wood', 'gold'], nextAge = (!ai.noAge && ageCost(state, N.id)) || {};
   const keep = k => Math.max(k === 'food' ? 250 : 200, (nextAge[k] || 0) * 1.15);
   const spare = K.filter(k => N.res[k] >= keep(k) + TRADE.lot).sort((a, b) => (N.res[b] - keep(b)) - (N.res[a] - keep(a)) || K.indexOf(a) - K.indexOf(b))[0];
   const short = K.filter(k => N.res[k] < keep(k)).sort((a, b) => (keep(b) - N.res[b]) - (keep(a) - N.res[a]) || K.indexOf(a) - K.indexOf(b))[0];
   if (spare && short && spare !== short) tryCmd(state, N, { type: 'trade', give: spare, get: short });
+  // a warship is due: its wood comes before another market or mill, and spare gold buys what is missing
+  const pressed = ctx.threats.reduce((a, t) => a + t.p, 0) > armyPower(state, N.id) * AI_NAVY.pressed;   // a small raid does not stop the shipyards
+  const ship = !pressed && shipToBuild(state, N, D, ctx, soldiers), hull = ship ? recruitCost(state, N.id, ship) : null;
+  if (hull && N.res.wood < hull.wood && N.res.gold >= hull.gold + TRADE.lot) tryCmd(state, N, { type: 'trade', give: 'gold', get: 'wood' });
   // 1. claim land
   const claiming = state.regions.filter(R => R.claim && R.claim.by === N.id).length;
   const want = Math.round((6 + state.tick / (TICK_RATE * 40)) * P.expand * D.expand);
@@ -199,6 +215,7 @@ function economy(state, N, ai, D, P, ctx) {
     } else if (has('market') < wantMarkets) order.push('market');
     for (const kind of order) {
       let R;
+      if (hull && ECON[kind] && N.res.wood < hull.wood + buildingCost(state, N.id, kind).wood) continue;
       if (kind === 'harbour') {
         // on an island without one, where most of our squads stand, facing the most land we do not hold
         const here = new Map(); for (const sq of ctx.squads) { const r = m.region[Math.floor(sq.y) * m.w + Math.floor(sq.x)]; if (r >= 0) here.set(m.regions[r].island, (here.get(m.regions[r].island) || 0) + 1); }
@@ -223,13 +240,15 @@ function economy(state, N, ai, D, P, ctx) {
   // 5. recruit up to what food can feed
   const upkeepPer = 0.03 * upkeepMult(state, N.id);
   // a food stockpile feeds extra soldiers for a while; a gold hoard raises the army we are willing to keep
-  const sustainable = Math.max(10, (inc.food + (inc.upkeep || 0) + N.res.food / 300) / upkeepPer * 0.85);
+  let crews = 0; for (const sq of ctx.sea.ships) crews += RECRUIT[sq.role].upkeep;   // what the ships eat is not there for soldiers
+  const sustainable = Math.max(10, (inc.food + (inc.upkeep || 0) - crews + N.res.food / 300) / upkeepPer * 0.85);
   // save for the next age once the army is decent (nations that care little for tech wait for a bigger one)
   const minArmy = (28 + N.age * 22) / Math.min(1, P.tech);
   const saving = !ai.noAge && !N.ageUp && !N.pending && N.age < 3 && soldiers >= minArmy && !threatened && state.tick > TICK_RATE * 120;
   const reserveForAge = saving ? (ageCost(state, N.id) || {}).gold || 0 : 0;
   const hoard = Math.min(AI_HOARD_MAX, 1 + Math.max(0, N.res.gold - reserveForAge - 1000) / 2000);
   const cap = Math.min(sustainable, (20 + state.tick / (TICK_RATE * 4)) * P.aggression * (threatened ? 1.5 : 1) * hoard, ai.maxArmy || Infinity);
+  if (ship && N.res.food > 5 && buildShip(state, N, ctx, ship, reserveForAge, targetRegion)) return;
   if (soldiers < cap && N.res.food > 5) {
     const role = chooseRole(state, N, ai, D, P, ctx);
     const deep = queueSize(state, N.id) > 5 ? 3 : 2;   // longer queues in the Modern Age
@@ -247,6 +266,7 @@ function economy(state, N, ai, D, P, ctx) {
 function chooseRole(state, N, ai, D, P, ctx) {
   const mine = { line: 0, ranged: 0, shock: 0, siege: 0 }, theirs = { line: 0, ranged: 0, shock: 0, siege: 0 };
   for (const s of state.soldiers) {
+    if (isShip(s.role)) continue;
     if (s.n === N.id) mine[s.role] += ROLES[s.role].hp / 100;
     else if (s.n > 0 && hostile(state, N.id, s.n)) theirs[s.role] += ROLES[s.role].hp / 100;
   }
@@ -261,6 +281,7 @@ function chooseRole(state, N, ai, D, P, ctx) {
   const hasWorkshop = state.regions.some(R => R.owner === N.id && hasB(R, 'workshop'));
   const forts = state.regions.some(R => R.owner > 0 && R.owner !== N.id && hostile(state, N.id, R.owner) && R.hp > 0);
   if (forts) want.siege += 0.12;
+  if (ctx.sea.raiders.length) { want.siege += 0.15; want.ranged += 0.1; }   // guns and archers to drive ships off
   if (!hasWorkshop) want.siege = 0;
   const total = mine.line + mine.ranged + mine.shock + mine.siege || 1;
   let best = 'line', bv = -Infinity;
@@ -312,10 +333,13 @@ function military(state, N, ai, D, P, ctx) {
   const wallsBlock = T.R.hp > 0 && !hasSiege && T.R.hp > myPower * 30;
   const ratio = myPower / Math.max(1, T.def);
   const attacking = ctx.squads.filter(sq => sq.order.kind === 'move' && sq.order.attack && (sq.order.rx - T.M.cx) ** 2 + (sq.order.ry - T.M.cy) ** 2 < 9);
-  const soldiers = state.soldiers.filter(s => s.n === N.id).length;
+  const soldiers = state.soldiers.filter(s => s.n === N.id && !isShip(s.role)).length;
   const sustainable = ((N.inc.food || 0) + (N.inc.upkeep || 0)) / (0.03 * upkeepMult(state, N.id)) * 0.85;
   const committed = state.totalWar || soldiers >= sustainable * 0.85 || N.res.gold > 2000;
-  if (ratio >= (committed ? 0.85 : D.attackRatio / P.aggression) && !wallsBlock) {
+  // a landing waits while our gunships shell the town
+  const across = ready.length > 0 && !ready.some(sq => { const r = m.region[Math.floor(sq.y) * m.w + Math.floor(sq.x)]; return r >= 0 && m.regions[r].island === T.M.island; });
+  const strong = ratio >= (committed ? 0.85 : D.attackRatio / P.aggression) && !wallsBlock;
+  if (strong && !(across && holdLanding(state, N, ai, ctx, T))) {
     const go = ready.filter(sq => !attacking.includes(sq));
     if (go.length) tryCmd(state, N, { type: 'order', squads: go.map(s => s.id), x: T.M.cx, y: T.M.cy + 0.6 * towardCentre(m, T.M)[1], mode: 'attack' });
   } else {

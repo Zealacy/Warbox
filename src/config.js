@@ -85,10 +85,10 @@ export const ROLES = {
 export const SHIP_ORDER = ['patrol', 'gunship'];
 export const ALL_ROLES = [...ROLE_ORDER, ...SHIP_ORDER];
 // Damage multiplier, attacker role -> defender role. Line beats Shock, Shock beats Ranged and Siege, Ranged beats Line.
-// At sea: for the same price patrol ships beat gunships; Ranged squads on the shore beat patrol ships, Siege beats gunships.
+// At sea: for the same price patrol ships beat gunships; Siege on the shore beats both; Ranged squads slowly beat a patrol ship.
 export const COUNTER = {
   line:    { line: 1,    ranged: 1.15, shock: 2.3,  siege: 1.8, patrol: 0.2, gunship: 0.2 },   // (no sword reaches a ship)
-  ranged:  { line: 1.65, ranged: 1,    shock: 0.5,  siege: 1.2, patrol: 0.6, gunship: 0.25 },
+  ranged:  { line: 1.65, ranged: 1,    shock: 0.5,  siege: 1.2, patrol: 0.35, gunship: 0.2 },
   shock:   { line: 0.5,  ranged: 2.5,  shock: 1,    siege: 2.6, patrol: 0.2, gunship: 0.2 },
   siege:   { line: 1.25, ranged: 1.25, shock: 0.75, siege: 1,   patrol: 1.5, gunship: 4 },
   patrol:  { line: 0.6,  ranged: 0.6,  shock: 0.4,  siege: 0.6, patrol: 1,   gunship: 0.9 },
@@ -125,8 +125,8 @@ export const RECRUIT = {
   ranged: { cost: { gold: 40, wood: 30 }, time: 8,  upkeep: 0.03 },
   shock:  { cost: { gold: 90 },           time: 11, upkeep: 0.08 },
   siege:  { cost: { gold: 70, wood: 80 }, time: 14, upkeep: 0.16 },
-  patrol:  { cost: { gold: 60, wood: 60 },   time: 10, upkeep: 0.25 },   // (a ship's whole crew)
-  gunship: { cost: { gold: 130, wood: 120 }, time: 20, upkeep: 0.5 },
+  patrol:  { cost: { gold: 75, wood: 40 },   time: 10, upkeep: 0.25 },   // (a ship's whole crew)
+  gunship: { cost: { gold: 160, wood: 90 }, time: 20, upkeep: 0.5 },
 };
 // A squad at a friendly barracks or the capital regains a soldier every `interval` s for 90% of its share of the price.
 // From the Industrial Age a squad anywhere in its own land (and with Supply Lines, anywhere outside a fight) regains one every `field` s.
@@ -316,9 +316,26 @@ export const MATCH_LIMIT = { multiplayer: 900 };   // at 15:00 the highest score
 
 // ---------------------------------------------------------------- AI
 export const DIFFICULTY = {
-  easy:   { label: 'Easy',   income: 0.8,  think: 3.0, counterSkill: 0.25, attackRatio: 1.6, expand: 0.8 },
-  normal: { label: 'Normal', income: 1.0,  think: 2.0, counterSkill: 0.65, attackRatio: 1.3, expand: 1.0 },
-  hard:   { label: 'Hard',   income: 1.15, think: 1.0, counterSkill: 0.95, attackRatio: 1.1, expand: 1.2 },
+  easy:   { label: 'Easy',   income: 0.8,  think: 3.0, counterSkill: 0.25, attackRatio: 1.6, expand: 0.8, navy: 0.75 },
+  normal: { label: 'Normal', income: 1.0,  think: 2.0, counterSkill: 0.65, attackRatio: 1.3, expand: 1.0, navy: 1.0 },
+  hard:   { label: 'Hard',   income: 1.15, think: 1.0, counterSkill: 0.95, attackRatio: 1.1, expand: 1.2, navy: 1.2 },
+};
+// The AI at sea (src/sim/ai_navy.js); each difficulty's `navy` scales what it spends.
+export const AI_NAVY = {
+  army: 16,              // soldiers before the first ship
+  share: [0.12, 0.5],    // part of what its forces cost that goes into ships: at peace, and at war with someone across the sea
+  pressed: 0.6,          // enemy strength at its towns, against its own army, that stops it building ships
+  answer: 0.12,          // the same where the sea does not matter but enemy ships shell its coast
+  guns: 0.45,            // part of the fleet's cost in gunships, at war
+  most: 12,              // ships at most
+  hurt: 0.5, mended: 0.9,   // ships below this share of their health go home, and stay until they have this much
+  raid: 10,              // enemy ships within this many tiles of one of its towns are raiders
+  hunt: 26,              // patrol ships go this far after a troop boat
+  fort: 110,             // how strong a fort counts against ships (a new gunship: about 120)
+  shore: 6, massed: 3.5, // archers and siege guns this close to a place on the water count too, each this many times as much for shooting together
+  odds: 1.1,             // strength wanted, for each point of the enemy's, before going to an enemy coast
+  leave: 1.3,            // the enemy's strength, against that of its own ships there, that makes them leave
+  shell: 8, wait: 45,    // a landing waits for this many seconds of shelling, and for the gunships at most this long
 };
 export const DIPLOMACY = { truce: 120, minWar: 60, declareChance: 0.35 };   // seconds of truce after peace; seconds before peace talks
 // lean: how much each personality likes each kind of doctrine; the situation can still tip the choice (src/sim/ai_match.js)
