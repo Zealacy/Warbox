@@ -55,3 +55,13 @@ function soften(a, W, H, r) {   // box blur, both ways
   for (let x = 0; x < W; x++) { let s = 0; for (let k = -r; k <= r; k++) s += b[cl(k, H - 1) * W + x]; for (let y = 0; y < H; y++) { c[y * W + x] = s / n; s += b[cl(y + r + 1, H - 1) * W + x] - b[cl(y - r, H - 1) * W + x]; } }
   return c;
 }
+
+// Each nation's colour rubbed into its felt, strongest along the border: one RGBA pixel per tile, alpha the strength.
+export function dyeOf(map, owners, tints) {
+  const { w, h, region } = map, n = w * h, own = new Int16Array(n), far = new Uint8Array(n).fill(9), out = new Uint8Array(n * 4), q = [];
+  for (let i = 0; i < n; i++) { const r = region[i]; own[i] = r >= 0 ? owners[r] : -1; }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (own[i] > 0 && [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].some(([a, b]) => a < 0 || b < 0 || a >= w || b >= h || own[b * w + a] !== own[i])) { far[i] = 0; q.push(i); } }
+  for (let k = 0; k < q.length; k++) { const i = q[k], x = i % w, d = far[i] + 1; if (d > 5) continue; for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < n && own[j] === own[i] && far[j] > d) { far[j] = d; q.push(j); } }
+  for (let i = 0; i < n; i++) { const r = region[i], c = r >= 0 ? tints[r] : null; if (!c) continue; for (let k = 0; k < 3; k++) out[i * 4 + k] = Math.round(Math.sqrt(c[k]) * 255); out[i * 4 + 3] = Math.round((0.30 + 0.45 * Math.max(0, 1 - far[i] / 4.5)) * 255); }
+  return out;
+}

@@ -49,7 +49,7 @@ export const turn = (f, at, rx = 0, ry = 0, rz = 0) => {
   const R = matrix(rx, ry, rz);
   return (x, y, z) => { const a = x - at[0], b = y - at[1], c = z - at[2]; return f(R[0] * a + R[3] * b + R[6] * c + at[0], R[1] * a + R[4] * b + R[7] * c + at[1], R[2] * a + R[5] * b + R[8] * c + at[2]); };
 };
-function matrix(rx, ry, rz) {
+export function matrix(rx, ry, rz) {
   const D = Math.PI / 180, a = Math.cos(rx * D), b = Math.sin(rx * D), c = Math.cos(ry * D), d = Math.sin(ry * D), e = Math.cos(rz * D), f = Math.sin(rz * D);
   return [c * e, a * f + b * d * e, b * f - a * d * e, -c * f, a * e - b * d * f, b * e + a * d * f, d, -b * c, a * c];
 }
@@ -60,11 +60,11 @@ export const plus = (f, disp) => (x, y, z) => f(x, y, z) + disp(x, y, z);
 // ------------------------------------------------------------------ models
 // Paints: colour (sRGB hex; null is the bare plastic, which takes the nation's colour), roughness, metal.
 export class Model {
-  constructor(span = [-45, 45]) { this.parts = []; this.span = span; }   // span: how far along x the parts may lie
+  constructor(span = [-45, 45], deep = 45) { this.parts = []; this.span = span; this.deep = deep; }   // how far along x, and forward and back, the parts may lie
   // k: how far this part melts into what is there already
   add(f, paint = null, k = 0.5) { this.parts.push({ f, k, paint }); return this; }
   bound(pad = 0) {   // boxes round the parts, so far ones are skipped
-    for (const p of this.parts) if (!p.c) sphere(p, this.span);
+    for (const p of this.parts) if (!p.c) sphere(p, this.span, this.deep);
     this.pad = pad; return this;
   }
   dist(x, y, z) {
@@ -91,9 +91,9 @@ export class Model {
   front(x, y, from = 14) { this.bound(); let z = from; for (let k = 0; k < 60; k++) { const d = this.dist(x, y, z); if (d < 0.02) break; z -= max(0.05, d * 0.8); } return z; }
 }
 // a ball that holds a part, found by looking at it on a coarse grid
-function sphere(p, span) {
+function sphere(p, span, deep) {
   let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; const S = 3;
-  for (let x = span[0]; x <= span[1]; x += S) for (let y = -9; y <= 90; y += S) for (let z = -45; z <= 45; z += S) if (p.f(x, y, z) < S * 1.2) {
+  for (let x = span[0]; x <= span[1]; x += S) for (let y = -9; y <= 90; y += S) for (let z = -deep; z <= deep; z += S) if (p.f(x, y, z) < S * 1.2) {
     lo = [min(lo[0], x), min(lo[1], y), min(lo[2], z)]; hi = [max(hi[0], x), max(hi[1], y), max(hi[2], z)];
   }
   if (hi[0] < lo[0]) { p.c = [0, 0, 0]; p.r = 1e3; return; }
@@ -105,7 +105,10 @@ const hexRgb = c => { const n = parseInt(c.slice(1), 16); return [(n >> 16) & 25
 
 // ------------------------------------------------------------------ to triangles (surface nets)
 // grain: size of the grid in mm. Thin parts are thickened on coarse grids so rifles do not vanish in the distance.
-export function mesh(model, grain) {
+export function mesh(model, grain) { return finished(meshing(model, grain)); }
+export const finished = job => { let r; do r = job.next(); while (!r.done); return r.value; };
+// the same in small steps, so a long job can be spread over many frames
+export function* meshing(model, grain) {
   model.bound(clamp(grain * 0.55 - 0.35, 0, 0.9));
   let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
   for (const p of model.parts) if (p.lo) for (let a = 0; a < 3; a++) { lo[a] = min(lo[a], p.lo[a]); hi[a] = max(hi[a], p.hi[a]); }
@@ -113,14 +116,14 @@ export function mesh(model, grain) {
   const n = [0, 1, 2].map(a => Math.ceil((hi[a] - lo[a] + 2 * pad) / grain / B) * B + 1), o = lo.map(v => v - pad);
   const [nx, ny, nz] = n, D = new Float32Array(nx * ny * nz).fill(9), at = (i, j, k) => i + nx * (j + ny * k);
   const half = B * grain * 0.5, reach = half * 1.7321 * 1.35 + grain * 2;
-  for (let k = 0; k < nz - 1; k += B) for (let j = 0; j < ny - 1; j += B) for (let i = 0; i < nx - 1; i += B) {
+  for (let k = 0; k < nz - 1; k += B) for (let j = 0; j < ny - 1; j += B) { yield; for (let i = 0; i < nx - 1; i += B) {
     const d = model.dist(o[0] + i * grain + half, o[1] + j * grain + half, o[2] + k * grain + half);
     const skip = abs(d) > reach;
     for (let c = k; c <= k + B; c++) for (let b = j; b <= j + B; b++) for (let a = i; a <= i + B; a++) {
       const q = at(a, b, c); if (D[q] !== 9 && D[q] !== -8) continue;
       D[q] = skip ? (d < 0 ? -8 : 9) : model.dist(o[0] + a * grain, o[1] + b * grain, o[2] + c * grain);
     }
-  }
+  } }
   const pos = [], cell = new Int32Array(nx * ny * nz).fill(-1), idx = [], v = new Float32Array(8);
   for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
     const q = at(i, j, k); let mask = 0;
@@ -141,14 +144,15 @@ export function mesh(model, grain) {
     if (s !== D[q + Y] < 0) quad(cell[q - X - Z], cell[q - X], cell[q], cell[q - Z], !s);
     if (s !== D[q + Z] < 0) quad(cell[q - X - Y], cell[q - Y], cell[q], cell[q - X], !s);
   }
-  return finish(model, pos, idx, grain);
+  return yield* finish(model, pos, idx, grain);
 }
 
 // Pull vertices onto the surface and give each its normal, paint, light and wear.
-function finish(model, pos, idx, grain) {
+function* finish(model, pos, idx, grain) {
   const n = pos.length / 3, P = new Float32Array(pos), N = new Float32Array(n * 3), C = new Uint8Array(n * 4), S = new Uint8Array(n * 4);
   const f = (x, y, z) => model.dist(x, y, z), e = max(0.12, min(0.3, grain * 0.3));
   for (let i = 0; i < n; i++) {
+    if (i % 64 === 0) yield;
     let x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], gx = 0, gy = 0, gz = 0;
     for (let r = 0; r < 2; r++) {
       gx = f(x + e, y, z) - f(x - e, y, z); gy = f(x, y + e, z) - f(x, y - e, z); gz = f(x, y, z + e) - f(x, y, z - e);

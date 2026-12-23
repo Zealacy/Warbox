@@ -1,6 +1,6 @@
 // The in-match client: owns the renderer, input, HUD and selection, and talks to a session
 // (local single player or networked lockstep). It never changes the simulation directly; it sends commands.
-import { Renderer } from '../render/renderer.js';
+import { makeRenderer } from '../render3d/look.js';
 import { Input } from './input.js';
 import { Hud } from '../ui/hud.js';
 import { hostile } from '../sim/units.js';
@@ -10,7 +10,7 @@ const NULL_HUD = { update() {}, events() {}, selectionChanged() {}, hover() {}, 
 export class Game {
   constructor({ canvas, hudRoot, session, colorOf, audio, onExit, options = {} }) {
     this.canvas = canvas; this.session = session; this.audio = audio; this.onExit = onExit; this.options = options;
-    this.renderer = new Renderer(canvas);
+    this.renderer = makeRenderer(canvas, options.graphics);
     this.colorOf = colorOf;
     this.renderer.setMap(this.state.map, colorOf);
     this.ui = { selected: new Set(), region: -1, hoverRegion: -1, box: null, marker: null };

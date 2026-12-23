@@ -68,7 +68,7 @@ export function geometry(gl, attrs, idx, instanced) {
   gl.bindVertexArray(null);
   return { vao, inst, bufs, count: idx.length, type: idx instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, room: 0, n: 0 };
 }
-export const sculpted = (gl, M) => geometry(gl, [[0, M.pos, 3], [1, M.nor, 3], [2, M.col, 4, UB, true], [3, M.srf, 4, UB, true]], M.idx, true);
+export const sculpted = (gl, M) => geometry(gl, [[0, M.pos, 3], [1, M.nor, 3], [2, M.col, 4, UB, true], [3, M.srf, 4, UB, true], ...(M.loc ? [[5, M.loc, 4]] : [])], M.idx, true);
 
 export function place(gl, geo, data, n) {   // the copies to draw
   geo.n = n; if (!n) return;

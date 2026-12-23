@@ -55,7 +55,7 @@ class App {
     const session = opts.session || new LocalSession(state, me);
     const looks = looksOf(this.settings); setLooks(looks);
     this.game = new Game({ canvas: this.canvas, hudRoot: opts.attract ? null : this.hud, session, colorOf: state.nations.map(n => n.color), audio: this.audio,
-      onExit: kind => this.onExit(kind), options: { ...opts, shake: this.settings.shake, looks } });
+      onExit: kind => this.onExit(kind), options: { ...opts, shake: this.settings.shake, graphics: this.settings.graphics, looks } });
     this.game.onFrame = () => this.everyFrame();
     this.game.start();
     window.__game = this.game; // for automated browser checks; every client already sees the whole match
@@ -169,7 +169,7 @@ function attractWorld() {
 }
 
 function loadSettings() {
-  const d = { music: 0.5, sfx: 0.8, shake: true };
+  const d = { music: 0.5, sfx: 0.8, shake: true, graphics: 'auto' };
   try { return { ...d, ...JSON.parse(localStorage.getItem('warbox2-settings') || '{}') }; } catch (e) { return d; }
 }
 

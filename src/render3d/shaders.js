@@ -81,9 +81,12 @@ layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(locatio
 #ifdef YARN
 layout(location=4) in vec2 aAlong;
 #endif
+#ifdef KIT
+layout(location=5) in vec4 aLoc; out vec4 vLoc;
+#endif
 layout(location=8) in vec4 iA; layout(location=9) in vec4 iB; layout(location=10) in vec4 iC; layout(location=11) in vec4 iTint;
 ${CAMERA}
-out vec3 vP, vN, vO, vON; out vec4 vCol, vSrf; flat out vec4 vTint;
+out vec3 vP, vN, vO, vON; out vec4 vCol, vSrf; flat out vec4 vTint; flat out float vWorn;
 #ifdef SHADOW
 uniform mat4 uShade;
 #endif
@@ -92,9 +95,15 @@ void main() {
 #ifdef SHADOW
   gl_Position = vec4((uShade * vec4(vP, 1.0)).xyz * 2.0 - 1.0, 1.0);
 #else
-  vN = vec3(dot(iA.xyz, aNor), dot(iB.xyz, aNor), dot(iC.xyz, aNor)); vO = aPos; vON = aNor; vCol = aCol; vSrf = aSrf; vTint = iTint;
+  vN = vec3(dot(iA.xyz, aNor), dot(iB.xyz, aNor), dot(iC.xyz, aNor)); vO = aPos; vON = aNor; vCol = aCol; vSrf = aSrf; vTint = iTint;   // the whole part of the last number says how battered this one is
+#ifndef RING
+  vWorn = floor(iTint.a); vTint.a = fract(iTint.a);
+#endif
 #ifdef YARN
   vO = vec3(aAlong, 0.0);
+#endif
+#ifdef KIT
+  vLoc = aLoc;
 #endif
   gl_Position = project(vP);
 #endif
@@ -104,7 +113,10 @@ export const SHADOW_FS = `void main() {}`;
 export const OBJECT_FS = `
 ${CAMERA}
 ${STUDIO}
-in vec3 vP, vN, vO, vON; in vec4 vCol, vSrf; flat in vec4 vTint;
+in vec3 vP, vN, vO, vON; in vec4 vCol, vSrf; flat in vec4 vTint; flat in float vWorn;
+#ifdef KIT
+in vec4 vLoc;
+#endif
 uniform sampler2D uWear, uCard, uFelt, uSand, uFilm;
 out vec4 color;
 vec4 around(sampler2D t, vec3 p, vec3 n) {   // a picture wrapped round a shape from three sides
@@ -129,13 +141,13 @@ void main() {
   float ring = sin((vO.y * 0.9 + vO.z * 1.7 + w2.a * 5.0 + texture(uCard, vec2(vO.x * 0.006, vO.y * 0.05 + vO.z * 0.03) + seed).b * 5.0) * 1.6); plastic = vTint.rgb * (0.86 + 0.14 * ring) * (0.75 + 0.5 * texture(uCard, vec2(vO.x * 0.008, (vO.y + vO.z) * 0.05) + seed).b);
 #endif
   float cover = smoothstep(0.42, 0.54, vCol.a + (w2.a - 0.5) * 0.30);                                      // a hand-held brush
-  float chip = smoothstep(0.74, 0.79, edge * 0.42 + w.a * 0.60 + w2.g * 0.25 + (vTint.a - 0.5) * 0.16), painted = cover * (1.0 - chip);
+  float chip = smoothstep(0.74, 0.79, edge * 0.42 + w.a * 0.60 + w2.g * 0.25 + (vTint.a - 0.5) * 0.16 + vWorn * 0.055), painted = cover * (1.0 - chip);
   vec3 paint = lin(vCol.rgb) * (0.90 + 0.2 * w2.a);
   s.base = mix(plastic, paint, painted); s.metal = vSrf.y * painted; s.rough = mix(0.235, vSrf.x, painted); s.coat = 0.55 * (1.0 - painted);
 #ifdef WOOD
   s.rough = mix(0.62, vSrf.x, painted); s.coat = 0.0;
 #endif
-  float scratch = smoothstep(0.35, 0.9, w.g) * 0.8, rub = smoothstep(0.35, 0.95, edge) * (0.35 + w.a);
+  float scratch = smoothstep(0.35 - vWorn * 0.07, 0.9 - vWorn * 0.10, w.g) * 0.8, rub = smoothstep(0.35, 0.95, edge) * (0.35 + w.a);
   s.base = mix(s.base, s.base * 0.72 + vec3(0.20), clamp(scratch * 0.35 + rub * 0.30 * (1.0 - painted), 0.0, 0.6));  // stress whitening and scuffs
   s.rough = clamp(s.rough + w.r * 0.24 + scratch * 0.25 + rub * 0.12, 0.12, 0.95);
   float seamAt = vO.z + (w2.a - 0.5) * 0.10, seam = 0.0;
@@ -148,6 +160,44 @@ void main() {
   s.base = mix(s.base, vec3(0.46, 0.42, 0.36), dust); s.rough = mix(s.rough, 0.95, dust); s.metal *= 1.0 - dust;
   s.glow = plastic * plastic * 0.16 * (1.0 - painted) * pow(1.0 - max(dot(n, v), 0.0), 2.0);                // light creeping through thin edges
   s.wrap = mix(0.20, 0.08, painted);
+#elif defined(KIT)
+  // things built from blocks, card, tin and string. vLoc: millimetres along the part's own grain, and what it is made of
+  int code = int(vLoc.w + 0.5), mat = code & 15; bool coat = (code & 32) != 0; vec3 q = vLoc.xyz + vec3(seed * 31.0, 0.0, seed * 23.0);
+  vec4 w = around(uWear, q / 64.0, vON), w2 = around(uWear, q / 27.0 + 0.4, vON);
+  float detail = clamp(uCam.w * 9.0 - 0.15, 0.0, 1.0), edge = clamp((vSrf.w - 0.5) * 2.0, 0.0, 1.0), height = 0.0, up = max(flatN.z, 0.0), dusty = 0.5;
+  vec3 c = lin(vCol.rgb); if ((code & 16) != 0) c *= vTint.rgb * (0.95 + 0.10 * fract(seed * 17.0));
+  float chip = coat ? smoothstep(0.75, 0.80, edge * 0.40 + w.a * 0.58 + w2.g * 0.28 + (seed - 0.5) * 0.14 + vWorn * 0.05) : 0.0, scratch = smoothstep(0.35 - vWorn * 0.07, 0.9 - vWorn * 0.10, w.g) * 0.8;
+  s.metal = 0.0; s.rough = vSrf.x;
+  if (mat == 1 || mat == 13) {   // wood, bare or painted; 13 is scored across like shingles
+    float line = texture(uCard, vec2(q.x * 0.006, (q.y + q.z * 0.8) * 0.052) + seed).b, ring = sin((q.y * 0.9 + q.z * 1.6 + w2.a * 5.0 + line * 5.0) * 1.5);
+    vec3 bare = (coat ? vec3(0.60, 0.40, 0.215) : c) * (0.88 + 0.12 * ring) * (0.72 + 0.56 * line); height = (line - 0.5) * (coat ? 0.0011 : 0.0022);
+    if (coat) { s.base = mix(c * (0.90 + 0.12 * line + 0.10 * w2.a), bare, chip); s.rough = mix(vSrf.x, 0.65, chip); s.coat = 0.30 * (1.0 - chip); height -= chip * 0.0012; } else { s.base = bare * (1.0 + 0.16 * edge); s.coat = 0.08; }
+    if (mat == 13) { float row = fract(q.y / 3.1), cut = smoothstep(0.0, 0.22, row), up2 = fract(q.z / 7.2 + 0.5 * mod(floor(q.y / 3.1), 2.0)); float side = smoothstep(0.0, 0.06, up2) * smoothstep(1.0, 0.94, up2); s.base *= mix(1.0, mix(0.55, 1.06 - 0.10 * row, cut) * mix(0.80, 1.0, side), 0.35 + detail * 0.45) * (0.92 + 0.16 * fract(sin(dot(vec2(floor(q.y / 3.1), floor(q.z / 7.2 + 0.5 * mod(floor(q.y / 3.1), 2.0))), vec2(12.98, 78.23))) * 43758.5)); height += cut * 0.004 * detail; }
+  } else if (mat == 2) {   // brown card: pulp fibres, the flutes just showing through, pale worn corners
+    vec4 f = around(uCard, q / 48.0, vON); float flute = sin(q.x * 1.45); height = flute * 0.0022 + (f.b - 0.5) * 0.002;
+    s.base = c * (0.72 + 0.56 * f.b) * (1.0 + flute * 0.05) * (1.0 + 0.35 * edge); s.base = mix(s.base, vec3(0.52, 0.40, 0.27), smoothstep(0.66, 0.74, edge * 0.5 + w.a * 0.6) * 0.5 * float((code & 16) != 0 || coat)); s.coat = 0.0;
+  } else if (mat == 3) {   // metal: bare tin, or painted die-cast with the zinc showing where the paint has gone
+    if (coat) { s.base = mix(c * (0.94 + 0.12 * w2.a), vec3(0.62, 0.62, 0.61), chip); s.metal = chip; s.rough = mix(vSrf.x, 0.36, chip); s.coat = 0.75 * (1.0 - chip); height = -chip * 0.0016; }
+    else { s.base = c * (0.95 + 0.2 * w2.a); s.metal = 0.72; }
+  } else if (mat == 4) { s.base = c * 0.55; s.coat = 1.0; s.glow = c * 0.22; dusty = 0.7;   // clear plastic
+  } else if (mat == 5) { vec4 f = around(uFelt, q / 40.0, vON); float weave = sin(q.x * 7.0) * sin(q.y * 7.0); s.base = c * (0.62 + 0.76 * f.b) * (1.0 + 0.10 * weave * detail); s.wrap = 0.35; s.glow = c * 0.10; n = normalize(n + vec3(f.rg - 0.5, 0.0) * 0.5 * detail); s.coat = 0.0;
+  } else if (mat == 6 || mat == 12) {   // printed paper: flat ink, white fibres at worn edges. 12: a sheet of printed bricks
+    vec4 f = around(uCard, q / 40.0, vON); vec3 ink = c;
+    if (mat == 12) { vec2 b = abs(vON.y) > 0.7 ? q.xz : abs(vON.x) > 0.7 ? q.zy : q.xy; float row = floor(b.y / 2.0); vec2 k = vec2(fract(b.x / 4.6 + 0.5 * mod(row, 2.0)), fract(b.y / 2.0)); float joint = 1.0 - smoothstep(0.03, 0.09, min(k.x, 1.0 - k.x) * 2.2) * smoothstep(0.06, 0.16, min(k.y, 1.0 - k.y)); float one = fract(sin(dot(vec2(floor(b.x / 4.6 + 0.5 * mod(row, 2.0)), row), vec2(12.98, 78.23))) * 43758.5); ink = mix(c * (0.72 + 0.56 * one), vec3(0.50, 0.43, 0.35), joint * mix(0.30, 0.75, detail)); }
+    s.base = mix(ink * (0.86 + 0.28 * f.b), vec3(0.72, 0.68, 0.60), smoothstep(0.70, 0.82, edge * 0.55 + w.a * 0.55)); s.coat = 0.22; height = (f.b - 0.5) * 0.0008;
+  } else if (mat == 7) { s.base = c * (0.8 + 0.4 * w2.a); s.coat = 0.0;                      // rubber
+  } else if (mat == 8) { vec4 f = around(uSand, q / 26.0, vON); s.base = c * mix(0.38, 1.35, smoothstep(0.18, 0.55, f.b * 0.6 + f.a * 0.5)); n = normalize(n + vec3(f.rg - 0.5, 0.0) * 0.5); s.coat = 0.0;   // cork
+  } else if (mat == 9) { float ply = abs(sin(q.y * 2.6 + atan(vON.z, vON.x) * 1.0)); s.base = c * (0.45 + 0.75 * ply); s.wrap = 0.3; s.coat = 0.0;   // string and twine
+  } else if (mat == 10) { vec4 f = around(uSand, q / 22.0, vON); s.base = c * mix(0.45, 1.4, f.b); n = normalize(n + vec3(f.rg - 0.5, 0.0) * 1.2); s.coat = 0.0;   // sand on glue
+  } else if (mat == 11) { s.base = c; s.wrap = 0.5; s.glow = c * 0.12; s.coat = 0.15;         // wax
+  } else if (mat == 14) {   // corrugated: card or tin pressed into waves
+    float wave = sin(q.x * 2.1); vec4 f = around(uCard, q / 48.0, vON); height = wave * 0.012; s.base = c * (0.80 + 0.40 * f.b) * mix(0.86 + 0.18 * wave, 0.95, 1.0 - detail); s.coat = coat ? 0.4 : 0.0;
+  } else if (mat == 15) { float rim = 1.0 - max(dot(n, v), 0.0); s.base = c * 0.4; s.coat = 1.0; s.glow = c * (2.6 + 3.0 * rim * rim); dusty = 0.0;   // clear plastic lit from inside
+  } else { s.base = c * (0.94 + 0.12 * w2.a); s.coat = 0.55; s.wrap = 0.18; s.glow = c * c * 0.14 * pow(1.0 - max(dot(n, v), 0.0), 2.0); s.base = mix(s.base, s.base * 0.72 + vec3(0.18), clamp(edge * (0.2 + w.a) * 0.5, 0.0, 0.5)); }   // moulded plastic
+  if (vWorn > 0.0 && mat != 15) s.base = mix(s.base, s.base * 0.28 + vec3(0.012), clamp(smoothstep(0.62 - vWorn * 0.05, 0.86, w2.a + (w.a - 0.5) * 0.4) * vWorn * 0.26, 0.0, 0.8));   // soot
+  if (mat <= 4) { s.base = mix(s.base, s.base * 0.75 + vec3(0.17), scratch * 0.22); s.rough = clamp(s.rough + w.r * 0.20 + scratch * 0.2, 0.05, 0.95); }
+  n = bumped(n, height * detail);
+  float dust = clamp(w.b * 1.2 * up + smoothstep(0.60, 0.15, open) * up * 0.35, 0.0, 1.0) * dusty; s.base = mix(s.base, vec3(0.46, 0.42, 0.36), dust); s.rough = mix(s.rough, 0.95, dust); s.metal *= 1.0 - dust; s.coat *= 1.0 - dust;
 #elif defined(BRUSH)
   // bristles of dyed fibre twisted into wire, with a dusting of white on the tips
   float tip = vSrf.x; vec3 t = vTint.rgb * (0.72 + 0.56 * vSrf.w) * mix(0.55, 1.15, tip);
@@ -179,11 +229,11 @@ void main() {
   if (vCol.a > 0.5) { n = bumped(n, (sqrt(ply) * 0.030 + strand * 0.004) * near); n = normalize(n + vec3(f.rg - 0.5, 0.0) * 0.8 * near); }
 #endif
   s.open = open;
-  float sh = shadow(vP, flatN); vec3 c = lit(s, vP, n, flatN, v, sh);
+  float sh = shadow(vP, flatN); vec3 seen = lit(s, vP, n, flatN, v, sh);
 #if defined(BRUSH) || defined(FOAM) || defined(YARN)
-  c += s.base * KEY * 0.10 * pow(1.0 - max(dot(flatN, v), 0.0), 2.0) * sh;   // fuzz catching the light
+  seen += s.base * KEY * 0.10 * pow(1.0 - max(dot(flatN, v), 0.0), 2.0) * sh;   // fuzz catching the light
 #endif
-  color = vec4(c, 1.0);
+  color = vec4(seen, 1.0);
 }`;
 
 // ------------------------------------------------------------------ the board: felt and sand on card, cellophane sea, table
@@ -207,7 +257,7 @@ export const GROUND_FS = `
 ${CAMERA}
 ${STUDIO}
 in vec3 vP, vN; in vec2 vT;
-uniform sampler2D uField, uWear, uFelt, uSand, uFilm, uCard;
+uniform sampler2D uField, uWear, uFelt, uSand, uFilm, uCard, uDye; uniform vec3 uDyeBox, uRug;
 uniform vec4 uFieldBox;      // where the field lies: offset and 1 / size, in tiles
 uniform float uTime;
 out vec4 color;
@@ -242,23 +292,24 @@ void main() {
   s.base = vec3(0.50, 0.335, 0.19) * (0.72 + 0.56 * c.b) * mix(0.30, 1.0, solid); s.open = mix(0.35, 0.95, solid) * smoothstep(-0.40, -0.05, vP.z);
   n = normalize(n + vec3(c.rg - 0.5, 0.0) * 0.5);
 #elif defined(SEA)
-  // painted card under crumpled blue cellophane
-  vec2 sway = vec2(sin(uTime * 0.21), cos(uTime * 0.17)) * 0.012;
-  vec4 a = texture(uFilm, m * 0.105 + sway), b = texture(uFilm, m * 0.29 + 0.37 - sway * 1.7), c = texture(uCard, m * 0.35);
+  // painted card under blue cellophane, pulled tight
+  float near = clamp(uCam.w * 9.0 - 0.25, 0.0, 1.0); vec2 sway = vec2(sin(uTime * 0.21), cos(uTime * 0.17)) * 0.010;
+  vec4 a = texture(uFilm, m * 0.046 + sway), b = texture(uFilm, m.yx * 0.131 + 0.37 - sway * 1.7), c = texture(uCard, m * 0.35);
   float shore = field(vT).r, deep = texture(uField, (vT + uFieldBox.xy) * uFieldBox.zw, 4.5).r;
-  vec4 far1 = texture(uFilm, m * 0.031 + sway * 0.4); vec2 slope = (far1.rg - 0.5) * 0.13 + (a.rg - 0.5) * 0.13 + (b.rg - 0.5) * 0.05; n = normalize(vec3(slope, 1.0));
-  vec3 paint = mix(vec3(0.010, 0.070, 0.170), vec3(0.034, 0.225, 0.310), smoothstep(0.02, 0.62, deep * 1.35 + (c.a - 0.5) * 0.35));
-  s.base = paint * (0.82 + 0.36 * c.b) * (1.0 - 0.14 * (a.b + b.b * 0.5)); s.rough = 0.42; s.shine = 0.16; s.open = 0.55 + 0.45 * smoothstep(0.55, 0.12, shore);
-  float lean = dot(normalize(slope + 1e-5), uSun.xy); float face = smoothstep(-0.2, 0.8, lean) * smoothstep(0.30, 0.62, c.a), folds = pow(a.b, 3.0) * 0.9 + pow(b.b, 4.0) * 0.5 + pow(far1.b, 6.0) * 0.8; s.glow = vec3(0.16, 0.27, 0.32) * folds * (0.25 + 0.5 * face);
-  float shs = shadow(vP, g); vec3 sea = lit(s, vP, n, g, v, shs); sea += KEY * folds * face * mix(0.05, 0.42, clamp(uCam.w * 9.0 - 0.25, 0.0, 1.0)) * shs;   // folds that face the window glint along their length
-  vec3 n2 = normalize(vec3(slope * -0.6 + (b.gr - 0.5) * 0.5, 1.0)); sea += windowSeen(reflect(-v, n2), 0.05) * mix(0.008, 0.030, clamp(uCam.w * 9.0 - 0.25, 0.0, 1.0)) * shs * smoothstep(0.10, 0.6, b.b + a.b * 0.7);   // small bright facets beside the folds
+  vec2 slope = (a.rg - 0.5) * 0.34 + (b.gr - 0.5) * 0.15; n = normalize(vec3(slope, 1.0));
+  vec3 paint = mix(vec3(0.010, 0.070, 0.165), vec3(0.036, 0.235, 0.315), smoothstep(0.02, 0.62, deep * 1.35 + (a.a - 0.5) * 0.45));
+  s.base = paint * (0.84 + 0.32 * c.b) * (1.0 - 0.20 * a.b - 0.10 * b.b); s.rough = 0.34; s.shine = 0.10; s.open = 0.55 + 0.45 * smoothstep(0.55, 0.12, shore);
+  float shs = shadow(vP, g); vec3 sea = lit(s, vP, n, g, v, shs);
+  // the window, stretched along the folds: a wide soft sheen and a narrow bright one
+  vec3 n2 = normalize(vec3(slope * 1.9 + uSun.xy * 0.10, 1.0)), n3 = normalize(vec3(slope * 3.1 + uSun.xy * 0.12, 1.0)); vec3 sheen = windowSeen(reflect(-v, n2), 0.30) * 0.024 + windowSeen(reflect(-v, n3), 0.10) * 0.020;
+  sea += sheen * vec3(0.80, 0.95, 1.0) * mix(0.45, 1.0, near) * (0.25 + 0.75 * shs); sea += KEY * vec3(0.7, 0.9, 1.0) * (pow(a.b, 2.0) * 0.045 + pow(b.b, 2.0) * 0.020) * mix(0.35, 1.0, near) * shs;
   color = vec4(sea, 1.0); return;
 #elif defined(TABLE)
-  // a pine tabletop, planks running left to right
-  float plank = floor(m.y / 3.4), row = fract(m.y / 3.4); vec2 q = vec2(m.x * 0.05 + plank * 0.37, m.y * 0.55);
-  float warp = texture(uWear, q * 0.6).a, rings = sin((m.y * 3.0 + warp * 26.0 + plank * 9.0)), grain = texture(uCard, vec2(m.x * 0.10 + plank * 0.21, m.y * 1.1)).b;
-  s.base = mix(vec3(0.42, 0.235, 0.115), vec3(0.54, 0.33, 0.17), 0.5 + 0.5 * rings) * (0.75 + 0.5 * grain) * (0.90 + 0.2 * fract(plank * 0.618));
-  s.base *= 1.0 - 0.7 * (1.0 - smoothstep(0.004, 0.016, min(row, 1.0 - row))); vec4 w = texture(uWear, m * 0.16); s.rough = 0.40 + w.r * 0.2 + w.g * 0.2; s.coat = 0.5;
+  // a woven rug: thick loops in rows, a lighter stripe now and then, trodden flat in places
+  float row = m.y * 7.0, along = m.x * 9.0 + floor(row) * 0.5, loop = abs(sin(along * 3.1416)) * abs(sin(row * 3.1416)); vec4 f = texture(uFelt, m * 0.21), w = texture(uWear, m * 0.05); float near = clamp(uCam.w * 9.0 - 0.2, 0.0, 1.0);
+  float across = abs(fract(m.y / 13.0 + 0.2) - 0.5), band = smoothstep(0.45, 0.46, across) + smoothstep(0.38, 0.385, across) * (1.0 - smoothstep(0.40, 0.405, across));
+  s.base = mix(uRug, uRug * 0.55 + vec3(0.13, 0.105, 0.072), band * 0.6) * mix(0.9, 0.45 + 0.85 * sqrt(loop), 0.4 + 0.6 * near) * (0.7 + 0.6 * f.b) * (0.8 + 0.4 * w.a); s.rough = 0.98; s.wrap = 0.3;
+  n = normalize(n + vec3(f.rg - 0.5, 0.0) * 0.8 + vec3(cos(along * 3.1416) * 0.3, cos(row * 3.1416) * 0.3, 0.0) * near);
 #else
   // sand glued to card, with sheets of felt laid on top
   vec2 e = vec2(0.0625, 0.0), t = vT + snip(vT) * 0.5; vec4 f = field(t), fx = field(t + e.xy), fy = field(t + e.yx);
@@ -279,6 +330,8 @@ void main() {
   for (int i = max(low, 0); i < 3; i++) if (i > low && i <= max(top, 0) && d[i] < aa) under(d[i], past[i], s);
   if (top >= 0) sheetOf(top, d[top], down[top], m, gx, gy, lod, smoothstep(-aa, aa, d[top]), s, n, glow);
   for (int i = top + 1; i < 3; i++) under(d[i], past[i], s);
+  // the owner's colour, rubbed into the felt like chalk
+  vec4 rub = texture(uDye, vT * uDyeBox.xy); if (rub.a > 0.01 && uDyeBox.z > 0.5 && vT.x > 0.0 && vT.y > 0.0 && vT.x * uDyeBox.x < 1.0 && vT.y * uDyeBox.y < 1.0) { vec3 dye = rub.rgb * rub.rgb; float grey = dot(s.base, vec3(0.3, 0.5, 0.2)), k = clamp(rub.a * (0.75 + (texture(uWear, m * 0.07).a - 0.5) * 0.9), 0.0, 0.85) * 0.54; s.base = mix(s.base, dye * (grey * 4.2 + 0.02), k); }
   vec4 lint = texture(uWear, m * 0.31); s.base = mix(s.base, vec3(0.62, 0.58, 0.50), smoothstep(0.45, 0.95, lint.b) * 0.5);   // lint
 #endif
   float sh = shadow(vP, g); vec3 col = lit(s, vP, n, g, v, sh);
@@ -345,7 +398,7 @@ void main() {
   color = vec4(mix(mid.rgb, sum / w, smoothstep(0.6, 1.4, own)), mid.a);
 }`;
 export const PRINT_FS = `
-in vec2 uv; uniform sampler2D uSrc, uGlow; uniform vec2 uSize; uniform float uTime, uGrain; out vec4 color;
+in vec2 uv; uniform sampler2D uSrc, uGlow; uniform vec2 uSize; uniform float uTime, uGrain, uFade; out vec4 color;
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 void main() {
   vec2 q = uv - 0.5; float r2 = dot(q * vec2(uSize.x / uSize.y, 1.0), q * vec2(uSize.x / uSize.y, 1.0));
@@ -355,5 +408,5 @@ void main() {
   c = max(c * 1.02 - 0.010, 0.0); vec3 f = (c * (6.2 * c + 0.5)) / (c * (6.2 * c + 1.7) + 0.06);   // film curve, ends in display values
   float y = dot(f, vec3(0.3, 0.59, 0.11)); f = mix(vec3(y), f, 1.06); f = mix(f, f * vec3(1.02, 1.0, 0.965), 0.8);
   f += (hash(gl_FragCoord.xy + fract(uTime) * 61.0) - 0.5) * uGrain * (1.0 - y * 0.6);
-  color = vec4(f, 1.0);
+  color = vec4(f * uFade * uFade, 1.0);
 }`;

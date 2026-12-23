@@ -1,12 +1,11 @@
 // Close-up surfaces, made by code when the game starts and tiled without a seam: wear on plastic, felt, sand, crumpled
-// cellophane and card. Heights are turned into slopes once, so the shaders only look things up.
-import { texture } from './gl.js';
+// cellophane and card, each as { size, data } (RGBA). Heights are turned into slopes once, so the shaders only look things up.
 
 function random(seed) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 // A square canvas whose drawings wrap round the edges.
 function sheet(size, back = '#808080') {
-  const c = document.createElement('canvas'); c.width = c.height = size;
+  const c = typeof OffscreenCanvas === 'undefined' ? document.createElement('canvas') : new OffscreenCanvas(size, size); c.width = c.height = size;
   const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = back; g.fillRect(0, 0, size, size); g.lineCap = 'round';
   const wrap = (x, y, r, paint) => {
     for (const dx of x < r ? [0, size] : x > size - r ? [0, -size] : [0]) for (const dy of y < r ? [0, size] : y > size - r ? [0, -size] : [0]) { g.save(); g.translate(x + dx, y + dy); paint(g); g.restore(); }
@@ -30,17 +29,17 @@ function layers(size, cells, n, seed) { const a = new Float32Array(size * size);
 
 const byte = v => Math.max(0, Math.min(255, Math.round(v * 255)));
 // red and green: slope of the height; blue and alpha: two more pictures
-function slopes(gl, size, h, k, b, a) {
+function slopes(size, h, k, b, a) {
   const d = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const i = y * size + x, l = y * size + (x + size - 1) % size, r = y * size + (x + 1) % size, u = ((y + size - 1) % size) * size + x, w = ((y + 1) % size) * size + x;
     d[i * 4] = byte(0.5 - (h[r] - h[l]) * k); d[i * 4 + 1] = byte(0.5 - (h[w] - h[u]) * k); d[i * 4 + 2] = byte(b[i]); d[i * 4 + 3] = byte(a[i]);
   }
-  return texture(gl, size, size, { data: d, wrap: gl.REPEAT, mips: true, aniso: 8 });
+  return { size, data: d };
 }
 
 // Wear, 64 mm across: red smears and fingerprints, green scratches, blue dust and lint, alpha blotches.
-function wear(gl, N = 1024) {
+function wear(N = 1024) {
   const R = random(11), mm = N / 64, soft = layers(N, 6, 5, 3), blotch = layers(N, 10, 4, 77);
   const smear = Float32Array.from(soft, v => Math.max(0, Math.min(1, (v - 0.42) * 2.2)) * 0.5);
   for (let k = 0; k < 7; k++) {   // fingerprints: bent ridges 0.5 mm apart inside an oval
@@ -63,11 +62,11 @@ function wear(gl, N = 1024) {
   for (let k = 0; k < 60; k++) { const x = R() * N, y = R() * N, L = (1.2 + R() * 4) * mm; D.wrap(x, y, L, g => { g.rotate(R() * 6.283); g.strokeStyle = grey(1, 0.5 + R() * 0.5); g.lineWidth = (0.05 + R() * 0.06) * mm; g.beginPath(); g.moveTo(-L / 2, 0); g.bezierCurveTo(-L / 4, L * (R() - 0.5), L / 4, L * (R() - 0.5), L / 2, L * 0.2 * (R() - 0.5)); g.stroke(); }); }
   const s = S.read(), t = D.read(), d = new Uint8Array(N * N * 4);
   for (let i = 0; i < N * N; i++) { d[i * 4] = byte(smear[i]); d[i * 4 + 1] = byte(s[i]); d[i * 4 + 2] = byte(t[i]); d[i * 4 + 3] = byte(blotch[i]); }
-  return texture(gl, N, N, { data: d, wrap: gl.REPEAT, mips: true, aniso: 8 });
+  return { size: N, data: d };
 }
 
 // Felt: matted wool, thousands of short bent fibres over a fine nap. Blue: light and dark fibres; alpha: thick and thin places.
-function felt(gl, N = 1024) {
+function felt(N = 1024) {
   const R = random(5), S = sheet(N), C = sheet(N);
   for (let k = 0; k < 42000; k++) {
     const x = R() * N, y = R() * N, L = 7 + R() * R() * 34, a = R() * 6.283, b = (R() - 0.5) * L * 1.3, c = (R() - 0.5) * L, v = R(), w = 0.6 + R() * 0.8;
@@ -77,11 +76,11 @@ function felt(gl, N = 1024) {
   }
   const thick = layers(N, 9, 5, 31), h = S.read(), c = C.read(), nap = Float32Array.from(h, () => R());
   for (let i = 0; i < h.length; i++) { const f = (nap[i] + nap[(i + 1) % h.length] - 1) * 0.5; h[i] += f * 0.45; c[i] += f * 0.34; }
-  return slopes(gl, N, h, 1.0, c, thick);
+  return slopes(N, h, 1.0, c, thick);
 }
 
 // Sand: packed grains, each its own size, height and shade. Alpha: height, for grains strewn thin at an edge.
-function sand(gl, N = 1024) {
+function sand(N = 1024) {
   const R = random(9), S = sheet(N, grey(0.18)), C = sheet(N, grey(0.4));
   for (let k = 0; k < 17000; k++) {
     const x = R() * N, y = R() * N, r = 2 + R() * R() * 4.4, top = 0.3 + k / 17000 * 0.55, v = R(), a = R() * 3, e = 0.7 + R() * 0.3;
@@ -89,35 +88,33 @@ function sand(gl, N = 1024) {
     C.wrap(x, y, r + 1, g => { g.fillStyle = grey(v < 0.07 ? 0.05 + v : v > 0.9 ? 1 : 0.35 + v * 0.35); g.beginPath(); g.ellipse(0, 0, r, r * e, a, 0, 6.283); g.fill(); });
   }
   const h = S.read();
-  return slopes(gl, N, h, 1.3, C.read(), h);
+  return slopes(N, h, 1.3, C.read(), h);
 }
 
-// Cellophane that has been crumpled and smoothed out again: flat facets meeting in sharp creases, at three sizes.
-function film(gl, N = 1024) {
-  const R = random(21), h = new Float32Array(N * N), crease = new Float32Array(N * N);
-  for (const [cells, amp] of [[7, 1], [17, 0.36], [41, 0.1]]) {
-    const pt = Array.from({ length: cells * cells }, () => [R(), R(), (R() - 0.5) * 1.5, (R() - 0.5) * 1.5, R() * 0.5]);
+// Cellophane pulled tight over a tray: a gentle swell with long bent folds that fade in and out, and a few hair-fine lines.
+function film(N = 1024) {
+  const h = layers(N, 3, 3, 21), fold = new Float32Array(N * N), wide = layers(N, 4, 2, 5), bend = layers(N, 3, 3, 40), bend2 = layers(N, 5, 3, 61), S = t => t * t * (3 - 2 * t);
+  for (let i = 0; i < h.length; i++) h[i] = (h[i] - 0.5) * 1.6;
+  // each set of folds runs one way across the sheet (whole steps, so it tiles) and is bent by slow noise
+  for (const [kx, ky, w, sharp, amp, seed] of [[2, 3, 2.6, 5, 0.17, 7], [-3, 2, 2.3, 7, 0.12, 19], [5, 4, 1.7, 9, 0.07, 33], [-4, 7, 1.5, 12, 0.045, 51]]) {
+    const on = layers(N, 4 + (seed & 3), 2, seed);
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const u = x / N * cells, v = y / N * cells, i = Math.floor(u), j = Math.floor(v); let a = 1e9, b = 1e9;
-      for (let q = -1; q <= 1; q++) for (let p = -1; p <= 1; p++) {
-        const c = pt[((j + q + cells) % cells) * cells + (i + p + cells) % cells], dx = u - i - p - c[0], dy = v - j - q - c[1];
-        const e = c[2] * dx * 0.5 + c[3] * dy * 0.5 + (dx * dx + dy * dy) * 0.75 + c[4]; if (e < a) { b = a; a = e; } else if (e < b) b = e;
-      }
-      const k = y * N + x; h[k] += a * amp / cells * 7; crease[k] = Math.max(crease[k], Math.max(0, 1 - (b - a) * 16) * Math.sqrt(amp));
+      const k = y * N + x, p = (kx * x + ky * y) / N + (bend[k] - 0.5) * w + (bend2[k] - 0.5) * 0.7, u = Math.abs(p - Math.round(p)) * 2, a = S(Math.max(0, Math.min(1, (on[k] - 0.46) * 5))), r = Math.exp(-u * u * sharp * sharp);
+      h[k] += r * a * amp; fold[k] = Math.max(fold[k], Math.exp(-u * u * sharp * sharp * 7) * a * (0.5 + amp * 3));
     }
   }
-  return slopes(gl, N, h, 34, crease, layers(N, 5, 4, 8));
+  return slopes(N, h, 26, fold, wide);
 }
 
 // Card and paper: pulp fibres and flecks.
-function card(gl, N = 512) {
+function card(N = 512) {
   const R = random(14), S = sheet(N), C = sheet(N);
   for (let k = 0; k < 5200; k++) {
     const x = R() * N, y = R() * N, L = 4 + R() * 22, a = (R() - 0.5) * 1.5, v = R();
     S.wrap(x, y, L, g => { g.rotate(a); g.strokeStyle = grey(R(), 0.18); g.lineWidth = 0.7 + R(); g.beginPath(); g.moveTo(-L / 2, 0); g.lineTo(L / 2, (R() - 0.5) * 4); g.stroke(); });
     C.wrap(x, y, L, g => { g.rotate(a); g.strokeStyle = grey(v < 0.1 ? 0 : v > 0.95 ? 1 : 0.35 + v * 0.3, v < 0.1 ? 0.35 : 0.22); g.lineWidth = v < 0.1 ? 1 : 0.8 + R(); g.beginPath(); g.moveTo(-L / 2, 0); g.lineTo(L / 2, (R() - 0.5) * 5); g.stroke(); });
   }
-  return slopes(gl, N, S.read(), 0.9, C.read(), layers(N, 4, 5, 91));
+  return slopes(N, S.read(), 0.9, C.read(), layers(N, 4, 5, 91));
 }
 
-export function surfaces(gl) { return { wear: wear(gl), felt: felt(gl), sand: sand(gl), film: film(gl), card: card(gl) }; }
+export const SURFACES = { wear, felt, sand, film, card };
