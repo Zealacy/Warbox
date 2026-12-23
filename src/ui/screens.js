@@ -4,11 +4,11 @@ import { icon } from './icons.js';
 import { listSaves, deleteSave, exportSave, importSave } from '../client/save.js';
 import { profile, rankOf, unlocked, unlockRank, UNLOCK_NAMES, LOOK_CHOICES, looksOf } from '../client/profile.js';
 import { wearColour } from './theme.js';
-import { blockLogo } from './logo.js';
+import { blockLogo, carveLogo } from './logo.js';
 import { nextSplash, splashSize } from './splash.js';
 import { LOOKS } from '../render/palette.js';
 import { listMaps, badMap } from '../client/maps.js';
-import { mapThumb } from '../render/thumb.js';
+import { mapThumb, mapSample } from '../render/thumb.js';
 
 export const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 // The colours rivals get, in order: every nation colour but the player's.
@@ -26,23 +26,7 @@ function lookPic(kind, v) {
   return `<svg class="flag" viewBox="0 0 20 16" aria-hidden="true"><path d="M3 1v14" stroke="var(--ink)" stroke-width="2" stroke-linecap="round"/><path d="${FLAGS[v]}" fill="var(--me)" stroke="var(--ink)" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
 }
 
-// Little painted previews of each map type for the setup screen.
-export function mapArt(k) {
-  const sea = '<rect width="120" height="68" fill="#47a2e0"/>', dark = '#3e9a46', edge = '#231d2e';
-  const defs = '';
-  const hill = (x, y) => `<path d="M${x - 6} ${y}q6 -7 12 0z" fill="#b9cf8a" stroke="${edge}" stroke-width=".7"/>`;
-  const tree = (x, y) => `<circle cx="${x}" cy="${y}" r="2.4" fill="${dark}" stroke="${edge}" stroke-width=".6"/>`;
-  const mtn = (x, y, s = 1) => `<path d="M${x - 7 * s} ${y}l${7 * s} ${-11 * s}l${7 * s} ${11 * s}z" fill="#bfc4cf" stroke="${edge}" stroke-width=".8"/><path d="M${x} ${y - 11 * s}l${7 * s} ${11 * s}h${-5 * s}z" fill="#8f96a3"/><path d="M${x - 2.6 * s} ${y - 7 * s}l${2.6 * s} ${-4 * s}l${2.6 * s} ${4 * s}z" fill="#fff"/>`;
-  const shapes = {
-    sea: '',
-    land: `<path d="M8 10c14-6 40-4 56-5s40-1 48 7 3 34-4 44-36 6-54 7-38 1-46-9 -8-38 0-44z" fill="#93c070" stroke="${edge}" stroke-width="1.1"/>`,
-    continent: `<path d="M14 22c10-14 34-12 48-14s34 2 44 12 4 22-6 32-36 12-52 10-30-2-36-14 -4-18 2-26z" fill="#93c070" stroke="${edge}" stroke-width="1.1"/>${hill(36, 38)}${hill(78, 30)}${tree(52, 46)}${tree(57, 44)}${tree(90, 44)}${mtn(64, 34, .8)}`,
-    highlands: `<path d="M8 16c14-10 40-8 56-10s40 0 48 10 2 34-8 42-40 6-58 6-34-2-38-14 -6-24 0-34z" fill="#93c070" stroke="${edge}" stroke-width="1.1"/>${mtn(30, 34)}${mtn(44, 30, 1.2)}${mtn(60, 40)}${mtn(78, 30, 1.1)}${mtn(92, 44, .9)}${tree(22, 50)}${tree(72, 52)}`,
-    rivers: `<path d="M8 14c16-8 44-8 60-8s38 2 44 12 2 32-6 40-38 8-56 8-36-2-40-14-8-28-2-38z" fill="#93c070" stroke="${edge}" stroke-width="1.1"/><path d="M40 6c-6 14 8 22 0 34s4 18-2 28M82 6c6 12-8 20 0 32s-4 20 2 30" stroke="#4f86b3" stroke-width="5" fill="none"/><path d="M40 6c-6 14 8 22 0 34s4 18-2 28M82 6c6 12-8 20 0 32s-4 20 2 30" stroke="#9cc6e3" stroke-width="1.4" fill="none"/>${hill(20, 36)}${hill(100, 30)}${tree(62, 24)}${tree(60, 46)}`,
-    islands: `<path d="M10 20c6-10 22-10 28-2s2 20-6 22-24 0-22-20z" fill="#93c070" stroke="${edge}" stroke-width="1"/><path d="M50 10c10-6 22-2 24 8s-6 16-16 14-14-14-8-22z" fill="#93c070" stroke="${edge}" stroke-width="1"/><path d="M84 30c8-8 24-4 26 6s-8 18-18 16-14-14-8-22z" fill="#93c070" stroke="${edge}" stroke-width="1"/><path d="M40 46c8-6 18-2 18 6s-10 12-16 8-6-10-2-14z" fill="#93c070" stroke="${edge}" stroke-width="1"/>${tree(24, 30)}${tree(62, 20)}${hill(96, 40)}<path d="M70 44l6 -4 4 4z" fill="#fff" stroke="${edge}" stroke-width=".8"/>`,
-  };
-  return `<svg class="mapart" viewBox="0 0 120 68" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${defs}${sea}<g fill="none" stroke="#ffffff" stroke-opacity=".35" stroke-width="1"><path d="M6 60q4-3 8 0M100 10q4-3 8 0M96 62q4-3 8 0"/></g>${shapes[k] || ''}</svg>`;
-}
+export const mapArt = k => `<img class="mapart" alt="" src="${mapSample(k)}">`;
 
 const LOOK_LABELS = { chest: 'Chest', rug: 'Rug', banner: 'Your flags' };
 
@@ -120,6 +104,7 @@ export class Screens {
           <b>${icon('crown', 18)} Rank ${rank.level}</b><span class="xpbar"><i style="width:${rank.frac * 100}%"></i></span>
           <span>${p.wins} ${p.wins === 1 ? 'win' : 'wins'} from ${p.matches} ${p.matches === 1 ? 'match' : 'matches'}.${next ? ` Rank ${next.rank} unlocks ${next.names}.` : ''}</span></div></div>
       </div>`, 'title');
+    carveLogo(this.root);
     // the splash line: a new one every nine seconds, or straight away when clicked
     const el = this.root.querySelector('.splash');
     const put = fresh => { const t = nextSplash(); el.style.setProperty('--fs', splashSize(t) + 'px'); el.innerHTML = `<span>${esc(t)}</span>`; el.classList.toggle('fresh', fresh); };
@@ -136,7 +121,7 @@ export class Screens {
     s.rivals = Math.min(s.rivals, maxRivals);
     for (let i = 0; i < s.rivals; i++) rivals.push(`<div class="rival"><span class="sw" style="--c:${NATION_COLORS[cols[i]].base}"></span>${seg('p' + i, persOpts, s.personalities[i] || 'random')}</div>`);
     const sizeTip = k => `${MAP_SIZES[k].regions} regions, up to ${MAP_SIZES[k].rivals + 1} nations.`;
-    // the battlefield: one painted card per map type
+    // the battlefield: one card per map type
     const maps = Object.entries(MAP_TYPES).map(([k, t]) => {
       const lock = unlocked(p, 'map:' + k) ? '' : `Reach rank ${unlockRank('map:' + k)} to unlock.`;
       return `<button class="mapcard ${k === s.type ? 'on' : ''}" data-v="${k}" ${lock ? `aria-disabled="true" data-title="Locked" data-tip="${esc(lock)}"` : `data-title="${esc(t.label)}" data-tip="${esc(t.desc)}"`}>

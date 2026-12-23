@@ -1,7 +1,8 @@
 // Draws the battle as a photographed tabletop of real toys. It keeps the game's own camera, so every click, label and
 // order lands where it does in the flat drawing; only the picture under them is new.
 import { Renderer } from '../render/renderer.js';
-import { MARGIN, TILE, prepare, renderPlate } from '../render/terrain.js';
+import { MARGIN, TILE, prepare } from '../render/terrain.js';
+import { paintMap } from '../render/thumb.js';
 import { Particles } from '../render/particles.js';
 import { CHEST, RUG } from '../render/palette.js';
 import { NATION_COLORS } from '../config.js';
@@ -94,17 +95,24 @@ export class ToyRenderer extends Renderer {
     this.fx = new Particles(); this.banners = []; this.pad = { l: 0, r: 0, t: 0, b: 0 }; this.bannerShape = 'swallow'; this.bannerOwner = -1; this.shake = 0; this.resize();
   }
   // the small flat picture of the whole board, for the corner map
-  get plate() { if (!this._plate && this.map) this._plate = renderPlate(this.map); return this._plate || null; }
-  set plate(p) { this._plate = p; }
+  little(w, h) { if (!this.small || this.small.width !== w) this.small = paintMap(this.map.tiles, this.map.w, this.map.h, w, h); return this.small; }   // the small map in the corner
+
+  // round one region: a chalk line that follows the wool
+  outlineRegion(g, rid, col, w) {
+    let L = this.rings3.get(rid); if (!L) this.rings3.set(rid, L = borderLines(this.map, { [rid]: 1 }, 1)); if (!L.length) return;
+    g.save(); g.lineJoin = 'round'; g.beginPath(); for (const loop of L) { loop.forEach(([x, y], i) => { const [a, b] = this.toScreen(x, y); if (i) g.lineTo(a, b); else g.moveTo(a, b); }); g.closePath(); }
+    g.strokeStyle = 'rgba(30,18,8,0.35)'; g.lineWidth = w + 2.4; g.translate(1, 1.6); g.stroke(); g.translate(-1, -1.6); g.strokeStyle = col; g.lineWidth = w; g.stroke(); g.restore();
+  }
 
   // ------------------------------------------------------------------ the board
   setMap(map, colorOf) {
-    this.map = map; this.colorOf = colorOf; this._plate = null; this.owners = null; this.terrVer = -1; this.ghosts = []; this.afloat = null; this.mind.clear(); this.loose.length = this.fallenToys.length = this.waves.length = 0; this.shake = 0;
+    this.map = map; this.colorOf = colorOf; this.small = null; this.owners = null; this.terrVer = -1; this.ghosts = []; this.afloat = null; this.mind.clear(); this.loose.length = this.fallenToys.length = this.waves.length = 0; this.shake = 0;
     this.build(); this.fitCamera();
   }
   // a changed version of the map (the map maker)
-  changeMap(map, state, colorOf) { this.map = map; this.colorOf = colorOf; this._plate = null; this.terrVer = -1; this.build(); }
+  changeMap(map, state, colorOf) { this.map = map; this.colorOf = colorOf; this.small = null; this.terrVer = -1; this.build(); }
   build() {
+    this.rings3 = new Map();
     const gl = this.gl, map = this.map, B = buildGround(map), G = m => geometry(gl, [[0, m.pos, 3], [1, m.nor, 3]], m.idx, false), drop = g => { for (const b of g.bufs) gl.deleteBuffer(b); gl.deleteVertexArray(g.vao); };
     if (this.board) { for (const k of ['land', 'wall', 'sea', 'table', 'rim']) drop(this.board[k]); gl.deleteTexture(this.field); gl.deleteTexture(this.dye); } this.dropWool(); this.dye = null;
     this.board = { land: G(B.top), wall: G(B.wall), sea: G(B.sea), table: G(B.table), box: B.box, rim: sculpted(gl, rim(map.w, map.h)) };

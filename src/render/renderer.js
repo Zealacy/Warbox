@@ -448,7 +448,7 @@ export class Renderer {
     for (const rid of [ui.hoverRegion, ui.region]) if (rid >= 0) this.outlineRegion(g, rid, rid === ui.region ? 'rgba(255,255,255,0.92)' : 'rgba(255,255,255,0.45)', rid === ui.region ? 2.5 : 1.8);
     if (ppt < 16) return;
     const fs = Math.round(Math.min(14, 10 + ppt * 0.1));
-    g.font = `800 ${fs}px "Baloo 2", "Trebuchet MS", system-ui, sans-serif`;
+    g.font = `800 ${fs}px "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif`;
     g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round';
     for (const R of state.regions) {
       const M = this.map.regions[R.id];
@@ -637,7 +637,7 @@ export class Renderer {
     g.fillStyle = '#3a3346'; g.beginPath(); g.roundRect(0.5, by + 1.5, w, 3, 1.5); g.fill();
     const hp = frac > 0.5 ? ['#a6f59a', '#4fc25a'] : frac > 0.25 ? ['#ffe48a', '#e8b021'] : ['#ffa595', '#e0443e'];
     g.fillStyle = grad(hp[1], () => { const c = g.createLinearGradient(0, by + 1.5, 0, by + 4.5); c.addColorStop(0, hp[0]); c.addColorStop(1, hp[1]); return c; }); g.beginPath(); g.roundRect(0.5, by + 1.5, Math.max(1.5, w * frac), 3, 1.5); g.fill();
-    if (sq.militia) { g.fillStyle = CREAM; g.strokeStyle = INK; g.lineWidth = 2.5; g.font = '800 10px "Baloo 2", system-ui, sans-serif'; g.strokeText('M', w - 7, top + 6); g.fillText('M', w - 7, top + 6); }
+    if (sq.militia) { g.fillStyle = CREAM; g.strokeStyle = INK; g.lineWidth = 2.5; g.font = '800 10px "Barlow Semi Condensed", system-ui, sans-serif'; g.strokeText('M', w - 7, top + 6); g.fillText('M', w - 7, top + 6); }
     g.restore();
   }
 }

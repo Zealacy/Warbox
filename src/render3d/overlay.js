@@ -36,7 +36,7 @@ function flag(g, r, sq, x, y, sel, s, tall) {
     g.save(); cloth(g, shape, top, w, h); g.clip(); g.lineJoin = 'round'; cloth(g, shape, top, w, h); g.fillStyle = rout ? '#efe8d8' : c.base; g.fill(); g.strokeStyle = rout ? c.base : '#f7f1e3'; g.lineWidth = rout ? 4 : 2.6; g.stroke();
     f = g.createLinearGradient(-2, 0, w, 0); f.addColorStop(0, 'rgba(0,0,0,0.42)'); f.addColorStop(0.09, 'rgba(255,255,255,0.28)'); f.addColorStop(0.3, 'rgba(0,0,0,0.04)'); f.addColorStop(0.62, 'rgba(255,255,255,0.12)'); f.addColorStop(1, 'rgba(0,0,0,0.16)'); g.fillStyle = f; g.fillRect(-3, top - 3, w + 8, h + 6); g.restore();
     roleGlyph(g, sq.role, shape === 'pennant' ? 9.4 : w / 2 - 0.6, top + h / 2, shape === 'pennant' ? 11 : 12.5, rout ? c.dark : '#fffaf0');
-    if (sq.militia) { g.font = '800 9px "Baloo 2", system-ui, sans-serif'; g.lineWidth = 2.4; g.strokeStyle = shade(c.base, -0.6); g.strokeText('M', w - 8, top + 7); g.fillStyle = '#fffaf0'; g.fillText('M', w - 8, top + 7); }
+    if (sq.militia) { g.font = '800 9px "Barlow Semi Condensed", system-ui, sans-serif'; g.lineWidth = 2.4; g.strokeStyle = shade(c.base, -0.6); g.strokeText('M', w - 8, top + 7); g.fillStyle = '#fffaf0'; g.fillText('M', w - 8, top + 7); }
     if (sel) { cloth(g, shape, top, w, h); g.strokeStyle = '#fffdf4'; g.lineWidth = 2; g.stroke(); }
   });
   g.fillStyle = 'rgba(28,20,14,0.82)'; g.beginPath(); g.roundRect(-1, 3, w + 2, 5, 1.2); g.fill(); g.fillStyle = frac > 0.5 ? '#7fce5b' : frac > 0.25 ? '#efb73a' : '#e5503f'; g.fillRect(0.2, 4.2, max(1.5, (w - 0.4) * frac), 2.6);
@@ -79,12 +79,12 @@ function token(g, type, x, y, size) { let im = TOKENS[type]; if (!im) { im = TOK
 export function star(g, x, y, r) { g.beginPath(); for (let k = 0; k < 10; k++) { const a = -PI / 2 + k * PI / 5, q = k % 2 ? r * 0.45 : r; g.lineTo(x + Math.cos(a) * q, y + sin(a) * q); } g.closePath(); }
 export function labels(g, r, state, ui) {
   if (!state.regions || state.mode === 'battle') return;
-  for (const id of [ui.hoverRegion, ui.region]) if (id >= 0) { const on = id === ui.region; r.outlineRegion(g, id, 'rgba(30,20,12,0.35)', on ? 5 : 3.4); r.outlineRegion(g, id, on ? 'rgba(255,250,235,0.95)' : 'rgba(255,250,235,0.55)', on ? 2.6 : 1.8); }
+  for (const id of [ui.hoverRegion, ui.region]) if (id >= 0) { const on = id === ui.region; r.outlineRegion(g, id, on ? 'rgba(255,250,235,0.95)' : 'rgba(255,250,235,0.55)', on ? 2.6 : 1.8); }
   const ppt = r.ppt; if (ppt < 16) return;
   const fs = Math.round(min(13, 9.5 + ppt * 0.09)), k = r.dpr;
   for (const R of state.regions) {
     const M = r.map.regions[R.id], [sx, sy] = r.toScreen(M.cx, M.cy + 1.42); if (sx < -100 || sx > r.w + 100 || sy < -40 || sy > r.h + 40) continue;
-    const own = R.owner > 0 ? colour(r, R.owner) : null, text = M.name.toUpperCase(), font = `800 ${fs}px "Baloo 2", "Trebuchet MS", system-ui, sans-serif`;
+    const own = R.owner > 0 ? colour(r, R.owner) : null, text = M.name.toUpperCase(), font = `800 ${fs}px "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif`;
     g.font = font; g.letterSpacing = '1px'; const tw = g.measureText(text).width; g.letterSpacing = '0px';
     const h = fs + 8, w = tw + h + 11 + (M.rich ? 14 : 0), tilt = (((M.id * 0.618) % 1) - 0.5) * 0.035;
     g.save(); g.translate(Math.round(sx), Math.round(sy)); g.rotate(tilt);

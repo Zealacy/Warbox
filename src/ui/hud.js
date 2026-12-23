@@ -520,7 +520,7 @@ export class Hud {
   // A small copy of the painted map with each nation's land washed in its colour, squads as dots and the view's
   // frame. The base is redrawn only when territory changes.
   drawMini() {
-    const st = this.st, m = st.map, g = this.miniG, c = this.mini, plate = this.game.renderer && this.game.renderer.plate;
+    const st = this.st, m = st.map, g = this.miniG, c = this.mini, R = this.game.renderer, toy = R && R.little, plate = R && (toy || R.plate);
     const sx = c.width / m.w, sy = c.height / m.h;
     if (this.miniDirty || this.miniVer !== st.terrVer || !this.miniBase || (plate && !this.miniPlate)) {
       this.miniVer = st.terrVer; this.miniDirty = false; this.miniPlate = !!plate;
@@ -533,13 +533,14 @@ export class Hud {
       const water = [74, 165, 226], land = { 2: [236, 214, 150], 3: [146, 196, 108], 4: [98, 160, 84], 5: [184, 196, 118], 6: [160, 164, 170] };
       for (let i = 0; i < m.w * m.h; i++) {
         const t = m.tiles[i], r = m.region[i], o = r >= 0 ? st.regions[r].owner : 0;
-        if (plate) { if (o > 0 && t > 1) { const hex = NATION_COLORS[this.game.colorOf[o] ?? 0].base, n = parseInt(hex.slice(1), 16); img.data.set([(n >> 16) & 255, (n >> 8) & 255, n & 255, t === 6 ? 70 : 150], i * 4); } continue; }
+        if (plate) { if (o > 0 && t > 1) { const hex = NATION_COLORS[this.game.colorOf[o] ?? 0].base, n = parseInt(hex.slice(1), 16); img.data.set([(n >> 16) & 255, (n >> 8) & 255, n & 255, toy ? 120 : t === 6 ? 70 : 150], i * 4); } continue; }
         let c3 = t <= 1 ? water : land[t];
         if (o > 0) { const hex = NATION_COLORS[this.game.colorOf[o] ?? 0].base, n = parseInt(hex.slice(1), 16); c3 = [((n >> 16) & 255) * 0.6 + c3[0] * 0.4, ((n >> 8) & 255) * 0.6 + c3[1] * 0.4, (n & 255) * 0.6 + c3[2] * 0.4]; }
         img.data.set([c3[0], c3[1], c3[2], 255], i * 4);
       }
       og.putImageData(img, 0, 0);
-      if (plate) { const k = plate.width / (m.w + 2 * MARGIN); bg.drawImage(plate, MARGIN * k, MARGIN * k, m.w * k, m.h * k, 0, 0, b.width, b.height); }
+      if (toy) bg.drawImage(toy.call(R, b.width, b.height), 0, 0);
+      else if (plate) { const k = plate.width / (m.w + 2 * MARGIN); bg.drawImage(plate, MARGIN * k, MARGIN * k, m.w * k, m.h * k, 0, 0, b.width, b.height); }
       bg.drawImage(own, 0, 0, b.width, b.height);
     }
     g.drawImage(this.miniBase, 0, 0, c.width, c.height);

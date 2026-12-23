@@ -11,12 +11,14 @@ import { award, looksOf } from './client/profile.js';
 import { setLooks } from './render/palette.js';
 import { PERSONALITIES, TICK_RATE } from './config.js';
 import { decodeMap } from './sim/mapcode.js';
+import { makePaper } from './ui/paper.js';
 import { loadMap } from './client/maps.js';
 
 const NAMES = ['Valdoria', 'Kesh', 'Orrin', 'Talmark', 'Brenna', 'Ulvan', 'Corvane', 'Dresh', 'Hallow', 'Mirren', 'Sarn', 'Tovak', 'Esk', 'Lornhold'];
 
 class App {
   constructor() {
+    makePaper();
     this.canvas = document.getElementById('board');
     this.hud = document.getElementById('hud');
     this.screens = new Screens(document.getElementById('screens'), this);
