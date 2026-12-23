@@ -91,7 +91,11 @@ out vec3 vP, vN, vO, vON; out vec4 vCol, vSrf; flat out vec4 vTint; flat out flo
 uniform mat4 uShade;
 #endif
 void main() {
-  vec4 a = vec4(aPos, 1.0); vP = vec3(dot(iA, a), dot(iB, a), dot(iC, a));
+  vec4 a = vec4(aPos, 1.0);
+#ifdef RING
+  if (length(aPos.xz * vec2(1.0, 1.136)) < 14.0) a.xz *= mix(15.3 / 12.9, 1.0, iTint.a);   // a thinner hoop
+#endif
+  vP = vec3(dot(iA, a), dot(iB, a), dot(iC, a));
 #ifdef SHADOW
   gl_Position = vec4((uShade * vec4(vP, 1.0)).xyz * 2.0 - 1.0, 1.0);
 #else
@@ -220,7 +224,7 @@ void main() {
   s.base = mix(vTint.rgb * (0.66 + 0.68 * f.b) * (1.0 + worn * 0.55), vec3(0.60, 0.585, 0.55), dry * 0.9); s.rough = 0.80; s.metal = 0.0; s.wrap = 0.12;
   vec2 ks = (k.rg - 0.5) * 1.15 * vCol.a + (f.rg - 0.5) * 0.35; n = normalize(n + vec3(ks.x, ks.y * 0.8, ks.y));
 #elif defined(RING)
-  color = vec4(vTint.rgb * vTint.a, 1.0); return;
+  color = vec4(vTint.rgb, 1.0); return;
 #elif defined(YARN)
   // two-ply wool: vO.x runs along the yarn, vO.y round it
   float turnAt = vO.x * 13.0 + vO.y, ply = abs(sin(turnAt)), near = clamp(uCam.w * 9.0, 0.0, 1.0); vec4 f = texture(uCard, vec2(vO.x * 1.5, turnAt * 0.23)), f2 = texture(uFelt, vec2(vO.x * 0.9, vO.y * 0.12));

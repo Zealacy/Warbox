@@ -1,11 +1,11 @@
 // The map maker's editor: brushes, towns and mirror mode over the same board a match is played on. It draws with the
 // match renderer and shows the first moment of a match on the map, so what you paint is what you play.
-import { Renderer } from '../render/renderer.js';
+import { makeRenderer } from '../render3d/look.js';
 import { paintBoard, TILE, MARGIN } from '../render/terrain.js';
 import { drawTown } from '../render/towns.js';
 import { INK } from '../render/palette.js';
-import { T, NATION_COLORS } from '../config.js';
-import { buildMap } from '../sim/custommap.js';
+import { T, MAP_SIZES, NATION_COLORS } from '../config.js';
+import { blankMap, buildMap } from '../sim/custommap.js';
 import { previewMatch } from '../sim/sim.js';
 import { mapProblems } from '../sim/mapcheck.js';
 import { encodeMap, townName } from '../sim/mapcode.js';
@@ -21,6 +21,17 @@ const FILL = 'fill';
 const NEAR = 1.7;             // tiles from a town that still count as pointing at it
 const FLAT = { [T.WATER]: '#6cc4ee', [T.SAND]: '#f0d58f', [T.PLAINS]: '#8fd067', [T.FOREST]: '#62ad4e', [T.HILLS]: '#b7c66a', [T.MOUNTAIN]: '#a7ae8a' };
 
+// Where each tool's photograph is taken on the staged board, and how many tiles across.
+const SPOTS = { land: [7, 6, 4.4], sea: [19, 6.5, 5], hills: [31, 6, 5], mountain: [43, 6.2, 5.4], forest: [7, 18, 4.6], river: [19, 18, 4.6], town: [31, 18, 5.2], capital: [43, 18, 6], camp: [19, 30, 5] };
+function stage() {
+  const m = blankMap('small', null, T.PLAINS, 1), { w, h } = MAP_SIZES.small, patch = (k, t) => { const [cx, cy] = SPOTS[k]; for (let y = Math.floor(cy - 5); y < cy + 5; y++) for (let x = Math.floor(cx - 6); x < cx + 6; x++) if (x > 0 && y > 0 && x < w - 1 && y < h - 1) m.tiles[y * w + x] = t; };
+  for (const [k, t] of [['hills', T.HILLS], ['mountain', T.MOUNTAIN], ['forest', T.FOREST]]) patch(k, t);
+  const [sx, sy] = SPOTS.sea, [rx, ry] = SPOTS.river; for (let y = 1; y < 12; y++) for (let x = sx - 6; x < sx + 6; x++) { const d = (x - sx) + (y - sy) * 0.9; if (d > 0.2) m.tiles[y * w + x] = T.WATER; else if (d > -1) m.tiles[y * w + x] = T.SAND; }
+  for (let x = rx - 6; x < rx + 6; x++) for (const y of new Set([Math.round(ry - 0.5 + Math.sin(x * 0.9) * 0.9), Math.round(ry - 0.5 + Math.sin((x + 1) * 0.9) * 0.9)])) m.tiles[y * w + x] = T.WATER;
+  const town = (k, more) => ({ i: Math.floor(SPOTS[k][1]) * w + Math.floor(SPOTS[k][0]), cap: 0, camp: false, archers: false, rich: false, slots: 1, res: '', nm: 7, ...more });
+  m.towns = [town('town'), town('capital', { cap: 1 }), town('camp', { camp: true })]; const map = buildMap(m); return { map, state: previewMatch(map), colours: [0, 1], kept: null };
+}
+
 export class Editor {
   constructor(app, id, m) {
     this.app = app; this.id = id; this.draft = new Draft(m);
@@ -32,7 +43,7 @@ export class Editor {
   // ------------------------------------------------ opening and closing
   open() {
     this.on = true; this.canvas = this.app.canvas; this.root = this.app.hud;
-    this.r = new Renderer(this.canvas); this.sprites = this.r.towns;
+    this.r = makeRenderer(this.canvas, this.app.settings.graphics); this.sprites = this.r.towns; this.stage = null; this.shots = 0;
     this.ui = { selected: new Set(), region: -1, hoverRegion: -1, box: null, marker: null };
     this.build(); this.layout();
     this.map = buildMap(this.draft.snapshot()); this.state = previewMatch(this.map); this.colours = this.state.nations.map(N => N.color);
@@ -45,7 +56,7 @@ export class Editor {
   // Leaves the board to something else. The map, its undo steps and the view stay for the next open().
   close() {
     if (!this.on) return;
-    this.finish(); this.flush(); this.on = false; this.cam = { ...this.r.cam };
+    this.finish(); this.flush(); this.on = false; this.cam = { ...this.r.cam }; if (this.stage) { this.r.strike(this.stage); this.stage = null; }
     for (const f of this.off) f(); this.off = [];
     this.root.innerHTML = ''; this.canvas.style.cursor = '';
   }
@@ -58,6 +69,7 @@ export class Editor {
     const s = this.sel >= 0 ? this.map.regions.findIndex(R => R.town === this.sel) : -1; this.ui.region = s;
     this.r.render(this.state, 1, this.ui, dt / 1000);
     this.overlay(this.r.g);
+    if (this.r.photo && this.todo.size && !this.stroke && now > this.shots) this.photograph(now);
   }
 
   // Brings the board up to date with the draft. On a big map this takes a moment, so while painting it waits its turn and
@@ -72,7 +84,7 @@ export class Editor {
 
   // ------------------------------------------------ the page
   build() {
-    const pic = (k, c) => `<img alt="" src="${this.picture(k, c)}">`;
+    const toys = !!this.r.photo, pic = (k, c) => (toys ? '<img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">' : `<img alt="" src="${this.picture(k, c)}">`); this.todo = new Set(toys ? Object.keys(SPOTS) : []);
     this.root.innerHTML = `<div class="ed" data-tool="${this.tool}">
       <div class="ed-top">
         <div class="card ed-name"><button class="btn icon sm" data-ed="back" aria-label="Back to my maps">${icon('back', 20)}</button><div><b></b><small></small></div></div>
@@ -91,7 +103,14 @@ export class Editor {
   }
   $(q) { return this.el.querySelector(q); }
 
-  // A tool's button shows a bit of the real board.
+  // The toy board's buttons are photographs of a little staged board, taken one a frame once its toys are made.
+  photograph(now) {
+    const S = this.stage || (this.stage = stage()), kind = [...this.todo][0], [x, y, wide] = SPOTS[kind], col = this.draft.m.nations[Math.min(this.nation, this.draft.m.nations.length) - 1].color;
+    if (S.colours[1] !== col) { this.r.strike(S); S.colours = [0, col]; }
+    const c = this.r.photo(S, x, y, wide, 128, 88); this.r.render(this.state, 1, this.ui, 0); this.overlay(this.r.g); if (!c) { this.shots = now + 250; return; }
+    this.$(`[data-v=${kind}] img`).src = c.toDataURL('image/png'); this.todo.delete(kind);
+  }
+  // On the flat board a tool's button shows a bit of the real thing.
   picture(kind, colour) {
     const w = 15, h = 13, ground = BRUSHES[kind] === undefined || kind === 'river' || kind === 'sea' ? T.PLAINS : BRUSHES[kind], tiles = new Uint8Array(w * h).fill(ground);
     if (kind === 'sea') for (let i = 0; i < w * h; i++) if (i % w + Math.floor(i / w) > 11) tiles[i] = T.WATER;
@@ -116,7 +135,7 @@ export class Editor {
     for (const b of el.querySelectorAll('[data-ed=tool]')) { b.classList.toggle('on', b.dataset.v === this.tool); b.setAttribute('aria-pressed', b.dataset.v === this.tool); }
     for (const b of el.querySelectorAll('[data-ed=mirror]')) b.classList.toggle('on', b.dataset.v === (m.sym || ''));
     const cap = NATION_COLORS[m.nations[this.nation - 1].color].base;
-    if (this.capPic !== cap) { this.capPic = cap; this.$('[data-v=capital] img').src = this.picture('capital', m.nations[this.nation - 1].color); }
+    if (this.capPic !== cap) { this.capPic = cap; if (this.r.photo) { this.todo.add('capital'); this.shots = 0; } else this.$('[data-v=capital] img').src = this.picture('capital', m.nations[this.nation - 1].color); }
     this.$('.ed-opts').innerHTML = this.options(); this.townPanel();
     this.canvas.style.cursor = this.tool === 'move' ? 'grab' : 'crosshair';
   }

@@ -111,30 +111,47 @@ export class ToyRenderer extends Renderer {
   }
   // a changed version of the map (the map maker)
   changeMap(map, state, colorOf) { this.map = map; this.colorOf = colorOf; this.small = null; this.terrVer = -1; this.build(); }
+  clearBoard() {
+    const gl = this.gl; if (this.board) { for (const k of ['land', 'wall', 'sea', 'table', 'rim']) { const g = this.board[k]; for (const b of g.bufs) gl.deleteBuffer(b); gl.deleteVertexArray(g.vao); } gl.deleteTexture(this.field); gl.deleteTexture(this.dye); } this.dropWool(); this.dye = null;
+  }
   build() {
     this.rings3 = new Map();
-    const gl = this.gl, map = this.map, B = buildGround(map), G = m => geometry(gl, [[0, m.pos, 3], [1, m.nor, 3]], m.idx, false), drop = g => { for (const b of g.bufs) gl.deleteBuffer(b); gl.deleteVertexArray(g.vao); };
-    if (this.board) { for (const k of ['land', 'wall', 'sea', 'table', 'rim']) drop(this.board[k]); gl.deleteTexture(this.field); gl.deleteTexture(this.dye); } this.dropWool(); this.dye = null;
+    const gl = this.gl, map = this.map, B = buildGround(map), G = m => geometry(gl, [[0, m.pos, 3], [1, m.nor, 3]], m.idx, false); this.clearBoard();
     this.board = { land: G(B.top), wall: G(B.wall), sea: G(B.sea), table: G(B.table), box: B.box, rim: sculpted(gl, rim(map.w, map.h)) };
     place(gl, this.board.rim, placed(this.M, map.w / 2, map.h / 2, 0, -PI / 2, 0, 0, 1, WHITE, 0.4), 1); this.rug = linear(RUG.color);
     this.field = texture(gl, B.W, B.H, { data: B.field, mips: true }); this.towns3 = [];
     // trees, stones, hills and peaks stand where the game puts them
-    const wind = random(map.w * 31 + map.h), P = prepare(map); this.fixed = []; this.high = new Map();
+    let wind; const P = prepare(map), spot = (x, y) => { wind = random((Math.imul(Math.round(x * 64) + 7, 73856093) ^ Math.imul(Math.round(y * 64) + 3, 19349663)) >>> 0); };   // each thing's chances come from where it stands, so changing one place on a map leaves the others alone
+    this.fixed = []; this.high = new Map();
     const add = (key, x, y, yaw, s, tint, z = 0) => { const seed = wind(); this.fixed.push({ key, x, y, z, yaw, s, tint, seed, move: /^(pine|tree|bush)/.test(key), m: placed(new Float32Array(16), x, y, z, yaw, 0, 0, s, tint, seed) }); };
     for (const it of P.items) {
-      const x = it.x / TILE - MARGIN, y = it.y / TILE - MARGIN, s = it.s, r = wind(), t = wind(), yaw = wind() * 6.283, green = [[0.10, 0.21, 0.045], [0.155, 0.26, 0.05], [0.075, 0.175, 0.05]][Math.floor(t * 3)];
+      const x = it.x / TILE - MARGIN, y = it.y / TILE - MARGIN, s = it.s; spot(x, y); const r = wind(), t = wind(), yaw = wind() * 6.283, green = [[0.10, 0.21, 0.045], [0.155, 0.26, 0.05], [0.075, 0.175, 0.05]][Math.floor(t * 3)];
       if (it.k === 'pine') add(r < 0.5 ? 'pineA' : 'pineB', x, y, yaw, 0.72 + s * 0.28, [0.045 + t * 0.03, 0.155 + t * 0.05, 0.075]);
       else if (it.k === 'tree') add(r < 0.5 ? 'treeA' : 'treeB', x, y, yaw, 0.68 + s * 0.26, green); else if (it.k === 'bush') add('bush', x, y, yaw, 0.68 + s * 0.26, green);
       else if (it.k === 'rocks') add('stones', x, y, yaw, 0.68 + s * 0.26, WHITE); else if (it.k === 'peak') add(r < 0.5 ? 'peakA' : 'peakB', x, y, yaw, s * 0.95, linear('#b28c5f'));
       else if (it.k === 'hill') { const v = Math.floor(r * 3), a = -PI / 2 + (t - 0.5) * 1.2, k = 0.62 + s * 0.3; add(`hill.${v}`, x, y, a, k, WHITE); this.raise(x, y, a, k, v); } else if (it.k === 'logs') add('logs', x, y, -PI / 2 + 0.5 + (t - 0.5) * 0.5, 0.95, WHITE); else if (it.k === 'ore') add('ore', x, y, yaw, s * 1.05, WHITE);
     }
-    for (const f of P.fields.values()) add(`field.${f.crop}.${f.dir ? 0 : 1}`, f.x + 0.5, f.y + 0.5, -PI / 2 + (wind() - 0.5) * 0.10, 0.96, WHITE);
+    for (const f of P.fields.values()) spot(f.x, f.y), add(`field.${f.crop}.${f.dir ? 0 : 1}`, f.x + 0.5, f.y + 0.5, -PI / 2 + (wind() - 0.5) * 0.10, 0.96, WHITE);
     // what was left lying about on the rug round the box
-    const w = map.w, h = map.h, E = EDGE + 0.6, low = -14.8, pine = [0.62, 0.42, 0.23], lay = (k, x, y, yaw, tint) => add(k, x, y, yaw, 1, tint, low);
+    spot(map.w, map.h); const w = map.w, h = map.h, E = EDGE + 0.6, low = -14.8, pine = [0.62, 0.42, 0.23], lay = (k, x, y, yaw, tint) => add(k, x, y, yaw, 1, tint, low);
     lay('pencil', w * 0.62, h + E + 1.6, 1.40, [0.1, 0.3, 0.2]); lay('reel', w * 0.83, h + E + 1.3, 0.4, pine); lay('cubeA', w * 0.52, h + E + 1.3, 0.5, pine); lay('cubeB', w * 0.485, h + E + 1.0, 0.95, pine); lay('button', w * 0.60, h + E + 0.7, 0.4, [0.55, 0.47, 0.33]);
     lay('cubeB', w + E + 1.6, h * 0.45, 0.3, pine); lay('button', w + E + 1.2, h * 0.52, 1.1, [0.05, 0.09, 0.16]); lay('pencil', -E - 1.6, h * 0.7, 0.1, [0.1, 0.3, 0.2]); lay('reel', w * 0.2, -E - 1.4, 0, pine); lay('cubeA', -E - 1.8, h * 0.3, 0.7, pine);
     // tape holding the cellophane to the box
     for (let x = 3; x < w - 2; x += 11.5) { add('tape', x + wind() * 3, h + EDGE - 0.5, wind() * 0.2 - 0.1, 0.8, [0.72, 0.60, 0.38], -13.2); add('tape', x + wind() * 3, -EDGE + 0.5, wind() * 0.2 - 0.1, 0.8, [0.72, 0.60, 0.38], -13.2); }
+  }
+  // A photograph of a corner of another, staged board, w by h pixels and `wide` tiles across. Null until its models are made.
+  photo(stage, x, y, wide, w, h) {
+    this.buffers(); if (!this.store.ready) return null; const real = { ...this };
+    if (stage.kept) Object.assign(this, stage.kept); else { this.board = this.field = this.dye = this.wool = null; this.pins = []; this.map = stage.map; this.colorOf = stage.colours; this.build(); }
+    Object.assign(this, { cam: { x, y, zoom: 1 }, loose: [], fallenToys: [], waves: [], ghosts: [], mind: new Map(), afloat: null, bare: true, noBlur: true, fade: 1, shake: 0 });
+    this.cam.zoom = min(240, this.w / wide * 0.5, this.h / (wide * h / w) * 0.8) / this.ppt; this.render(stage.state, 1, {}, 0);
+    const done = [...this.piles.values()].every(p => !p.n || (this.store.have.get(p.key) || [])[p.level]), c = done && document.createElement('canvas'), k = this.W / this.w, pw = wide * this.ppt * k;
+    if (done) { c.width = w; c.height = h; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(this.view, this.W / 2 - pw / 2, this.H / 2 - pw * h / w / 2, pw, pw * h / w, 0, 0, w, h); }
+    stage.kept = {}; for (const q of ['map', 'colorOf', 'board', 'rug', 'field', 'dye', 'wool', 'pins', 'towns3', 'fixed', 'high', 'rings3', 'owners', 'terrVer']) stage.kept[q] = this[q];
+    Object.assign(this, real); return c;
+  }
+  strike(stage) {   // the staged board goes back in its drawer
+    if (!stage.kept) return; const real = { ...this }; Object.assign(this, stage.kept); this.clearBoard(); Object.assign(this, real); stage.kept = null;
   }
   // hills are flat-topped steps: what stands on one is lifted by as many millimetres
   raise(x, y, yaw, s, v) { const c = cos(yaw), b = sin(yaw), H = { x, y, c, b, s, v }; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const k = Math.floor(x + i) * 512 + Math.floor(y + j); if (this.high.has(k)) this.high.get(k).push(H); else this.high.set(k, [H]); } }
@@ -227,7 +244,7 @@ const p = pose(this, s, sq, x, y, dt, kind), lift = this.rise(x, y); p.z = p.z =
         const roll = p.out, tip = kind === 2 ? p.pitch : p.lean, worn = min(3, Math.floor((1 - s.hp / s.mhp) * 4)); this.put(p.key, x, y, p.z + p.up + abs(sin(tip)) * (kind ? 19 : 9) + abs(sin(roll)) * (kind ? 11 : 10.5), p.yaw, tip, roll, 1, tint, worn + (s.id * 0.3719) % 1 * 0.99, p.wheel, p.turret, p.kick); if (sel) rings.push([x, y, p.yaw, role === 'line' || role === 'ranged' ? 1 : role === 'shock' ? 1.6 : 2.1]);
       }
     }
-    fleet(this, state, alpha, dt, seen, ui.selected, rings); drawFallen(this, seen); for (const v of this.waves) { const u = (T - v.t0) / 0.9, k = (1 - u) * 1.6; rings.push([v.x, v.y, 0, (0.8 + 5.4 * (1 - (1 - u) ** 2)) * v.big, v.tint.map(c => c * k)]); }
+    fleet(this, state, alpha, dt, seen, ui.selected, rings); drawFallen(this, seen); for (const v of this.waves) { const u = (T - v.t0) / 0.9; if (u < 0.88) rings.push([v.x, v.y, 0, (0.8 + 5.4 * (1 - (1 - u) ** 2)) * v.big, v.tint.map(c => c * 1.5), undefined, 0, 0.9 * (1 - u) ** 1.5]); }
     if (this.mind.size > state.soldiers.length * 2 + 64) for (const [id, m] of this.mind) if (T - m.t > 5) this.mind.delete(id);
     return rings;
   }
@@ -274,7 +291,7 @@ const p = pose(this, s, sq, x, y, dt, kind), lift = this.rise(x, y); p.z = p.z =
     const wx0 = cx - vw / 2 - 1.5, wx1 = cx + vw / 2 + 1.5, wy0 = cy - vh / 2 - 1.5, wy1 = cy + vh / 2 + 2.4, seen = (x, y, r = 0) => x > wx0 - r && x < wx1 + r && y > wy0 - r && y < wy1 + r;
     this.wx0 = wx0; this.wx1 = wx1; this.wy0 = wy0; this.wy1 = wy1;
     const rings = this.gather(state, alpha, ui, dt, seen), [draws, cast] = this.choose(ppt * dpr * Q.scale / 40);
-    let n = 0; if (rings.length) { const d = new Float32Array(rings.length * 16); for (const [x, y, a, k = 1, c = [1.5, 1.45, 1.3], z, slim] of rings) { placed(this.M, x, y, z ?? this.rise(x, y), a, 0, 0, k, c, 1); if (slim) for (const i of [0, 4, 8]) this.M[i] *= slim; d.set(this.M, 16 * n++); } place(gl, this.ring, d, n); draws.push(['RING', this.ring]); }
+    let n = 0; if (rings.length) { const d = new Float32Array(rings.length * 16); for (const [x, y, a, k = 1, c = [1.5, 1.45, 1.3], z, slim, thin = 1] of rings) { placed(this.M, x, y, z ?? this.rise(x, y), a, 0, 0, k, c, thin); if (slim) for (const i of [0, 4, 8]) this.M[i] *= slim; d.set(this.M, 16 * n++); } place(gl, this.ring, d, n); draws.push(['RING', this.ring]); }
     draws.push(['KIT', this.board.rim]); cast.push(this.board.rim); const wool = this.wool || [];
 
     // shadows
