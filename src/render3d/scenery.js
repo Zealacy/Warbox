@@ -59,7 +59,7 @@ export function foamTree(seed = 1) {
 // A tuft of cotton wool pulled off the roll: soft lumps with loose hairs all round.
 export function cotton(seed = 1, grain = 1.3, hairs = 700) {
   const M = new Model(), R = random(seed);
-  for (let k = 0; k < 6; k++) { const t = k * 2.39996 + R(), r = k ? 4.6 : 0; M.add(plus(ball([cos(t) * r, 8 + (R() - 0.4) * 6, sin(t) * r * 0.9], 5.4 + R() * 2.6), crumbs(2.6, seed + k)), null, 3); }
+  for (let k = 0; k < 6; k++) { const t = k * 2.39996 + R(), r = k ? 6.6 : 0; M.add(plus(ball([cos(t) * r, 8 + (R() - 0.4) * 8, sin(t) * r * 0.8], 3.6 + R() * 3.4), crumbs(4.2, seed + k)), null, 2.4); }
   const S = mesh(M, grain), m = raw(), n = S.verts;
   for (let k = 0; k < hairs; k++) {
     const i = Math.floor(R() * n) * 3, p = [S.pos[i], S.pos[i + 1], S.pos[i + 2]], q = [S.nor[i], S.nor[i + 1], S.nor[i + 2]], l = 0.7 + R() * R() * 2.6, w = 0.07, a = [R() - 0.5, R() - 0.5, R() - 0.5];

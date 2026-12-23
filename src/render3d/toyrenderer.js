@@ -250,8 +250,8 @@ export class ToyRenderer extends Renderer {
     const hw = this.W >> 1, hh = this.H >> 1, px = dpr * Q.scale;
     if (Q.ao) { pass('ao', F.aoA, hw, hh, { uDepth: [0, T.depth], uCam: cam, uLens: lens, uPixel: [1 / hw, 1 / hh] }); for (const [a, b, s] of [['aoA', 'aoB', [1 / hw, 0]], ['aoB', 'aoA', [0, 1 / hh]]]) pass('aoBlur', F[b], hw, hh, { uSrc: [0, T[a]], uDepth: [1, T.depth], uStep: s, uLens: lens }); }
     // tilt-shift: a sharp band across the middle, softer towards the top and bottom
-    const half = vh / 2 * CE / SE, most = this.noBlur || !Q.blur ? 0 : min(9, 3.2 + ppt * 0.035) * px, band = max(half * 0.40, 0.8);
-    pass('focus', F.focus, this.W, this.H, { uSrc: [0, T.color], uDepth: [1, T.depth], uAo: [2, Q.ao ? T.aoA : this.white], uLens: lens, uFocus: [0.18, band, most / (half - band) * 0.95, most] });
+    const half = vh / 2 * CE / SE, most = this.noBlur || !Q.blur ? 0 : min(9, 3.2 + ppt * 0.035) * px, band = max(half * 0.42, this.ppt > 95 ? 0.95 : 1.5);   // never so narrow that a figure in the middle goes soft
+    pass('focus', F.focus, this.W, this.H, { uSrc: [0, T.color], uDepth: [1, T.depth], uAo: [2, Q.ao ? T.aoA : this.white], uLens: lens, uFocus: [0.42, band, most / max(half - band, 1) * 0.95, most] });
     pass('blur', F.sharp, this.W, this.H, { uSrc: [0, T.focus], uPixel: [1 / this.W, 1 / this.H], uMost: most, uTaps: Q.blur });
     if (most) pass('fill', F.focus, this.W, this.H, { uSrc: [0, T.sharp], uPixel: [1 / this.W, 1 / this.H] }); const done = most ? T.focus : T.sharp;
     pass('blur', F.glow, hw, hh, { uSrc: [0, done], uPixel: [1 / this.W, 1 / this.H], uMost: 0, uTaps: 0 }); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, T.glow); gl.generateMipmap(gl.TEXTURE_2D);

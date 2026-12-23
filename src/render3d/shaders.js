@@ -326,22 +326,22 @@ export const BLUR_FS = `
 in vec2 uv; uniform sampler2D uSrc; uniform vec2 uPixel; uniform float uMost, uTaps; out vec4 color;
 float hash(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 void main() {
-  vec4 mid = texture(uSrc, uv); float own = abs(mid.a), a = hash(gl_FragCoord.xy) * 6.2832, w = 1.0; vec3 sum = mid.rgb; int taps = int(uTaps);
+  vec4 mid = texture(uSrc, uv); float own = abs(mid.a), a = hash(gl_FragCoord.xy) * 6.2832, w = 1.0, spread = own; vec3 sum = mid.rgb; int taps = int(uTaps);
   if (uMost < 0.3) { color = mid; return; }
   for (int i = 0; i < taps; i++) {
     float r = sqrt((float(i) + 0.5) / float(taps)) * uMost, t = float(i) * 2.39996 + a; vec4 s = textureLod(uSrc, uv + vec2(cos(t), sin(t)) * r * uPixel, 0.0);
     float size = abs(s.a); if (s.a < mid.a) size = min(size, own * 1.3);              // what lies behind does not smear over what is in front
     float k = smoothstep(r - 0.9, r + 0.9, size); k *= 1.0 + 0.5 * smoothstep(1.0, 5.0, max(s.r, max(s.g, s.b)));   // bright points open into discs
-    sum += s.rgb * k; w += k;
+    sum += s.rgb * k; w += k; spread += size * k;
   }
-  color = vec4(sum / w, mid.a);
+  color = vec4(sum / w, spread / w);   // how blurred the result is, spill from a neighbour included
 }`;
 // the first pass turns its samples by a pattern that repeats every four pixels: averaging four by four evens it out
 export const FILL_FS = `
 in vec2 uv; uniform sampler2D uSrc; uniform vec2 uPixel; out vec4 color;
 void main() {
   vec4 mid = texture(uSrc, uv); float own = abs(mid.a), w = 0.0; vec3 sum = vec3(0.0); if (own < 0.6) { color = mid; return; }
-  for (int y = -2; y < 2; y++) for (int x = -2; x < 2; x++) { vec4 s = texture(uSrc, uv + vec2(x, y) * uPixel); float k = exp(-abs(s.a - mid.a) * 1.2) + 0.001; sum += s.rgb * k; w += k; }
+  for (int y = -2; y < 2; y++) for (int x = -2; x < 2; x++) { vec4 s = texture(uSrc, uv + vec2(x, y) * uPixel); float k = exp(-abs(s.a - mid.a) * 0.6) + 0.001; sum += s.rgb * k; w += k; }
   color = vec4(mix(mid.rgb, sum / w, smoothstep(0.6, 1.4, own)), mid.a);
 }`;
 export const PRINT_FS = `
