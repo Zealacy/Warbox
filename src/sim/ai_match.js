@@ -240,7 +240,7 @@ function economy(state, N, ai, D, P, ctx) {
   // 5. recruit up to what food can feed
   const upkeepPer = 0.03 * upkeepMult(state, N.id);
   // a food stockpile feeds extra soldiers for a while; a gold hoard raises the army we are willing to keep
-  let crews = 0; for (const sq of ctx.sea.ships) crews += RECRUIT[sq.role].upkeep;   // what the ships eat is not there for soldiers
+  let crews = 0; for (const sq of ctx.sea.ships) crews += RECRUIT[sq.role].upkeep * upkeepMult(state, N.id);   // what the ships eat is not there for soldiers
   const sustainable = Math.max(10, (inc.food + (inc.upkeep || 0) - crews + N.res.food / 300) / upkeepPer * 0.85);
   // save for the next age once the army is decent (nations that care little for tech wait for a bigger one)
   const minArmy = (28 + N.age * 22) / Math.min(1, P.tech);

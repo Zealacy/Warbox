@@ -296,7 +296,7 @@ export const BUILDINGS = {
   farm:     { name: 'Farm',     key: 'O', cost: { wood: 55, gold: 15 }, time: 10, desc: 'Adds Food: {rate} per second at a level 1 town, more as the town grows, and half as much again on farmland.' },
   lumber:   { name: 'Lumber Mill', key: 'L', cost: { wood: 30, gold: 45 }, time: 10, desc: 'Adds Wood: {rate} per second at a level 1 town, more as the town grows, and half as much again in forest land.' },
   market:   { name: 'Market',   key: 'K', cost: { wood: 60, gold: 20 }, time: 10, desc: 'Adds Gold: {rate} per second at a level 1 town, more as the town grows, and half as much again on gold land. Best deep inside your land, where towns grow.' },
-  workshop: { name: 'Workshop', key: 'G', cost: { wood: 90, gold: 50 }, time: 14, desc: 'Builds Siege units, the only real answer to forts and capitals.' },
+  workshop: { name: 'Workshop', key: 'G', cost: { wood: 90, gold: 50 }, time: 14, desc: 'Builds Siege units, the best answer to forts and capitals.' },
   harbour:  { name: 'Harbour',  key: 'P', cost: { wood: 90, gold: 30 }, time: 12, coastal: true, desc: 'Your squads can cross water: they board here and land on any beach. Land across the sea becomes claimable. Also brings in {gold} gold and {food} food per second at a level 1 town, more as the town grows. Coast only.' },
 };
 // FORT and KEEP (the capital's walls) are set out above the doctrines, which use them.
