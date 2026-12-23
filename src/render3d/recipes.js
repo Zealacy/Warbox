@@ -8,6 +8,7 @@ import { SURFACES } from './textures.js';
 import { debris, figure } from './figures.js';
 import { vehicle } from './vehicles.js';
 import { bit } from './bits.js';
+import { sailor, ship, wake } from './ships.js';
 
 export const GRAIN = [0.5, 0.95, 1.7, 3, 4.6];   // figures: size of the sculpting grid in mm, near to far
 const sculpt = (kind, model, ...grains) => ({ kind, levels: grains.length, make: l => meshing(model(), grains[l]) });
@@ -27,6 +28,9 @@ export function recipe(key) {
   const [name, a, b, c] = key.split('.');
   if (name === 'man') r = { kind: 'PLASTIC', levels: GRAIN.length, make: l => meshing(figure(a, +b, +c), GRAIN[l]) };
   else if (name === 'drop') r = { kind: 'PLASTIC', levels: 3, make: l => meshing(debris(a, +b, +c), [0.55, 1, 1.8][l]) };
+  else if (name === 'ship') r = { kind: 'KIT', levels: 3, make: l => ship(new Kit(l), a, +b).done() };
+  else if (name === 'sailor') r = { kind: 'KIT', levels: 3, make: l => sailor(new Kit(l), +a).done() };
+  else if (name === 'wake') r = { kind: 'KIT', levels: 3, make: l => wake(new Kit(l)).done() };
   else if (name === 'bit') r = { kind: 'KIT', levels: 3, make: l => bit(new Kit(l), a).done() };
   else if (name === 'piece') { const [, , role, age, n] = key.split('.'); r = { kind: 'KIT', levels: 3, make: l => vehicle(new Kit(l), role, +age).done().parts[+n].mesh }; }
   else if (name === 'car') r = { kind: 'KIT', levels: 3, make: l => vehicle(new Kit(l), a, +b).done() };

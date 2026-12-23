@@ -301,8 +301,9 @@ void main() {
   s.base = paint * (0.84 + 0.32 * c.b) * (1.0 - 0.20 * a.b - 0.10 * b.b); s.rough = 0.34; s.shine = 0.10; s.open = 0.55 + 0.45 * smoothstep(0.55, 0.12, shore);
   float shs = shadow(vP, g); vec3 sea = lit(s, vP, n, g, v, shs);
   // the window, stretched along the folds: a wide soft sheen and a narrow bright one
-  vec3 n2 = normalize(vec3(slope * 1.9 + uSun.xy * 0.10, 1.0)), n3 = normalize(vec3(slope * 3.1 + uSun.xy * 0.12, 1.0)); vec3 sheen = windowSeen(reflect(-v, n2), 0.30) * 0.024 + windowSeen(reflect(-v, n3), 0.10) * 0.020;
-  sea += sheen * vec3(0.80, 0.95, 1.0) * mix(0.45, 1.0, near) * (0.25 + 0.75 * shs); sea += KEY * vec3(0.7, 0.9, 1.0) * (pow(a.b, 2.0) * 0.045 + pow(b.b, 2.0) * 0.020) * mix(0.35, 1.0, near) * shs;
+  vec2 crisp = slope - (texture(uFilm, m * 0.046 + sway, 4.5).rg - 0.5) * 0.34;   // only the folds themselves: the slow swell of the sheet would flash white all at once
+  vec3 n2 = normalize(vec3(slope * 1.5 + uSun.xy * 0.10, 1.0)), n3 = normalize(vec3(crisp * 4.2 + uSun.xy * 0.10, 1.0)); vec3 sheen = windowSeen(reflect(-v, n2), 0.42) * vec3(0.30, 0.62, 0.95) * 0.011 + windowSeen(reflect(-v, n3), 0.11) * vec3(0.72, 0.90, 1.0) * 0.013;
+  sea += sheen * mix(0.45, 1.0, near) * (0.25 + 0.75 * shs); sea += KEY * vec3(0.7, 0.9, 1.0) * (pow(a.b, 2.0) * 0.045 + pow(b.b, 2.0) * 0.020) * mix(0.35, 1.0, near) * shs;
   color = vec4(sea, 1.0); return;
 #elif defined(TABLE)
   // a woven rug: thick loops in rows, a lighter stripe now and then, trodden flat in places

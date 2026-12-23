@@ -15,6 +15,7 @@ import { Store } from './store.js';
 import { layTown, townSign } from './towns.js';
 import { HILLS, STEP } from './buildings.js';
 import { isBuilt } from './vehicles.js';
+import { fleet, tallShip } from './fleet.js';
 import { drawFallen, pose } from './motion.js';
 import { fly, happen, shots } from './effects.js';
 import { beacon, blockades, box, flags, labels, marker, strips, ways } from './overlay.js';
@@ -218,7 +219,7 @@ const p = pose(this, s, sq, x, y, dt, kind), lift = this.rise(x, y); p.z = p.z =
         const roll = p.out, tip = kind === 2 ? p.pitch : p.lean, worn = min(3, Math.floor((1 - s.hp / s.mhp) * 4)); this.put(p.key, x, y, p.z + p.up + abs(sin(tip)) * (kind ? 19 : 9) + abs(sin(roll)) * (kind ? 11 : 10.5), p.yaw, tip, roll, 1, tint, worn + (s.id * 0.3719) % 1 * 0.99, p.wheel, p.turret, p.kick); if (sel) rings.push([x, y, p.yaw, role === 'line' || role === 'ranged' ? 1 : role === 'shock' ? 1.6 : 2.1]);
       }
     }
-    drawFallen(this, seen); for (const v of this.waves) { const u = (T - v.t0) / 0.9, k = (1 - u) * 1.6; rings.push([v.x, v.y, 0, (0.8 + 5.4 * (1 - (1 - u) ** 2)) * v.big, v.tint.map(c => c * k)]); }
+    fleet(this, state, alpha, dt, seen, ui.selected, rings); drawFallen(this, seen); for (const v of this.waves) { const u = (T - v.t0) / 0.9, k = (1 - u) * 1.6; rings.push([v.x, v.y, 0, (0.8 + 5.4 * (1 - (1 - u) ** 2)) * v.big, v.tint.map(c => c * k)]); }
     if (this.mind.size > state.soldiers.length * 2 + 64) for (const [id, m] of this.mind) if (T - m.t > 5) this.mind.delete(id);
     return rings;
   }
@@ -236,7 +237,7 @@ const p = pose(this, s, sq, x, y, dt, kind), lift = this.rise(x, y); p.z = p.z =
         const d = this.data && this.data.length >= p.n * 16 ? this.data : (this.data = new Float32Array(p.n * 32)), t = p.turns, at = [...q.at];
         for (let i = 0; i < p.n; i++) {
           let yaw = 0, pitch = 0, roll = 0; const kick = t[i * 3 + 2]; at[1] = q.at[1]; at[2] = q.at[2]; at[0] = q.at[0];
-          if (q.kind === 'sails') { const a = this.time * 0.7; if (q.axis === 'x') pitch = a; else roll = a + p.data[i * 16 + 15] * 6; } else if (q.kind === 'wheel') pitch = t[i * 3] / q.r; else if (q.kind === 'turret') { yaw = t[i * 3 + 1]; at[0] -= sin(yaw) * kick * 2.2; at[2] -= cos(yaw) * kick * 2.2; } else if (q.kind === 'gun') { at[1] -= kick * 0.9; at[2] -= kick * 5; } else if (q.kind === 'arm') pitch = -1.15 + min(1, kick) * 1.5;
+          if (q.kind === 'sails') { const a = this.time * 0.7; if (q.axis === 'x') pitch = a; else roll = a + p.data[i * 16 + 15] * 6; } else if (q.kind === 'wheel') pitch = t[i * 3] / q.r; else if (q.kind === 'turret') { yaw = t[i * 3 + 1]; if (q.aft) yaw += PI * Math.exp(-6 * abs(yaw)); at[0] -= sin(yaw) * kick * 2.2; at[2] -= cos(yaw) * kick * 2.2; } else if (q.kind === 'spin') yaw = this.time * 1.6; else if (q.kind === 'gun') { at[1] -= kick * 0.9; at[2] -= kick * 5; } else if (q.kind === 'arm') pitch = -1.15 + min(1, kick) * 1.5;
           if ((q.kind === 'turret' && t[i * 3 + 1] > 90) || (kick > 8 && q.kind === 'wheel' && n0 < 2)) { d.fill(0, i * 16, i * 16 + 16); continue; }
           hung(d.subarray(i * 16, i * 16 + 16), p.data.subarray(i * 16, i * 16 + 16), at, yaw, pitch, roll);
         }
@@ -265,7 +266,7 @@ const p = pose(this, s, sq, x, y, dt, kind), lift = this.rise(x, y); p.z = p.z =
     const wx0 = cx - vw / 2 - 1.5, wx1 = cx + vw / 2 + 1.5, wy0 = cy - vh / 2 - 1.5, wy1 = cy + vh / 2 + 2.4, seen = (x, y, r = 0) => x > wx0 - r && x < wx1 + r && y > wy0 - r && y < wy1 + r;
     this.wx0 = wx0; this.wx1 = wx1; this.wy0 = wy0; this.wy1 = wy1;
     const rings = this.gather(state, alpha, ui, dt, seen), [draws, cast] = this.choose(ppt * dpr * Q.scale / 40);
-    let n = 0; if (rings.length) { const d = new Float32Array(rings.length * 16); for (const [x, y, a, k = 1, c = [1.5, 1.45, 1.3]] of rings) placed(this.M, x, y, this.rise(x, y), a, 0, 0, k, c, 1), d.set(this.M, 16 * n++); place(gl, this.ring, d, n); draws.push(['RING', this.ring]); }
+    let n = 0; if (rings.length) { const d = new Float32Array(rings.length * 16); for (const [x, y, a, k = 1, c = [1.5, 1.45, 1.3], z, slim] of rings) { placed(this.M, x, y, z ?? this.rise(x, y), a, 0, 0, k, c, 1); if (slim) for (const i of [0, 4, 8]) this.M[i] *= slim; d.set(this.M, 16 * n++); } place(gl, this.ring, d, n); draws.push(['RING', this.ring]); }
     draws.push(['KIT', this.board.rim]); cast.push(this.board.rim); const wool = this.wool || [];
 
     // shadows
@@ -292,7 +293,7 @@ const p = pose(this, s, sq, x, y, dt, kind), lift = this.rise(x, y); p.z = p.z =
     const hw = this.W >> 1, hh = this.H >> 1, px = dpr * Q.scale;
     if (Q.ao) { pass('ao', F.aoA, hw, hh, { uDepth: [0, T.depth], uCam: cam, uLens: lens, uPixel: [1 / hw, 1 / hh] }); for (const [a, b, s] of [['aoA', 'aoB', [1 / hw, 0]], ['aoB', 'aoA', [0, 1 / hh]]]) pass('aoBlur', F[b], hw, hh, { uSrc: [0, T[a]], uDepth: [1, T.depth], uStep: s, uLens: lens }); }
     // tilt-shift: a sharp band across the middle, softer towards the top and bottom
-    const half = vh / 2 * CE / SE, most = this.noBlur || !Q.blur ? 0 : min(9, 3.2 + ppt * 0.035) * px, band = max(half * 0.42, this.ppt > 95 ? 0.95 : 1.5);   // never so narrow that a figure in the middle goes soft
+    const half = vh / 2 * CE / SE, most = this.noBlur || !Q.blur ? 0 : min(7.5, 3 + ppt * 0.026) * px, band = max(half * 0.60, this.ppt > 95 ? 0.95 : 1.5);   // never so narrow that a figure in the middle goes soft
     pass('focus', F.focus, this.W, this.H, { uSrc: [0, T.color], uDepth: [1, T.depth], uAo: [2, Q.ao ? T.aoA : this.white], uLens: lens, uFocus: [0.42, band, most / max(half - band, 1) * 0.95, most] });
     pass('blur', F.sharp, this.W, this.H, { uSrc: [0, T.focus], uPixel: [1 / this.W, 1 / this.H], uMost: most, uTaps: Q.blur });
     if (most) pass('fill', F.focus, this.W, this.H, { uSrc: [0, T.sharp], uPixel: [1 / this.W, 1 / this.H] }); const done = most ? T.focus : T.sharp;
@@ -308,7 +309,7 @@ const p = pose(this, s, sq, x, y, dt, kind), lift = this.rise(x, y); p.z = p.z =
     ways(g, this, state, alpha, ui); strips(g, this, state); this.fx.draw(g, { ppt: this.ppt, w: this.w, h: this.h, toScreen: (x, y) => this.toScreen(x, y) }, this.fx.air, this.sprites);
     flags(g, this, state, alpha, ui); blockades(g, this, state); labels(g, this, state, ui); marker(g, this, ui); beacon(g, this, ui); box(g, ui);
   }
-  tallOf() { return 1.3; }
+  tallOf(state, sq) { return tallShip(state, sq); }
 }
 
 // The wooden box the war is fought in: four planks with brass corners, in the wood picked in Settings.

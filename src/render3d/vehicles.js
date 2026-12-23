@@ -7,7 +7,7 @@ const OWNCAST = own(cast('#ffffff', { rough: 0.3 })), OWNWOOD = own(painted('#ff
 const DARK = cast('#33343a', { rough: 0.38 }), STEEL = metal('#a9acb0', { rough: 0.34 }), BRASS = metal('#c79c4a', { rough: 0.28 }), BRONZE = metal('#b0793c', { rough: 0.26 }), OAK = wood('#a87646'), PALE = wood('#cfa56c'), TYRE = rubber(), GLASS = clear('#8fb3bd'), CREAM = cast('#e9dfc6', { rough: 0.4 }), LAMP = clear('#e8d9a6'), CANVAS = cloth('#a3906a');
 
 // an outline seen from the left, [forward, up], as wide as w
-const side = (k, pts, w, paint, x = 0, o) => k.at([x, 0, 0], [0, -90, 0], k => k.prism(pts, -w / 2, w / 2, paint, o));
+export const side = (k, pts, w, paint, x = 0, o) => k.at([x, 0, 0], [0, -90, 0], k => k.prism(pts, -w / 2, w / 2, paint, o));
 const wheels = (k, r, w, at, o) => { for (const [x, z] of at) k.part('wheel', [x, r, z], k => k.at([0, 0, 0], [0, 0, x < 0 ? 180 : 0], k => k.wheel(r, w, o)), { r }); };
 const base = (k, w, d, paint) => k.at([0, 0, 0], [-90, 0, 0], k => k.prism(Array.from({ length: k.fine ? 24 : 40 }, (_, i) => { const a = i / (k.fine ? 24 : 40) * PI * 2, q = Math.pow(Math.pow(Math.abs(cos(a)), 2.8) + Math.pow(Math.abs(sin(a)), 2.8), -1 / 2.8); return [cos(a) * q * w / 2, sin(a) * q * d / 2]; }), 0, 1.8, paint, { bevel: 0.6 }));
 const rivets = (k, list, dir, r = 0.5, paint = OWNCAST) => { if (!k.fine) for (const p of list) k.screw(p, dir, r, paint); };
