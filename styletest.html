@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Warbox style test</title>
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #2a1d12; touch-action: none; user-select: none; -webkit-user-select: none; }
+canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+#over { touch-action: none; }
+#bar { position: fixed; left: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; max-width: calc(100vw - 24px); font: 600 14px/1 Georgia, 'Times New Roman', serif; }
+#bar button, #fps { font: inherit; color: #33271a; background: #efe4c9; border: 0; border-radius: 2px; padding: 9px 12px; box-shadow: 0 1px 2px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(120, 90, 50, .25); }
+#bar div { display: flex; flex-wrap: wrap; gap: 4px; }
+#bar button { cursor: pointer; } #bar button.on { background: #b8362c; color: #fff6e4; }
+#fps { font-variant-numeric: tabular-nums; min-width: 88px; }
+#wait { position: fixed; inset: 0; display: grid; place-items: center; font: 600 20px Georgia, serif; color: #efe4c9; background: #2a1d12; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas><canvas id="over"></canvas>
+<div id="bar"></div>
+<div id="wait">Moulding the soldiers</div>
+<script type="module" src="src/render3d/styletest.js"></script>
+</body>
+</html>
