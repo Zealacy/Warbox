@@ -2,6 +2,20 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.16: naval war (December 2026)
+
+A Harbour now builds two warships. Patrol ships are fast and cheap: they hunt troop boats, and sink an unguarded one in about seven seconds. A boat with one of your own warships beside it takes a quarter of the damage. Gunships are slow and expensive: they shell towns, walls and troops near the coast from further off than an archer can shoot back. Both change with every age, from the Galley and Catapult Ship through the Sloop and Frigate, the Torpedo Boat and Ironclad, to the Destroyer and Battleship. For the same price patrol ships beat gunships. Forts near the coast reach further at ships and hit them harder, Siege units wreck gunships, and Ranged squads slowly beat a patrol ship that stays in range.
+
+Ships are ordered like squads: each has a flag and a health bar, and drag select, attack-move and hold all work. Keys 5 and 6 build them, V selects every ship, and Q still selects the army on land. Right-click water to sail, an enemy to attack, or one of your own troop boats to escort it. On a phone, tap instead, and tap the new ship count at the top to select them all.
+
+A warship waiting off an enemy harbour blockades it. The harbour earns nothing, and nobody can board or land there until the ship is driven off. The harbour carries a badge ringed in the blockader's colour, its panel and the message list say so, and the minimap shows a ring. A town under shellfire earns half, stops growing and can't repair its walls, but ships can't capture it: troops still have to land. Damaged ships repair off your own harbours for part of their price.
+
+Rivals use ships on every difficulty when someone they might fight lives across the water. They escort landings, hunt boats, close harbours and shell a town before going ashore. On Continent, Highlands and Twin Rivers they build none, and those matches play out exactly as in 2.15.
+
+Ships support an army but can't win alone. In test duels between equal AIs on Archipelago, the side that ignored the sea lost 42 of 64, and a side that put everything it could into ships won only half. Matches there take about as long as before.
+
+Saves from earlier versions still load. The army count at the top no longer sits under its icon on phones, and the Workshop's description no longer calls Siege units the only answer to forts, since two Gunships can break one near the coast.
+
 ## Warbox 2.15: the map maker (December 2026)
 
 Map maker is new on the title screen. Paint a map with brushes for land, sea, hills, mountains, forest and rivers, in four sizes or by filling an area, and put towns, capitals and bandit camps where you want them. Each town sets its region's resource, Rich land and building slots, and the region borders redraw themselves from the towns as you go. Start from an empty sea, bare land or a generated map of any type and size; none of them wait for a rank. Undo goes back 200 steps, and every change is saved as you make it. The editor draws the map with the same art as a match, so what you paint is what you play on.

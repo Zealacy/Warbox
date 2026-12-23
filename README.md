@@ -22,6 +22,7 @@ New players should start with **Tutorial** on the title screen. It is a short gu
 | --- | --- |
 | Select a squad | Click its flag. Shift-click adds more; drag a box to select several |
 | Select your whole army | **Q** |
+| Select all your ships | **V** |
 | Attack-move | Right-click the map. Squads fight anything hostile on the way |
 | March without stopping | Ctrl + right-click |
 | Hold position | **H** |
@@ -29,6 +30,8 @@ New players should start with **Tutorial** on the title screen. It is a short gu
 | Develop a town (grow it now) | Click it, then **E** |
 | Build | Click your region, then **B** Barracks, **F** Fort, **K** Market, **O** Farm, **L** Lumber Mill, **G** Workshop or **P** Harbour (coast only) |
 | Recruit | **1** Line, **2** Ranged, **3** Shock, **4** Siege (at the selected town, or your capital) |
+| Build a warship | **5** Patrol ship, **6** Gunship (at a Harbour) |
+| Sail, attack, escort | With ships selected, right-click water, an enemy, or your own troop boat |
 | Advance an age | **T** |
 | Trade a surplus | Click a resource at the top: 100 of it buys 50 of another |
 | Rally flag for new squads | **R**, then click |
@@ -39,13 +42,19 @@ New players should start with **Tutorial** on the title screen. It is a short gu
 
 Every button that cannot be used says why when you hover over it (or tap it).
 
-**On a phone or tablet:** tap a flag to select a squad, tap the map to send it, tap the army count at the top to select every squad, drag to move and pinch to zoom. The close button on a panel deselects.
+**On a phone or tablet:** tap a flag to select a squad, tap the map to send it, tap the army count at the top to select every squad, or the ship count for every ship, drag to move and pinch to zoom. The close button on a panel deselects.
 
-**Counters:** Line beats Shock, Shock beats Ranged and Siege, Ranged beats Line, and Siege wrecks walls.
+**Counters:** Line beats Shock, Shock beats Ranged and Siege, Ranged beats Line, and Siege wrecks walls. At sea, patrol ships beat gunships for the same price; forts and Siege units near the coast beat both.
 
 **Buildings:** most regions hold one building. A few contested regions in the middle of the map or between nations hold two, and bandit strongholds (one to three per map) hold three. Farms, Lumber Mills and Markets add food, wood and gold. Their output grows as you develop the town, and is half as much again on land that already yields that resource.
 
-**Crossing water:** build a Harbour on your coast. After that, send squads across the water the usual way: they march to the harbour, board a boat, sail, land on the beach nearest their goal and march on. Squads on an island where you have no harbour are fetched off the nearest beach instead (slower to board). Boats can't fight, but archers, guns and towers can sink them. A harbour also lets you claim land across a narrow strait.
+**Crossing water:** build a Harbour on your coast. After that, send squads across the water the usual way: they march to the harbour, board a boat, sail, land on the beach nearest their goal and march on. Squads on an island where you have no harbour are fetched off the nearest beach instead (slower to board). Troop boats can't fight, but warships, archers, guns and towers can sink them. A harbour also lets you claim land across a narrow strait.
+
+**Warships:** a Harbour builds two kinds, and both change with every age. **Patrol ships** (Galley, Sloop, Torpedo Boat, Destroyer) are fast and cheap: they hunt troop boats and guard crossings. **Gunships** (Catapult Ship, Frigate, Ironclad, Battleship) are slow and expensive: they shell towns, walls and troops near the coast. Ships can't capture a town, so troops still have to land. A town under shellfire earns half and can't repair its walls. Troops in a boat take a quarter of the damage while one of your warships is beside it, and an unguarded boat rarely gets past a patrol ship.
+
+![Red and blue torpedo boats and ironclads fight between islands; one blue ship is going under](docs/screenshots/warships.jpg)
+
+**Blockades:** a warship waiting off an enemy harbour closes it after two seconds. The harbour earns nothing, and nobody can board or land there until the ship is driven off. Damaged ships repair off your own harbours.
 
 **Maps:** Continent, Highlands, Twin Rivers, and Archipelago, where every nation starts on its own island. Sizes run from Small (20 regions, up to 4 nations) through Medium and Large to Huge (about 116 regions, up to 8 nations).
 
@@ -115,7 +124,7 @@ A map's code holds what its maker chose: the terrain, the towns, the nations and
 | Command | What it does |
 | --- | --- |
 | `npm start` | Serves the game on port 8080, with rooms for local network play |
-| `npm test` | Determinism, map symmetry, save/load in mid-battle, eight nations on Large and Huge maps, AI-vs-AI, custom maps (export and import, hostile codes, mirror mode, saves, online play), network playout, online rooms (against a stand-in for Supabase) and server checks |
+| `npm test` | Determinism, map symmetry, save/load in mid-battle, eight nations on Large and Huge maps, AI-vs-AI, warships (sailing, blockades, shelling, forts, repairs, saves, AIs at sea), custom maps (export and import, hostile codes, mirror mode, saves, online play), network playout, online rooms (against a stand-in for Supabase) and server checks |
 | `npm run build` | One-file offline build in `dist/Warbox.html` (no dependencies) |
 | `node tests/ai_match.mjs <seed> <size> <minutes>` | One headless four-AI match with a timeline |
 | `node tests/mp_fairness.mjs <games> <1v1/2v2> <personality>` | Mirrored AI duels: win rates per side and match lengths |

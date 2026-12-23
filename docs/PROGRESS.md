@@ -254,6 +254,16 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - [x] No rank points on custom maps
 - [x] Tests: maps survive export and import, thousands of damaged or hostile codes, exact mirrors, replays from saves, an AI match to the end, every edit leaving a legal map, sharing, an online room in step, and a rejoin and takeover on a custom map
 
+## Warbox 2.16 (naval war)
+- [x] Two warships at the Harbour, squads of one ship: sailing on water-only flow fields, sea fights, shelling, blockades, forts with more reach at ships, repairs at harbours (`src/sim/ships.js`, numbers in `ROLES`, `COUNTER`, `RECRUIT`, `SHIPS` and `BLOCKADE`)
+- [x] Orders with a target (attack one squad, escort a boat), each refused with a reason; they pass the multiplayer whitelist; saves are version 6 and older ones load
+- [x] Eight ships drawn in the toy style (`src/render/warships.js`) with wakes, smoke, fire and sinking; badge, panel, messages and minimap ring for blockades
+- [x] Mouse, keyboard and touch: keys 5, 6 and V, ship count at the top, tap to sail, attack or escort
+- [x] AI at sea (`src/sim/ai_navy.js`) on every difficulty; none on maps with one landmass
+- [x] Balance against 2.15: Continent, Highlands and Twin Rivers play out soldier for soldier as before. On Archipelago four-AI matches take 11.0 minutes (10.6 before) and duels 6.6 (6.3 before); ignoring the sea loses 42 of 64 duels, putting everything into ships wins 24 of 48
+- [x] Speed: eight Hard AIs on a Huge Archipelago take 3.7 ms a tick on average (2.8 in 2.15) with up to 62 ships, worst tick 21.5 ms of the 50 allowed
+- [x] Tests: replays from saves, ships never stuck or on land, ships wait where they are sent, blockades stop and restore income, shelling never captures, forts and siege sink ships, repairs, refusals, AIs at sea on each difficulty and none on land maps
+
 ## Verification log
 - `npm test`: determinism, save/load continuation, mirror symmetry (18 maps), command validation (including trade), a four-AI match, an AI duel, the playout buffer under network jitter, and the server's turn and sanitizing logic.
 - Fairness, mirrored AI duels: 80 1v1 games before the economy changes (slot 1 won 41, slot 2 won 39; east side 43, west 37). After the trade and economy changes: 1v1 11 to 9 (median 12.3 min), 2v2 9 to 7 (median 9.7 min).
