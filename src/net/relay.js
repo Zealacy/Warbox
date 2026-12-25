@@ -29,6 +29,17 @@ export function onlineMap(code) {
   } catch (e) { return null; }
 }
 
+// The room only passes commands on, and every player's game works out the match from them. Two versions with different
+// rules would drift apart, so a room takes only players who have the version of the player who made it. Games before
+// 2.18 send no version, and show the refusal like any other error. null when the versions match.
+const parts = v => String(v || '').split('.').map(n => +n || 0);
+export function otherVersion(room, mine, rejoin = false) {
+  if (String(room || '') === String(mine || '')) return null;
+  const a = parts(room), b = parts(mine), k = [0, 1, 2].find(i => (a[i] || 0) !== (b[i] || 0));
+  if ((a[k] || 0) > (b[k] || 0)) return `This room plays Warbox ${room}. Reload the page to update your game.`;
+  return rejoin ? 'This match runs on an older version of Warbox, so your game can\'t rejoin it.' : 'The host has an older version of Warbox. They should reload the page and open a new room.';
+}
+
 export class Relay {
   // random(n): a whole number from 0 to n - 1 (the Node server passes crypto.randomInt).
   // batch: turns per 'turns' message. publicIds: the peer's own id is its rejoin token (online play, where
@@ -46,10 +57,10 @@ export class Relay {
   }
   newId() { return Array.from({ length: 16 }, () => this.random(256).toString(16).padStart(2, '0')).join(''); }
 
-  newRoom(code, mode, mapType, map = null) {
+  newRoom(code, mode, mapType, map = null, v = '') {
     mode = (map ? map.mode : mode) === '2v2' ? '2v2' : '1v1';
     const size = mode === '2v2' ? 4 : 2;
-    const room = { code, mode, size, map, mapType: MAP_TYPES.includes(mapType) ? mapType : 'continent', phase: 'lobby',
+    const room = { code, mode, size, map, v: String(v || '').slice(0, 12), mapType: MAP_TYPES.includes(mapType) ? mapType : 'continent', phase: 'lobby',
       slots: new Array(size).fill(null), host: 1, turn: 0, sent: 0, log: [], pending: [], hashes: new Map(), paused: null, rematch: new Set(), seed: '', created: this.now() };
     this.rooms.set(code, room);
     return room;
@@ -57,7 +68,7 @@ export class Relay {
 
   view(room) {
     const map = room.map, has = p => !map ? {} : { map: p.print === undefined ? 'wait' : p.print === map.print ? 'ok' : 'bad' };
-    return { code: room.code, mode: room.mode, mapType: room.mapType, custom: map ? map.print : null, phase: room.phase, host: room.host, size: room.size,
+    return { code: room.code, v: room.v, mode: room.mode, mapType: room.mapType, custom: map ? map.print : null, phase: room.phase, host: room.host, size: room.size,
       slots: room.slots.map((p, i) => !p ? { slot: i + 1, empty: true }
         : p.ai ? { slot: i + 1, name: 'AI', ai: true, difficulty: p.difficulty, ready: true, connected: true }
         : { slot: i + 1, name: p.name, pid: p.pid, ready: p.ready, connected: p.connected, left: !!p.left, aiTook: !!p.aiTook, ...has(p) }),
@@ -87,7 +98,7 @@ export class Relay {
           const map = m.map && mapDue('read', 500) ? onlineMap(m.map) : null;
           if (m.map && !map) { ws.send({ t: 'error', msg: 'This map can\'t be played online.' }); return; }
           h.leave();
-          room = h.room = relay.newRoom(relay.newCode(), m.mode, m.mapType, map);
+          room = h.room = relay.newRoom(relay.newCode(), m.mode, m.mapType, map, m.v);
           h.me = relay.addPlayer(room, ws, m.name);
           relay.broadcastRoom(room);
           break;
@@ -96,7 +107,8 @@ export class Relay {
           const r = relay.rooms.get(String(m.code || '').toUpperCase());
           if (!r) { ws.send({ t: 'error', msg: 'No room with that code. Check it with your friend.' }); return; }
           // rejoin with a token (reconnect), or take a free slot in the lobby
-          const known = m.token && relay.byToken.get(m.token);
+          const known = m.token && relay.byToken.get(m.token), other = otherVersion(r.v, m.v, known && known.room === r && r.phase !== 'lobby');
+          if (other) { ws.send({ t: 'error', msg: other }); return; }
           if (known && known.room === r) {
             h.leave(true); h.room = r; h.me = known.player;
             const p = h.me; p.ws = ws; p.connected = true; p.live = false; p.left = false;
@@ -204,7 +216,7 @@ export class Relay {
     const pid = this.publicIds && ws.id ? ws.id : this.newId();
     const p = { name: cleanName(name), pid, token: this.publicIds ? pid : this.newId(), ready: false, connected: true, live: false, ws };
     room.slots[s] = p; this.byToken.set(p.token, { room, player: p });
-    ws.send({ t: 'welcome', token: p.token, pid: p.pid, code: room.code });
+    ws.send({ t: 'welcome', token: p.token, pid: p.pid, code: room.code, v: room.v });
     return p;
   }
 
@@ -227,7 +239,7 @@ export class Relay {
     if (p && p.connected && p.live) { room.paused = null; this.sendAll(room, { t: 'resumed' }); this.broadcastRoom(room); }
   }
   resume(room, p) {
-    p.ws.send({ t: 'welcome', token: p.token, pid: p.pid, code: room.code });
+    p.ws.send({ t: 'welcome', token: p.token, pid: p.pid, code: room.code, v: room.v });
     if (room.phase === 'lobby') { this.broadcastRoom(room); return; }
     p.ws.send(this.startOf(room, p, { resume: true }));
     if (p.aiTook && room.phase === 'playing') { p.aiTook = false; room.pending.push({ p: this.slotOf(room, p), type: 'aiControl', on: false }); }
@@ -305,7 +317,7 @@ export class Relay {
   // match's start message, the custom map if there is one, and the turns received so far. Returns a handler for each player still here.
   adopt({ view, start, log, map = '', gone = [], left = false, peer }) {
     const custom = view.custom != null && onlineMap((start && start.map) || map);
-    const room = this.newRoom(view.code, view.mode, view.mapType, custom || null);
+    const room = this.newRoom(view.code, view.mode, view.mapType, custom || null, view.v);
     room.phase = view.phase;
     if (start) room.seed = start.seed;
     room.log = Array.from({ length: log.length }, (_, i) => log[i] || []);

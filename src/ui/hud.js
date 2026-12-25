@@ -68,7 +68,10 @@ export class Hud {
     this.buildButtons();
     this.$('hMini').addEventListener('pointerdown', e => this.miniClick(e));
     this.$('hMini').addEventListener('pointermove', e => { if (e.buttons) this.miniClick(e); });
-    this.root.addEventListener('click', e => this.onClick(e), { signal: this.ac.signal });
+    this.root.addEventListener('click', e => { this.held = null; this.onClick(e); }, { signal: this.ac.signal });
+    this.held = null;
+    this.root.addEventListener('pointerdown', e => { this.held = e.target.closest('[data-act]'); }, { signal: this.ac.signal });
+    for (const up of ['pointerup', 'pointercancel']) window.addEventListener(up, () => setTimeout(() => { this.held = null; }), { signal: this.ac.signal });   // after its click
     this.selectionChanged();
     if (game.state.mode === 'battle') { this.$('hMini').style.display = 'none'; }
   }
@@ -184,7 +187,8 @@ export class Hud {
     this.set('hClock', `${icon('timer', 18)}<b>${fmtTime(st.tick, TICK_RATE)}</b><small>${goal}</small>`);
   }
 
-  set(id, html) { const el = this.$(id); if (el._h !== html) { el._h = html; el.innerHTML = html; } }
+  // A panel is left as it is while one of its buttons is held down: a press on a button that was replaced would do nothing.
+  set(id, html) { const el = this.$(id); if (el._h !== html && !el.contains(this.held)) { el._h = html; el.innerHTML = html; } }
   col(n) { return NATION_COLORS[this.game.colorOf[n] ?? 0]; }
 
   // ---------------------------------------------------------------- context panel

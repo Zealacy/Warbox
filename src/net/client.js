@@ -1,7 +1,7 @@
 // Multiplayer client: a WebSocket connection to a Warbox server (online play uses CloudConnection in
 // cloud.js, which has the same shape), and a lockstep session that advances the simulation only with turns
 // received from the room (same interface as LocalSession).
-import { TICK_RATE } from '../config.js';
+import { TICK_RATE, VERSION } from '../config.js';
 import { createMatch, step } from '../sim/sim.js';
 import { serialize, deserialize, checksum } from '../sim/state.js';
 import { decodeMap } from '../sim/mapcode.js';
@@ -53,7 +53,7 @@ export class Connection {
     });
   }
   on(h) { this.handlers.add(h); return () => this.handlers.delete(h); }
-  send(obj) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(obj)); }
+  send(obj) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(obj.t === 'create' || obj.t === 'join' ? { ...obj, v: VERSION } : obj)); }
   close() { this.closedByUs = true; if (this.ws) this.ws.close(); }
 }
 

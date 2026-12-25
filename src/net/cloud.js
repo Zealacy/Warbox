@@ -10,7 +10,8 @@
 // The free Supabase plan allows 100 messages a second across every match being played, and a message counts
 // once when sent and once more for each player who receives it. So the room sends turns four at a time (five
 // messages a second), and each player packs whatever it has to say within one beat into a single message.
-import { Relay, TURN_MS } from './relay.js';
+import { VERSION } from '../config.js';
+import { Relay, TURN_MS, otherVersion } from './relay.js';
 
 export const CLOUD = {
   url: 'https://uxxyolvlffhsexuvxdjv.supabase.co',
@@ -152,7 +153,7 @@ export class CloudConnection {
   constructor({ cfg = CLOUD, WebSocket: WS = globalThis.WebSocket } = {}) {
     this.cfg = cfg; this.WS = WS;
     this.handlers = new Set(); this.status = 'closed'; this.closedByUs = false;
-    this.id = newId(); this.name = 'Player';
+    this.id = newId(); this.name = 'Player'; this.version = VERSION;
     this.code = null; this.joined = false;
     this.host = null;               // a Hosting while this tab runs the room
     this.hostId = null; this.epoch = 0; this.lastHost = 0; this.gone = new Set();
@@ -227,11 +228,11 @@ export class CloudConnection {
     hosted.set(code, host);
     this.hostId = this.id; this.epoch = 1;
     host.local = host.relay.connect(host.self);
-    host.local.message(m);
+    host.local.message({ ...m, v: this.version });
   }
   async join(m) {
     const code = String(m.code || '').toUpperCase();
-    this.name = m.name;
+    this.name = m.name; this.refused = false;
     if (m.token) this.id = m.token;
     const mine = hosted.get(code);
     if (mine && mine.self.id === this.id) {
@@ -239,13 +240,13 @@ export class CloudConnection {
       await this.enter(code);
       mine.conn = this; this.host = mine; this.hostId = this.id; this.epoch = mine.epoch;
       mine.local = mine.relay.connect(mine.self);
-      mine.local.message({ t: 'join', code, token: this.id, name: m.name });
+      mine.local.message({ t: 'join', code, token: this.id, name: m.name, v: this.version });
       return;
     }
     await this.enter(code);
     this.hostId = null; this.epoch = 0; this.lastHost = Date.now(); this.gone.clear();
     // the id doubles as the rejoin token, so asking twice never takes two slots
-    const msg = { t: 'join', code, token: this.id, name: m.name };
+    const msg = { t: 'join', code, token: this.id, name: m.name, v: this.version };
     this.joining = { msg, retry: Date.now() + NET.joinRetry, end: Date.now() + (m.token ? NET.rejoinWait : NET.joinWait) };
     this.queue('host', msg);
   }
@@ -325,11 +326,18 @@ export class CloudConnection {
     return false;
   }
   fromRoom(m) {
+    if (this.refused) return;
     switch (m.t) {
       case 'alive': return;
       case 'bye': this.gone.add(this.hostId); this.elect(!!m.left); return;
       case 'host': if (this.start && this.log.length > m.turn) this.queue('host', { t: 'tail', n: m.turn, c: this.log.slice(m.turn) }); return;
-      case 'welcome': this.joining = null; this.code = m.code; break;
+      case 'welcome': {
+        this.joining = null;
+        // a host from before 2.18 lets every version in, so turn back here
+        const other = otherVersion(m.v, this.version);
+        if (other) { this.refused = true; this.queue('host', { t: 'leave' }); this.emit({ t: 'error', msg: other }); return; }
+        this.code = m.code; break;
+      }
       case 'error': this.joining = null; break;
       case 'room': this.view = m.room; break;
       case 'map': this.map = String(m.code || ''); break;
@@ -383,6 +391,6 @@ export class CloudConnection {
   stepDown(f, e) {
     hosted.delete(this.host.code);
     this.host = null; this.hostId = f; this.epoch = e; this.lastHost = Date.now(); this.inbox = [];
-    this.queue('host', { t: 'join', code: this.code, token: this.id, name: this.name });
+    this.queue('host', { t: 'join', code: this.code, token: this.id, name: this.name, v: this.version });
   }
 }

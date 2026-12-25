@@ -55,6 +55,16 @@ function lasts(st, q, x, y) {
   return s.hp > 0 ? Infinity : t / TICK_RATE;
 }
 
+// An Airfield with two bombers and a fighter for each side of a mirrored duel, near enough to reach each other.
+export function airfields(st) {
+  for (const N of st.nations) if (N.id > 0) { N.res = { food: 9000, wood: 9000, gold: 9000 }; startAge(st, N, 2); N.pending = null; }
+  const m = st.map, far = (a, b) => Math.hypot(at(st, a).cx - at(st, b).cx, at(st, a).cy - at(st, b).cy);
+  const side = R => Math.hypot(at(st, R).cx - at(st, st.regions[m.starts[0]]).cx, at(st, R).cy - at(st, st.regions[m.starts[0]]).cy) < Math.hypot(at(st, R).cx - at(st, st.regions[m.starts[1]]).cx, at(st, R).cy - at(st, st.regions[m.starts[1]]).cy);
+  const free = st.regions.filter(R => R.owner === 0), pairs = free.filter(side).flatMap(A => free.filter(B => !side(B)).map(B => [A, B])).sort((x, y) => far(...x) - far(...y) || x[0].id - y[0].id || x[1].id - y[1].id);
+  pairs[0].forEach((R, k) => { R.owner = k + 1; R.buildings = ['airfield']; for (const role of ['bomber', 'bomber', 'fighter']) basePlane(st, R, role); });
+  rebuildIndex(st);
+}
+
 export async function planeChecks(check, assert) {
   await check('Airfields come with the Industrial Age, take a building slot and hold a few planes', () => {
     const st = quiet('field', { age: 1 }), R = town(st, 1), why = c => validate(st, { p: 1, region: R.id, ...c });

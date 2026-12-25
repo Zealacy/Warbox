@@ -3,12 +3,13 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import fs from 'node:fs';
 import { createMatch, step } from '../src/sim/sim.js';
 import { serialize, deserialize, checksum, STATE_VERSION } from '../src/sim/state.js';
 import { mirrorsOf } from '../src/sim/regions.js';
 import { validate } from '../src/sim/commands.js';
 import { atWar, spawnSquad, unitHp } from '../src/sim/units.js';
-import { T, TICK_RATE, ECON_YIELD, LEVEL_MULT, HARBOUR_YIELD, ALLIANCE, AGES, AGE_PERKS, DOCTRINES, DOCTRINE, DOCTRINE_NEXT, DOCTRINE_KINDS,
+import { VERSION, T, TICK_RATE, ECON_YIELD, LEVEL_MULT, HARBOUR_YIELD, ALLIANCE, AGES, AGE_PERKS, DOCTRINES, DOCTRINE, DOCTRINE_NEXT, DOCTRINE_KINDS,
   ROLES, KEEP, FORT, BUILDINGS, CLAIM, RECRUIT, REINFORCE } from '../src/config.js';
 import { incomeOf, hooks, econYield, harbourYield, slotsOf, freeSlots, claimDistance, completeAge, recruitCost, buildingCost, setWar } from '../src/sim/world.js';
 import { perk, squadSize, towerOf, wallScale, tradeGet, recruitTicks, moveMult, militiaSize, militiaCooldown, freeRegions, doctrineOffer, doctrineRefusal,
@@ -20,7 +21,7 @@ import { doctrineFit } from '../src/sim/ai_match.js';
 import { looksOf, rankOf } from '../src/client/profile.js';
 import { mapChecks } from './maps.mjs';
 import { shipChecks } from './ships.mjs';
-import { planeChecks } from './planes.mjs';
+import { planeChecks, airfields } from './planes.mjs';
 import { generateMap } from '../src/sim/mapgen.js';
 import { Draft } from '../src/editor/draft.js';
 import { encodeMap } from '../src/sim/mapcode.js';
@@ -1059,6 +1060,36 @@ await check('online rooms: create, join, play in lockstep', async () => {
   } finally { for (const p of [a, b]) p.conn.close(); }
 });
 
+await check('online rooms take only players with the same version of Warbox', async () => {
+  const rt = new FakeRealtime({ delay: () => 15 }), { ps: [a, b], code } = await onlineRoom(rt, '1v1', 1), all = [a];
+  const guest = async (version, change) => { const p = await onlinePlayer(rt); all.push(p); if (version !== undefined) p.conn.version = version; if (change) change(p.conn); p.conn.send({ t: 'join', code, name: 'G' }); return p; };
+  const refused = async (p, why) => { await until(() => got(p, m => m.t === 'error'), 3000, 'the refusal'); const e = got(p, m => m.t === 'error').msg; assert(why.test(e), 'the refusal says: ' + e); await sleep(120);
+    assert(!got(p, m => m.t === 'welcome' || m.t === 'room'), 'a refused player still got into the room'); assert(a.conn.view.slots[1].empty, 'a refused player kept a slot'); };
+  try {
+    assert(b === undefined && a.conn.view.v === VERSION, 'the room does not say which version it plays');
+    await refused(await guest('2.17'), /reload the page/i);                 // an older tab
+    await refused(await guest('2.17', c => { const q = c.queue.bind(c); c.queue = (to, m) => { if (m.t === 'join') delete m.v; q(to, m); }; }), /reload the page/i);   // 2.17 itself, which sends no version
+    await refused(await guest('99.1'), /host/i);                            // a newer one
+    // a host from before versions were checked lets everyone in and says nothing: the newer player turns back
+    const q = a.conn.queue.bind(a.conn); a.conn.queue = (to, m) => q(to, m.t === 'welcome' ? { ...m, v: undefined } : m);
+    await refused(await guest(), /host/i);
+    a.conn.queue = q;
+    const c = await guest(); await until(() => got(c, m => m.t === 'welcome'), 3000, 'the same version to be let in');
+    // someone who drops out of a match and comes back with a newer version cannot rejoin it
+    a.conn.send({ t: 'ready', on: true }); c.conn.send({ t: 'ready', on: true }); await sleep(150); a.conn.send({ t: 'start' });
+    await until(() => a.session && c.session, 3000, 'the match to start');
+    const d = await onlinePlayer(rt); all.push(d); d.conn.version = '99.1'; d.conn.send({ t: 'join', code, token: c.pid, name: 'G' });
+    await until(() => got(d, m => m.t === 'error'), 3000, 'the rejoin to be refused'); assert(/rejoin/i.test(got(d, m => m.t === 'error').msg) && !d.session, 'a newer version rejoined an older match');
+    return code;
+  } finally { for (const p of all) p.conn.close(); }
+});
+
+await check('the version is the same in the game, package.json and the changelog', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version, log = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8').match(/^## (?:Warbox )?(\d+(?:\.\d+)+)/m);
+  assert(VERSION === pkg && log && log[1] === pkg, `the game says ${VERSION}, package.json ${pkg}, the changelog ${log && log[1]}`);
+  return pkg;
+});
+
 await check('online rooms: a dropped player rejoins from a snapshot sent in pieces', async () => {
   Object.assign(NET, { quiet: 300, lost: 1500, part: 4000 });
   const rt = new FakeRealtime({ delay: () => 25 });
@@ -1087,6 +1118,36 @@ await check('online rooms: a dropped player rejoins from a snapshot sent in piec
     assert(checksum(st) === checksum(b2.session.state), 'the rejoined match differs from the room\'s');
     return `snapshot in ${sent} pieces, back in step at turn ${b2.session.state.tick}`;
   } finally { for (const p of [a, b, b2]) if (p) p.conn.close(); Object.assign(NET, timing); }
+});
+
+await check('(air) online rooms: planes fly the same on every screen, and a player can rejoin while they are in the air', async () => {
+  Object.assign(NET, { quiet: 300, lost: 1500, part: 4000 });
+  const rt = new FakeRealtime({ delay: () => 25 }), { ps: [a, b], code } = await onlineRoom(rt, '1v1', 2);
+  // both games start the match with the same Airfields and planes in place
+  const prep = p => p.conn.on(m => { if (m.t === 'start') airfields(p.session.state); }); prep(a); prep(b);
+  let b2;
+  try {
+    a.conn.send({ t: 'ready', on: true }); b.conn.send({ t: 'ready', on: true }); await sleep(150); a.conn.send({ t: 'start' });
+    await until(() => a.session && b.session, 3000, 'the match to start');
+    const fly = () => { for (const [p, me] of [[a, 1], [b2 || b, 2]]) { const st = p.session.state, foe = st.map.regions[st.squads.find(q => q.air && q.n !== me).home], mine = st.squads.filter(q => q.air && q.n === me && q.st === 'park' && !q.arm);
+      if (mine.length) p.session.send({ type: 'order', squads: mine.map(q => q.id), x: foe.cx, y: foe.cy, mode: 'attack' }); } };
+    const up = p => p.session.state.squads.filter(q => q.air && q.st !== 'park').length; let most = 0;
+    for (let k = 0; k < 8; k++) { fly(); await playFor([a, b], 500); most = Math.max(most, Math.min(up(a), up(b))); }
+    assert(most >= 2, 'the planes never flew on both screens');
+    // the drop comes just after a plane has taken off, so it is still flying when the room notices
+    const off = () => a.session.state.squads.some(q => q.air && q.st === 'out' && q.up > 0 && q.up < 12);
+    for (let k = 0; k < 150 && !off(); k++) { if (k % 5 === 0) fly(); await playFor([a, b], 60); }
+    b.ws.kill();
+    await until(() => { a.session.update(1000 / 60); return got(a, m => m.t === 'paused'); }, 4000, 'the room to notice the drop');
+    b2 = await onlinePlayer(rt); b2.conn.send({ t: 'join', code, token: b.pid, name: 'P2' });
+    await until(() => b2.session && !b2.session.waiting, 5000, 'the snapshot');
+    const aloft = up(b2), t0 = b2.session.state.tick;
+    for (let k = 0; k < 8; k++) { fly(); await playFor([a, b2], 500); }
+    assert(b2.session.state.tick > t0 + 40 && b2.session.state.squads.filter(q => q.air).length, 'the match did not go on');
+    assert(![a, b, b2].some(p => got(p, m => m.t === 'desync')), 'the players fell out of sync');
+    assert(aloft > 0, 'no plane was in the air at the rejoin');
+    return `${aloft} planes in the air at the rejoin, turn ${t0}`;
+  } finally { Object.assign(NET, timing); for (const p of [a, b, b2]) if (p) p.conn.close(); }
 });
 
 await check('online rooms: the next player runs the room when the host goes silent', async () => {
