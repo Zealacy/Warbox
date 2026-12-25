@@ -10,7 +10,7 @@ export const LENGTH = t, LAMP_ON = CUTS[9].at;
 export const ACTS = { night: [1, 2, 3, 4, 5, 6, 7, 8, 9], lamp: [10, 11, 12, 13] };
 // What picture and sound must agree on, in seconds from the first frame
 export const HITS = {
-  flare: 1, whistle: 13.5, burst: [18.5, 20], slam: 22.5, tankGun: 23.5, planes: [24.5, 25.5, 26.5], guns: [28, 29, 30], shell: CUTS[8].at, slow: 32,
+  flare: 1, signal: 13.5, burst: [18.5, 20], slam: 22.5, tankGun: 23.5, planes: [24.5, 25.5, 26.5], guns: [28, 29, 30], shell: CUTS[8].at, slow: 32,
   steps: [32.8, 33.7, 34.5, 35.2], lamp: LAMP_ON, drop: 37, wobble: 50.5, tip: 51.5, bomb: 26.4, lightning: 45, thunder: 45.75, tik: 52, title: 54,
 };
 export function shotAt(time) { let c = CUTS[0]; for (const q of CUTS) if (time >= q.at) c = q; return { ...c, u: Math.max(0, time - c.at) }; }

@@ -4,7 +4,7 @@ import { STANCE, STRIDE, footAt, legs } from '../src/cinema/walk.js';
 import { cooked, recipe } from '../src/render3d/recipes.js';
 import { ACTS, BEAT, CUTS, HITS, LAMP_ON, LENGTH, STEPS, canRejoin, canStart, framed, follow, haveSeen, markSeen, pace, shotAt, wantsFilm } from '../src/cinema/cuts.js';
 import { Store } from '../src/render3d/store.js';
-import { Score, TOYS, WAR, score, tune } from '../src/cinema/score.js';
+import { Band, Score, TOYS, WAR, score, tune } from '../src/cinema/score.js';
 import { Audio } from '../src/audio/audio.js';
 import { SHOTS, lean, title } from '../src/cinema/shots.js';
 import { Film, lensOf, moments } from '../src/cinema/film.js';
@@ -154,12 +154,20 @@ export async function cinemaChecks(check, assert) {
 
   await check('every blow in the picture is heard when it is seen', () => {
     const L = score(), when = w => L.filter(e => e[1] === w).map(e => e[0]), on = (w, times) => { const have = when(w); for (const t of [times].flat()) assert(have.some(h => Math.abs(h - t) < 1e-6), `no ${w} at ${t}, only at ${have.slice(0, 5)}`); };
-    on('flare', HITS.flare); on('whistle', HITS.whistle); on('burst', HITS.burst); on('slam', HITS.slam); on('tank gun', HITS.tankGun); on('gun', HITS.guns); on('shell', HITS.shell); on('footstep', HITS.steps); on('lamp', HITS.lamp); on('it all drops', HITS.drop); on('wobble', HITS.wobble); on('tik', HITS.tik); on('title', HITS.title); on('bomb falls', HITS.bomb); on('thunder', HITS.thunder);
+    on('flare', HITS.flare); on('signal', HITS.signal); on('burst', HITS.burst); on('slam', HITS.slam); on('tank gun', HITS.tankGun); on('gun', HITS.guns); on('shell', HITS.shell); on('footstep', HITS.steps); on('lamp', HITS.lamp); on('it all drops', HITS.drop); on('wobble', HITS.wobble); on('tik', HITS.tik); on('title', HITS.title); on('bomb falls', HITS.bomb); on('thunder', HITS.thunder);
     assert(L.every((e, i) => e[0] >= 0 && e[0] < LENGTH && (!i || e[0] >= L[i - 1][0])), 'out of order or outside the film'); assert(!L.some(e => e[0] > HITS.slow && e[0] < HITS.lamp - 0.5 && !['footstep', 'debris slows'].includes(e[1])), 'something breaks the silence before the lamp'); return `${L.length} sounds`;
   });
 
+  // On a phone's small speaker the low notes drop out and these are all that is left.
+  await check('nothing in the film chirps: only the music plays high notes', () => {
+    const wrong = new Map(), b = Object.assign(Object.create(Band.prototype), { c: { currentTime: 0 }, mus: 'music', snd: 'sound', gain: () => ({ gain: { value: 0, setValueAtTime() {}, linearRampToValueAtTime() {} } }), swell: { gain: { setValueAtTime() {}, linearRampToValueAtTime() {} } } }); let cue = ''; const no = why => wrong.set(cue, why);
+    b.voice = (type, f0, f1, t, d, v, o = {}) => { if (o.bus !== b.mus && Math.max(f0, f1) > 500) no(`a note at ${Math.round(Math.max(f0, f1))} Hz`); };
+    b.air = (t, d, f0, f1, v, o = {}) => { if (o.bus === b.mus) return; const top = Math.max(f0, f1), q = o.type ? 0 : o.q ?? 0.8; if (top > 1000 && q > 1.2) no(`noise that whistles at ${top} Hz`); if (top > 1000 && o.beat > 2) no(`trembling at ${o.beat} a second, ${top} Hz`); if (d < 0.2 && q > 1 && Math.max(f0 / f1, f1 / f0) > 1.5) no(`noise that slides from ${Math.round(f0)} to ${Math.round(f1)} Hz`); };
+    for (const [t, what, play] of score()) { cue = what; play(b, t); } assert(!wrong.size, [...wrong].map(([k, v]) => `${k}: ${v}`).join('; '));
+  });
+
   await check('the bomb is heard falling until the first gun, and thunder follows its lightning', () => {
-    assert(HITS.bomb > HITS.planes[2] - 0.5 && HITS.bomb < HITS.guns[0] - 1, 'the whistle does not lead into the first gun'); assert(shotAt(HITS.bomb).n === 7, 'the bomb falls in another shot'); assert(HITS.lightning > LAMP_ON && HITS.thunder > HITS.lightning && HITS.thunder - HITS.lightning < 2, 'thunder without its lightning');
+    assert(HITS.bomb > HITS.planes[2] - 0.5 && HITS.bomb < HITS.guns[0] - 1, 'the fall does not lead into the first gun'); assert(shotAt(HITS.bomb).n === 7, 'the bomb falls in another shot'); assert(HITS.lightning > LAMP_ON && HITS.thunder > HITS.lightning && HITS.thunder - HITS.lightning < 2, 'thunder without its lightning');
   });
 
   await check('the last picture of the film is the title screen seen by its own camera', () => {

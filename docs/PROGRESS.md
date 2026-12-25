@@ -304,6 +304,11 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - [x] `npm test` passes (101 checks), 23 of them new since 2.18; the one-file build (1,783 KB) plays the film from `file://`
 - [ ] Frame rate on a real graphics card and a real phone: not tested, since the test machine draws WebGL in software
 
+## Warbox 2.19.2 (no chirps in the film)
+- [x] The owner heard "weird chirpy sound effects". Each of the film's 52 kinds of sound was recorded alone and measured: 15 were high notes, most of them sliding or trilling. They are gone or remade as noise and low taps, and the tune is untouched
+- [x] Compared before and after on a spectrogram of the whole film, and in loudness shot by shot (within 1 dB, apart from the drum roll that replaces the whistle)
+- [x] `npm test` adds 1 check, 105 in all
+
 ## Warbox 2.19.1 (film sound on phones, a new way in)
 - [x] The owner heard no sound. Tried with real taps under Chrome's rule and Safari's (read from WebKit's source): both ways into the film make sound. What was left is the iPhone's silent switch, which mutes a page that only uses Web Audio; the film now asks for the rules of a video
 - [x] The light switch is replaced by the film's first picture, waiting; no black wait before the first shot

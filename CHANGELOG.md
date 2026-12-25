@@ -2,6 +2,10 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.19.2: no more chirping (December 2026)
+
+The high, chirpy noises are gone from the opening film: the bullets that zipped past, the trilling whistle before the attack, the squeaking tank tracks, the ticking clock and the ringing after the big shell. The attack now starts on a roll of drums. The bombs come down as a rush of air, and the toys land on the table with a dull knock.
+
 ## Warbox 2.19.1: straight to the front (December 2026)
 
 The opening film is heard on an iPhone set to silent, as a video would be. It used to be muted there along with the rest of the game, which still keeps quiet on a silent phone. Sound also comes back after a phone call has cut it off.
