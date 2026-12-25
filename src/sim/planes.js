@@ -1,7 +1,7 @@
 // Aircraft: squads of one plane that live at an Airfield. A sortie goes out, makes one attack and comes home to rearm.
 // Planes are left out of the grid the troops use (units.js: buildGrid), so nothing on the ground sees them: they take and
 // hold no land, block nobody and are no target for swords, siege guns or splash. What does shoot at them (Ranged squads,
-// towers, patrol ships) asks overhead() below; fighters look through state._air, the planes that are off the ground.
+// towers, patrol ships) asks overhead() in units.js; fighters look through state._air, the planes that are off the ground.
 //
 //   sq.home      the region whose Airfield it flies from
 //   sq.st        'park' on the ground, 'out' on its way to attack, 'back' on its way home
@@ -12,7 +12,6 @@
 //   order.tgt    the enemy squad it is after; -1: whatever it finds at order.gx/gy
 import { ROLES, AIR, COUNTER, TOWN_SPOTS, PLANE_STANDS, PROJECTILE_BY_AGE, PROJECTILE_SPEED, TICK_RATE, DT } from '../config.js';
 import { hostile, nationAge, statMult, spawnSquad } from './units.js';
-import { recruitCost, canAfford, pay, feed, nameOf } from './world.js';
 
 export const isPlane = role => !!(ROLES[role] && ROLES[role].air);
 const FIELD = 'airfield';
@@ -109,7 +108,7 @@ function elsewhere(state, sq, s, hooks) {
       if (d < bd) { bd = d; best = R; }
     }
     if (best) { sq.home = best.id; sq.slot = freeStand(state, best.id, sq); return true; }
-    feed(state, sq.n, `${nameOf(state, sq.n)} has no Airfield for a plane in the air. It crashed.`, 'warn');
+    hooks.stranded(state, sq);
   }
   s.hp = 0;
   hooks.event(state, { type: 'die', x: sq.x, y: sq.y, n: sq.n, role: sq.role, face: s.face, age: nationAge(state, sq.n), by: -1, ground: sq.st === 'park' });
@@ -119,7 +118,7 @@ function elsewhere(state, sq, s, hooks) {
 function parked(state, sq, s, hooks) {
   const at = stand(state, sq.home, sq.slot); sq.x = at.x; sq.y = at.y; sq.fx = 0; sq.fy = 1;
   if (sq.arm > 0) sq.arm--;
-  if ((state.tick + sq.id) % TICK_RATE === 0 && s.hp < s.mhp) mend(state, sq, s, hooks);
+  if ((state.tick + sq.id) % TICK_RATE === 0 && s.hp < s.mhp) hooks.mendPlane(state, sq, s);
   if (sq.arm > 0) return;
   const o = sq.order;
   if (o.kind === 'idle' && sq.role === 'fighter' && (state.tick + sq.id) % 5 === 0) scramble(state, sq);
@@ -136,13 +135,6 @@ function parked(state, sq, s, hooks) {
 function launch(state, sq, to) {
   const dx = to.x - sq.x, dy = to.y - sq.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
   sq.fx = dx / d; sq.fy = dy / d; sq.st = 'out'; sq.up = 0; sq.wait = 0;
-}
-function mend(state, sq, s, hooks) {
-  const N = state.nations[sq.n], F = AIR.repair, part = Math.min(F.rate, 1 - s.hp / s.mhp), c = recruitCost(state, sq.n, sq.role);
-  for (const k in c) c[k] *= part * F.costShare;
-  if (!canAfford(N, c)) return;
-  pay(N, c); s.hp = Math.min(s.mhp, s.hp + s.mhp * part);
-  hooks.event(state, { type: 'repair', n: sq.n, sq: sq.id, x: sq.x, y: sq.y });
 }
 
 // Parked fighters meet enemy planes that come near, no more of them than it takes to bring each one down.
@@ -262,23 +254,4 @@ function hunt(state, sq, s, hooks) {
   const d = dist(sq, o.gx, o.gy);
   if (d < 4 && ++sq.wait > AIR.loiter * TICK_RATE) { done(sq, false); return; }
   if (d < 2.2) fly(state, sq, sq.x + sq.fx - sq.fy, sq.y + sq.fy + sq.fx); else fly(state, sq, o.gx, o.gy);   // round in a circle
-}
-
-// ------------------------------------------------------------ fire from below
-// The hostile plane in the air nearest (x, y) within r, or null.
-export function overhead(state, n, x, y, r) {
-  let best = null, bd = r * r;
-  for (const sq of state._air) {
-    if (!sq._m.length || !hostile(state, n, sq.n)) continue;
-    const d = (sq.x - x) * (sq.x - x) + (sq.y - y) * (sq.y - y);
-    if (d < bd && sq._m[0].hp > 0) { bd = d; best = sq._m[0]; }
-  }
-  return best;
-}
-// One shot at a plane: `by` is a key of AIR.flak, and the hit takes that share of the plane's full health.
-export function shootUp(state, n, by, x, y, t, hooks, more = {}) {
-  const age = nationAge(state, n), role = by === 'patrol' ? 'patrol' : 'ranged', kind = PROJECTILE_BY_AGE.ranged[age], d = dist(t, x, y);
-  state.projectiles.push({ id: state.nextId++, kind, n, role, x0: x, y0: y - (more.high || 0.35), tx: t.x, ty: t.y, t: 0, dur: Math.max(2, Math.round(d / PROJECTILE_SPEED[kind] * TICK_RATE)),
-    tgt: t.id, b: -1, dmg: t.mhp * AIR.flak[by].hit, splash: 0, flak: 1 });
-  hooks.event(state, { type: 'fire', n, role, kind, x, y: y - (more.high ? 1 : 0), tx: t.x, ty: t.y, age, up: true, ...(more.tower ? { tower: true } : {}) });
 }

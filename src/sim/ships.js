@@ -8,8 +8,7 @@
 //   order.tgt    the one enemy squad it goes for, or with order.esc the boat it escorts.
 //   order.hold   waits without chasing anything.
 import { ROLES, SHIPS, BLOCKADE, PATHING, AIR, TICK_RATE, DT } from '../config.js';
-import { hostile, nationAge, attack, foesOf, eachNear, sail } from './units.js';
-import { overhead, shootUp } from './planes.js';
+import { hostile, nationAge, attack, foesOf, eachNear, sail, overhead, shootUp } from './units.js';
 
 export const isShip = role => !!(ROLES[role] && ROLES[role].ship);
 const speedOf = (state, sq) => SHIPS.speed[sq.role][nationAge(state, sq.n)] * DT;

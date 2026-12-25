@@ -13,18 +13,23 @@ const read = f => fs.readFileSync(f, 'utf8');
 const IMPORT_RE = /^import\s+(?:\{([^}]*)\}\s+from\s+)?['"](\.[^'"]+)['"];?[ \t]*$/gm;
 const DYNAMIC_RE = /\bimport\(\s*['"](\.[^'"]+)['"]\s*\)/g;
 
-// everything a file needs, in the order it has to run
-function needs(entry) {
-  const order = [], seen = new Set();
+// Everything a file needs, in the order it has to run. Two files that import each other have no such order: a browser copes
+// with that, but in one file the first would find nothing where the second should be.
+export function needs(entry, root = ROOT) {
+  const order = [], seen = new Set(), open = [];
   const visit = file => {
     if (seen.has(file)) return;
-    seen.add(file);
+    seen.add(file); open.push(file);
     const src = read(file);
-    for (const m of src.matchAll(IMPORT_RE)) visit(path.resolve(path.dirname(file), m[2]));
+    for (const m of src.matchAll(IMPORT_RE)) {
+      const to = path.resolve(path.dirname(file), m[2]), k = open.indexOf(to);
+      if (k >= 0) throw new Error(`These files import each other in a circle: ${[...open.slice(k), to].map(f => path.relative(root, f).split(path.sep).join('/')).join(' > ')}`);
+      visit(to);
+    }
     for (const m of src.matchAll(DYNAMIC_RE)) visit(path.resolve(path.dirname(file), m[1]));
-    order.push(file);
+    open.pop(); order.push(file);
   };
-  visit(path.join(ROOT, entry)); return order;
+  visit(path.resolve(root, entry)); return order;
 }
 
 function transform(file) {
@@ -40,16 +45,19 @@ function transform(file) {
   return `__m[${JSON.stringify(rel(file))}] = (() => {\n${src}\nreturn { ${names.join(', ')} };\n})();\n`;
 }
 
-const order = needs('src/main.js');
-const bundle = files => `(() => {\n'use strict';\nconst __m = {};\n${files.map(transform).join('\n')}\n})();`.replace(/<\/script/gi, '<\\/script');
-const js = bundle(order), worker = bundle(needs('src/render3d/worker.js'));   // the worker that makes the models travels in the page as text
-let html = read(path.join(ROOT, 'index.html'));
-const css = read(path.join(ROOT, 'styles/game.css'));
-const CSS_TAG = '<link rel="stylesheet" href="styles/game.css">', JS_TAG = '<script type="module" src="src/main.js"></script>';
-if (!html.includes(CSS_TAG) || !html.includes(JS_TAG)) throw new Error('index.html changed shape; update tools/build.mjs');
-html = html.replace(CSS_TAG, () => `<style>\n${css}\n</style>`);
-html = html.replace(JS_TAG, () => `<script type="text/plain" id="sculptor">\n${worker}\n</script>\n<script>\n${js}\n</script>`);
-fs.mkdirSync(path.join(ROOT, 'dist'), { recursive: true });
-const out = path.join(ROOT, 'dist/Warbox.html');
-fs.writeFileSync(out, html);
-console.log(`Built ${rel(out)}: ${order.length} modules, ${(html.length / 1024).toFixed(0)} KB`);
+export function build(out) {
+  const order = needs('src/main.js');
+  const bundle = files => `(() => {\n'use strict';\nconst __m = {};\n${files.map(transform).join('\n')}\n})();`.replace(/<\/script/gi, '<\\/script');
+  const js = bundle(order), worker = bundle(needs('src/render3d/worker.js'));   // the worker that makes the models travels in the page as text
+  let html = read(path.join(ROOT, 'index.html'));
+  const css = read(path.join(ROOT, 'styles/game.css'));
+  const CSS_TAG = '<link rel="stylesheet" href="styles/game.css">', JS_TAG = '<script type="module" src="src/main.js"></script>';
+  if (!html.includes(CSS_TAG) || !html.includes(JS_TAG)) throw new Error('index.html changed shape; update tools/build.mjs');
+  html = html.replace(CSS_TAG, () => `<style>\n${css}\n</style>`);
+  html = html.replace(JS_TAG, () => `<script type="text/plain" id="sculptor">\n${worker}\n</script>\n<script>\n${js}\n</script>`);
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, html);
+  return `Built ${rel(out)}: ${order.length} modules, ${(html.length / 1024).toFixed(0)} KB`;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) console.log(build(path.join(ROOT, 'dist/Warbox.html')));

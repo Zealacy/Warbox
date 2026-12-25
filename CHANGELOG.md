@@ -2,6 +2,22 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.18: planes on wires (December 2026)
+
+From the Industrial Age a region can hold an Airfield, which builds two kinds of plane and has room for three. They start as biplanes and become jets in the Modern Age. A plane flies out, attacks once and comes home to rearm. It can only be sent so far, which a dashed ring on the map shows, and it can't take or hold land.
+
+Fighters hit nothing but planes, and take off by themselves when enemy planes come near their Airfield. Bombers drop one bomb that hits a small area: it destroys most of a Siege unit, half a patrol ship or a third of a gunship, and hurts every squad in a crowd. A single Line squad loses about a quarter, and walls are barely marked. Ranged squads of every age, forts, capitals and patrol ships fire at planes, and an Archer is as good at it as a Fire Team. When a town falls, the planes parked there are lost, and those in the air need another Airfield with room or they crash.
+
+The planes are toys like everything else. Each hangs from two threads, leans into its turns and throws a shadow on the table. When one is shot down the threads snap, and it tumbles onto the board and lies there for a while. The Classic board has them too.
+
+Click or tap a plane, or its Airfield, then an enemy. Keys 7 and 8 build a Fighter and a Bomber, I builds an Airfield, X selects every plane and H brings them home. The new plane count at the top selects them all on a phone. Q still selects only the army.
+
+Rivals build planes on every difficulty and answer yours with Fighters and Ranged squads. Easy rivals start later and fly less often. In test duels between equal AIs, the side that never built a plane won 205 of 416, and the side that put everything into planes won 74 of 288. The first nation with an Airfield won no more often than it did on the same maps in 2.17, and matches take as long as before.
+
+Players in an online room must now have the same version of Warbox. Until now an old tab could join a newer game and fall out of step; now it is asked to reload the page. Saves from earlier versions still load.
+
+Pressing a button in a panel no longer fails now and then because the panel redrew under your finger.
+
 ## Warbox 2.17: real toys on a real table (December 2026)
 
 The whole game has a new look: a war fought with toys on a tabletop, photographed up close. Soldiers are moulded plastic on small bases, with seam lines, painted webbing, scuffs and dust. Vehicles, cannon and boats are built from painted wood and die-cast metal, with screws, rivets and wheels that turn. The land is felt and packing paper glued to thick card, hills are cork, mountains are crumpled brown paper, and the sea is blue cellophane taped to the box. Borders are lengths of wool held down with map pins.

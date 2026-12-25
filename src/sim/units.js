@@ -4,7 +4,6 @@ import { ROLES, COUNTER, AGES, TICK_RATE, DT, TERRAIN_SPEED, TERRAIN_DEFENCE, HI
   PROJECTILE_SPEED, PROJECTILE_BY_AGE, DAMAGE_JITTER, LEASH, ROUT_AT, ROUT_SPEED, REFORM_TIME, FORT, KEEP, BANDITS, PATHING, NATION_SLOTS, BOATS, SHIPS, BLOCKADE } from '../config.js';
 import { next } from '../core/rng.js';
 import { DOCTRINE, AIR } from '../config.js';
-import { overhead, shootUp } from './planes.js';
 import { hasDoc, militiaHp, squadSize, moveMult, perk } from './ages.js';
 
 const CELL = 2;
@@ -908,6 +907,25 @@ export function attack(state, s, t, b, d, hooks) {
     else hooks.damageStructure(state, b.region, dmg * (R.vsBuilding || 1), s.n);
     hooks.event(state, { type: 'melee', x: t ? t.x : b.x, y: t ? t.y : b.y, n: s.n, role: s.role, age: nationAge(state, s.n) });
   }
+}
+
+// ------------------------------------------------------------ fire at planes
+// The hostile plane in the air nearest (x, y) within r, or null.
+export function overhead(state, n, x, y, r) {
+  let best = null, bd = r * r;
+  for (const sq of state._air) {
+    if (!sq._m.length || !hostile(state, n, sq.n)) continue;
+    const d = (sq.x - x) * (sq.x - x) + (sq.y - y) * (sq.y - y);
+    if (d < bd && sq._m[0].hp > 0) { bd = d; best = sq._m[0]; }
+  }
+  return best;
+}
+// One shot at a plane: `by` is a key of AIR.flak, and the hit takes that share of the plane's full health.
+export function shootUp(state, n, by, x, y, t, hooks, more = {}) {
+  const age = nationAge(state, n), role = by === 'patrol' ? 'patrol' : 'ranged', kind = PROJECTILE_BY_AGE.ranged[age], d = Math.sqrt((t.x - x) * (t.x - x) + (t.y - y) * (t.y - y));
+  state.projectiles.push({ id: state.nextId++, kind, n, role, x0: x, y0: y - (more.high || 0.35), tx: t.x, ty: t.y, t: 0, dur: Math.max(2, Math.round(d / PROJECTILE_SPEED[kind] * TICK_RATE)),
+    tgt: t.id, b: -1, dmg: t.mhp * AIR.flak[by].hit, splash: 0, flak: 1 });
+  hooks.event(state, { type: 'fire', n, role, kind, x, y: y - (more.high ? 1 : 0), tx: t.x, ty: t.y, age, up: true, ...(more.tower ? { tower: true } : {}) });
 }
 
 export function damage(state, t, amount, src, hooks) {

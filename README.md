@@ -23,15 +23,18 @@ New players should start with **Tutorial** on the title screen. It is a short gu
 | Select a squad | Click its flag. Shift-click adds more; drag a box to select several |
 | Select your whole army | **Q** |
 | Select all your ships | **V** |
+| Select all your planes | **X** |
 | Attack-move | Right-click the map. Squads fight anything hostile on the way |
 | March without stopping | Ctrl + right-click |
 | Hold position | **H** |
 | Claim a region | Click it, then **C** |
 | Develop a town (grow it now) | Click it, then **E** |
-| Build | Click your region, then **B** Barracks, **F** Fort, **K** Market, **O** Farm, **L** Lumber Mill, **G** Workshop or **P** Harbour (coast only) |
+| Build | Click your region, then **B** Barracks, **F** Fort, **K** Market, **O** Farm, **L** Lumber Mill, **G** Workshop, **P** Harbour (coast only) or **I** Airfield (from the Industrial Age) |
 | Recruit | **1** Line, **2** Ranged, **3** Shock, **4** Siege (at the selected town, or your capital) |
 | Build a warship | **5** Patrol ship, **6** Gunship (at a Harbour) |
+| Build a plane | **7** Fighter, **8** Bomber (at an Airfield) |
 | Sail, attack, escort | With ships selected, right-click water, an enemy, or your own troop boat |
+| Send planes, bring them home | With planes selected, right-click an enemy inside the ring; **H** brings them home |
 | Advance an age | **T** |
 | Trade a surplus | Click a resource at the top: 100 of it buys 50 of another |
 | Rally flag for new squads | **R**, then click |
@@ -42,9 +45,9 @@ New players should start with **Tutorial** on the title screen. It is a short gu
 
 Every button that cannot be used says why when you hover over it (or tap it).
 
-**On a phone or tablet:** tap a flag to select a squad, tap the map to send it, tap the army count at the top to select every squad, or the ship count for every ship, drag to move and pinch to zoom. The close button on a panel deselects.
+**On a phone or tablet:** tap a flag to select a squad, tap the map to send it, tap the army count at the top to select every squad, the ship count for every ship or the plane count for every plane, drag to move and pinch to zoom. The close button on a panel deselects.
 
-**Counters:** Line beats Shock, Shock beats Ranged and Siege, Ranged beats Line, and Siege wrecks walls. At sea, patrol ships beat gunships for the same price; forts and Siege units near the coast beat both.
+**Counters:** Line beats Shock, Shock beats Ranged and Siege, Ranged beats Line, and Siege wrecks walls. At sea, patrol ships beat gunships for the same price; forts and Siege units near the coast beat both. In the air, Fighters beat Bombers, and Ranged squads, forts and patrol ships shoot down either.
 
 **Buildings:** most regions hold one building. A few contested regions in the middle of the map or between nations hold two, and bandit strongholds (one to three per map) hold three. Farms, Lumber Mills and Markets add food, wood and gold. Their output grows as you develop the town, and is half as much again on land that already yields that resource.
 
@@ -55,6 +58,10 @@ Every button that cannot be used says why when you hover over it (or tap it).
 ![Blue ironclads guarding two paddle steamers trade fire with red frigates under puffs of cotton wool smoke](docs/screenshots/warships.jpg)
 
 **Blockades:** a warship waiting off an enemy harbour closes it after two seconds. The harbour earns nothing, and nobody can board or land there until the ship is driven off. Damaged ships repair off your own harbours.
+
+**Airfields and planes:** from the Industrial Age a region can hold an Airfield, which builds planes and holds three. Planes can't take or hold land. A plane flies out, attacks once and comes home to rearm, and it can only be sent so far from its Airfield (the ring on the map shows how far). **Fighters** hit nothing but planes, and take off by themselves when enemy planes come near. **Bombers** drop one bomb that hits a small area. It destroys most of a Siege unit, half a patrol ship or a third of a gunship, and hurts every squad in a crowd, but a single Line squad loses about a quarter and a wall is barely marked. Ranged squads of every age, forts, capitals and patrol ships fire at planes. If a town falls, the planes parked there are lost, and those in the air need another Airfield with room or they crash.
+
+![Two green biplanes hang from their threads over the red Airfield at Oakwood while a red bomber sets off for the green guns](docs/screenshots/planes.jpg)
 
 **Maps:** Continent, Highlands, Twin Rivers, and Archipelago, where every nation starts on its own island. Sizes run from Small (20 regions, up to 4 nations) through Medium and Large to Huge (about 116 regions, up to 8 nations).
 
@@ -91,6 +98,8 @@ Multiplayer works wherever the game runs: on GitHub Pages, from the one-file bui
 
 Each team's half of the map is an exact mirror of the other. A player who drops can rejoin from the title screen with **Multiplayer**, then **Rejoin**, and the match pauses for up to 45 seconds while they reconnect. After that, an AI takes over their nation in 2v2 and hands it back when they return; in 1v1 the absent player concedes. If the player who created the room drops or leaves, the next player in slot order takes the room over and the match carries on. A rematch is one click on the end screen.
 
+Everyone in a room needs the same version of Warbox. Anyone with a different one is told which side has to reload the page.
+
 ### How it is hosted
 
 Rooms run on [Supabase Realtime](https://supabase.com/docs/guides/realtime), on a free Supabase project set up for Warbox. Everyone in a room joins one broadcast channel named after its code, and the room itself (`src/net/relay.js`) runs in the browser of the player who created it. The project's address and its publishable key are in `src/net/cloud.js`; a publishable key is meant to be shipped in web pages, and the project stores nothing but one row the lobby reads so the free project counts as in use.
@@ -124,7 +133,7 @@ A map's code holds what its maker chose: the terrain, the towns, the nations and
 | Command | What it does |
 | --- | --- |
 | `npm start` | Serves the game on port 8080, with rooms for local network play |
-| `npm test` | Determinism, map symmetry, save/load in mid-battle, eight nations on Large and Huge maps, AI-vs-AI, warships (sailing, blockades, shelling, forts, repairs, saves, AIs at sea), custom maps (export and import, hostile codes, mirror mode, saves, online play), network playout, online rooms (against a stand-in for Supabase) and server checks |
+| `npm test` | Determinism, map symmetry, save/load in mid-battle, eight nations on Large and Huge maps, AI-vs-AI, warships (sailing, blockades, shelling, forts, repairs, saves, AIs at sea), aircraft (sorties, anti-aircraft fire, dogfights, bombs, saves, AIs with planes), custom maps (export and import, hostile codes, mirror mode, saves, online play), network playout, online rooms (against a stand-in for Supabase) and server checks, and the one-file build |
 | `npm run build` | One-file offline build in `dist/Warbox.html` (no dependencies) |
 | `node tests/ai_match.mjs <seed> <size> <minutes>` | One headless four-AI match with a timeline |
 | `node tests/mp_fairness.mjs <games> <1v1/2v2> <personality>` | Mirrored AI duels: win rates per side and match lengths |

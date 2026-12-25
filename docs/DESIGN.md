@@ -14,7 +14,7 @@ The world is a hand-made diorama in a wooden box, and your nation is an army of 
    - **Wood** buys expansion, buildings and siege.
    - **Gold** recruits soldiers and buys the next age.
    - A surplus can be **traded** (100 for 50, for 65 from the Gunpowder Age), so lopsided land is never a dead end, but the right land is always better.
-3. **Build** one structure per region (two on a few contested regions, three on bandit strongholds): a **Barracks** (recruit here), a **Fort** (towers, blocks capture), a **Farm**, **Lumber Mill** or **Market** (food, wood or gold, growing with the town and half as much again on matching land), a **Workshop** (siege) or a **Harbour** (on the coast: squads sail from it to any beach, boats fetch squads off the beaches of islands without one, and land across a strait becomes claimable). Where you put each one is the strategy.
+3. **Build** one structure per region (two on a few contested regions, three on bandit strongholds): a **Barracks** (recruit here), a **Fort** (towers, blocks capture), a **Farm**, **Lumber Mill** or **Market** (food, wood or gold, growing with the town and half as much again on matching land), a **Workshop** (siege) or a **Harbour** (on the coast: squads sail from it to any beach, boats fetch squads off the beaches of islands without one, and land across a strait becomes claimable) or, from the Industrial Age, an **Airfield** (planes). Where you put each one is the strategy.
 4. **Fight** with squads of 2 to 14 toys in four roles: Line beats Shock, Shock beats Ranged and Siege, Ranged beats Line, and Siege breaks forts and capitals. Right-click a place to send them; they fight on their own. Beaten squads run home, and barracks refill them (from the Industrial Age, anywhere in your own land).
 5. **Advance** an age (Medieval → Gunpowder → Industrial → Modern). Each age changes how your nation runs (see Ages below), units grow a little stronger and change look, and you pick one of three doctrines: one for attack, one for defence, one for the economy. What you pick decides what the next age offers (see Doctrines below).
 6. **Win** by taking every rival capital (Conquest) or holding 65% of the map for 45 seconds (Domination). Late in a match the pressure rises, so stalemates break and every match ends.
@@ -92,6 +92,29 @@ Before 2.16 whoever crossed first usually got across, because only shooters on l
 - **Escorts stay put.** A ship told to escort never leaves its boat to chase, and troops in a boat with a friendly warship beside it take a quarter of the damage. On a long crossing past one patrol ship, no one gets through alone and most of a squad does with two escorts.
 
 **The AI at sea** (`src/sim/ai_navy.js`, numbers in `AI_NAVY`). The sea matters to an AI when a rival it might fight has its capital on another island. Then a share of what its forces cost goes into ships: a fifth at peace, half at war. On a map with one landmass it builds none, unless enemy ships shell its coast. Each time it thinks, its ships take the first job that fits: go home to repair, drive off ships near its towns, close the best enemy harbour they can stand up to (a third of the patrol ships, and they stay there), hunt troop boats, escort its own boats (up to half the patrol ships), shell the town its army is about to land at, join a blockade, or go home. A landing waits up to 45 seconds for the gunships to start firing, then eight more.
+
+## Aircraft (since 2.18)
+
+Planes give the late ages something new without giving the match to whoever gets there first. They support an army; they never replace one.
+
+- **Planes are squads of one**, like ships, and use the same selection, orders and projectiles. `src/sim/planes.js` holds what differs. They stay out of the grid that troops search for targets, so nothing on the ground can fight, block or count them, and they can't capture or defend a town.
+- **One order, one attack.** A plane flies out, attacks once, comes home and rearms (8 seconds for a Fighter, 12 for a Bomber). So a plane is worth what its bomb destroys, and a player chooses targets one at a time.
+- **An Airfield is a real cost.** It takes a building slot, holds three planes and sets how far they can go (20 tiles, 28 for jets). If the town falls the parked planes are lost, so an Airfield near the front is a risk.
+- **Anti-aircraft fire is the same in every age.** Each hit takes a share of a plane's full health: 0.9% from a Ranged soldier, 8% from a tower, 9% from a patrol ship. A nation still in the Medieval Age can shoot down a jet, so the first Airfield is an advantage it has to work for.
+- **Bombs punish crowds and heavy kit.** The bomb falls for 0.7 seconds and hits 1.5 tiles around where it lands. The counter table does the rest: 2.6 times the damage to Siege units, 3.5 to patrol ships, 5 to gunships, 0.6 to foot soldiers and to walls.
+- **Fighters defend by themselves.** Parked Fighters take off when enemy planes come within 13 tiles, so nobody has to watch the sky.
+
+**The AI in the air** (`src/sim/ai_air.js`, numbers in `AI_AIR` and `DIFFICULTY`). It wants 50 soldiers before its first Airfield and before each plane, and a fifth of what its forces cost in planes at war. Each time it thinks, it scores every enemy in reach by what one bomb would destroy there, less what the guns on the way would cost it, and sends nothing if no target is worth a bomb. Enemy planes make it want Fighters, more Ranged squads and fewer Siege units. Easy waits longer between flights and for its first Airfield.
+
+**Balance against 2.17.** The four-AI sets were played on the same maps in both versions. In the duels two equal AIs play each map twice, swapping sides. Normal difficulty unless it says otherwise.
+
+| Test | Result |
+|---|---|
+| Duels where one side never builds planes (416: Continent and Archipelago, starting in the Industrial or Modern Age, plus Easy and Hard) | That side won 205 (49%; 44% to 53% in each set) |
+| Duels where one side puts everything it can into planes (288) | That side won 74 (26%) |
+| Four AIs: wins of the first nation with an Airfield (156 matches) | 78 (50%); the same nations on the same maps won 86 (55%) without planes |
+| Four AIs on Medium: wins of the first nation in the Industrial Age | 37% (43% in 2.17) |
+| Median length, four AIs: Normal, Hard, Easy, Archipelago | 8.2 → 8.3, 7.4 → 7.3, 10.6 → 10.4 and 10.4 → 10.7 minutes |
 
 ## Art direction (since 2.17): real toys, photographed
 

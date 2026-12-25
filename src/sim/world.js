@@ -2,16 +2,25 @@
 // Also provides the hooks the unit simulation calls into.
 import { TICK_RATE, DT, ROLES, ALL_ROLES, RECRUIT, REINFORCE, AGES, DOCTRINES, DOCTRINE, START_RES, CAPITAL_INCOME, REGION_YIELD, RICH_MULT,
   LEVEL_MULT, ECON, ECON_YIELD, OVEREXTEND_GOLD, CLAIM, STARVE, BUILDINGS, FORT, KEEP, CAPTURE,
-  MILITIA, BANDITS, TOTAL_WAR, DOMINATION, MATCH_LIMIT, PROJECTILE_BY_AGE, PROJECTILE_SPEED, AGE_DISCOUNT, WALL_REPAIR, DEVELOP, NATION_SLOTS, HARBOUR_YIELD, ALLIANCE, SHIPS } from '../config.js';
-import { hostile, atWar, spawnSquad, addSoldier, orderSquads, countNear, nearestHostile, freeSlot, unitHp, blockaded } from './units.js';
+  MILITIA, BANDITS, TOTAL_WAR, DOMINATION, MATCH_LIMIT, PROJECTILE_BY_AGE, PROJECTILE_SPEED, AGE_DISCOUNT, WALL_REPAIR, DEVELOP, NATION_SLOTS, HARBOUR_YIELD, ALLIANCE, SHIPS, AIR } from '../config.js';
+import { hostile, atWar, spawnSquad, addSoldier, orderSquads, countNear, nearestHostile, freeSlot, unitHp, blockaded, overhead, shootUp } from './units.js';
 import { isShip, orderShips, nearestShip, tickBlockades } from './ships.js';
-import { isPlane, basePlane, overhead, shootUp } from './planes.js';
+import { isPlane, basePlane } from './planes.js';
 import { perk, hasDoc, maxLevel, growTicks, wallScale, towerOf, siegeRangeMult, buildingYieldMult, incomeMult, upkeepMult, freeRegions,
   militiaSize, militiaCooldown, fieldRefill, squadSize, recruitDocMult, buildDocMult, homeDefence, wallDamageMult, wallCover,
   tradeGoods, fieldRefillTime } from './ages.js';
 
 export const hooks = {
   event(state, e) { state.events.push(e); },
+  // a second of repairs to a parked plane, for part of its price
+  mendPlane(state, sq, s) {
+    const N = state.nations[sq.n], F = AIR.repair, part = Math.min(F.rate, 1 - s.hp / s.mhp), c = recruitCost(state, sq.n, sq.role);
+    for (const k in c) c[k] *= part * F.costShare;
+    if (!canAfford(N, c)) return;
+    pay(N, c); s.hp = Math.min(s.mhp, s.hp + s.mhp * part);
+    hooks.event(state, { type: 'repair', n: sq.n, sq: sq.id, x: sq.x, y: sq.y });
+  },
+  stranded(state, sq) { feed(state, sq.n, `${nameOf(state, sq.n)} has no Airfield for a plane in the air. It crashed.`, 'warn'); },
   // Siege that outranges the towers (AGE_PERKS.siegeRange) also starts on the walls from that far out.
   structureTarget(state, sq) {
     const R = regionAtPoint(state, sq.x, sq.y, 1), reach = ROLES[sq.role].range * hooks.rangeMult(state, sq);

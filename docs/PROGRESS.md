@@ -277,6 +277,20 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - [x] Browser (Chromium via Playwright): real mouse, keyboard and touch input at 1280 × 800 and on a phone size, a two-player match between the new board and Classic, the graphics setting, a lost graphics context, the map maker, and the one-file build (1,410 KB) from `file://`; no page errors
 - [ ] Frame rate on a real graphics card, a real phone, Safari and Firefox: not tested, since the test machine draws WebGL in software
 
+## Warbox 2.18 (planes on wires)
+- [x] Airfields and two planes with a biplane and a jet each: sorties, rearming, range, Fighters that take off by themselves, anti-aircraft fire that is equal in every age, bombs with splash, planes lost or moved when their Airfield falls (`src/sim/planes.js`; numbers in `ROLES`, `COUNTER`, `RECRUIT`, `BUILDINGS` and `AIR`)
+- [x] AI builds, uses and answers planes on every difficulty (`src/sim/ai_air.js`)
+- [x] Both boards: planes on threads that lean into turns, shadows, bombs, crashes with snapped threads, an Airfield for each age, the range ring. A place name under a plane turns faint
+- [x] Mouse, keyboard and touch: keys 7, 8, I, X and H, the plane count at the top, planes on the minimap, sounds, How to play, age card
+- [x] Online rooms take only players with the version of whoever made the room, checked against the published 2.17 in a live room both ways round. The version is in `src/config.js` as well as `package.json`; a test keeps the two and the changelog the same
+- [x] Saves are version 7; version 6 and older ones load. Matches play out move for move as in 2.17 until the first Airfield goes up (eight AI matches on four map types)
+- [x] Balance against 2.17: see DESIGN.md, Aircraft
+- [x] Speed: eight Hard AIs on Huge take 4.07 ms a tick on average (4.02 in 2.17) with up to 43 planes; Large 2.04 (2.04)
+- [x] `npm test` adds 17 checks, 77 in all: 14 for aircraft, one of them an online match with a rejoin while planes are in the air, and one each for rooms with mixed versions, the version number and the one-file build
+- [x] The one-file build stops with a message when two files import each other. The first plane code did, and its one-file game opened as a blank page; with the files untangled, eight whole matches replay exactly as before
+- [x] Browser (Chromium via Playwright): planes picked, sent, brought home and built with a real mouse and with fingers on a phone size; four AI air wars drawn from start to finish on Classic, Low, Medium and High without an error; the one-file build (1,556 KB) from `file://`
+- [ ] Frame rate with planes on a real graphics card or phone: not tested, since the test machine draws WebGL in software
+
 ## Verification log
 - `npm test`: determinism, save/load continuation, mirror symmetry (18 maps), command validation (including trade), a four-AI match, an AI duel, the playout buffer under network jitter, and the server's turn and sanitizing logic.
 - Fairness, mirrored AI duels: 80 1v1 games before the economy changes (slot 1 won 41, slot 2 won 39; east side 43, west 37). After the trade and economy changes: 1v1 11 to 9 (median 12.3 min), 2v2 9 to 7 (median 9.7 min).

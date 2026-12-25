@@ -1,9 +1,10 @@
 // npm test: the checks that must always hold. Takes about a minute and a half.
-//   determinism · save/load · fair mirrored maps · custom maps · command validation · ages and doctrines · AI matches · network playout · online rooms · multiplayer server
+//   determinism · save/load · fair mirrored maps · custom maps · command validation · ages and doctrines · AI matches · network playout · online rooms · multiplayer server · one-file build
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
+import os from 'node:os';
 import { createMatch, step } from '../src/sim/sim.js';
 import { serialize, deserialize, checksum, STATE_VERSION } from '../src/sim/state.js';
 import { mirrorsOf } from '../src/sim/regions.js';
@@ -22,6 +23,7 @@ import { looksOf, rankOf } from '../src/client/profile.js';
 import { mapChecks } from './maps.mjs';
 import { shipChecks } from './ships.mjs';
 import { planeChecks, airfields } from './planes.mjs';
+import { build, needs } from '../tools/build.mjs';
 import { generateMap } from '../src/sim/mapgen.js';
 import { Draft } from '../src/editor/draft.js';
 import { encodeMap } from '../src/sim/mapcode.js';
@@ -1088,6 +1090,24 @@ await check('the version is the same in the game, package.json and the changelog
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version, log = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8').match(/^## (?:Warbox )?(\d+(?:\.\d+)+)/m);
   assert(VERSION === pkg && log && log[1] === pkg, `the game says ${VERSION}, package.json ${pkg}, the changelog ${log && log[1]}`);
   return pkg;
+});
+
+// In one file every module runs once, in order, so two that import each other would leave a blank page.
+await check('the one-file game builds, and no module in it is used before it has run', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'warbox-build-'));
+  try {
+    const put = (name, text) => fs.writeFileSync(path.join(dir, name), text);
+    put('a.js', "import { b } from './b.js';\nexport const a = 1;\n"); put('b.js', "import { a } from './a.js';\nexport const b = 2;\n");
+    let why = null; try { needs('a.js', dir); } catch (e) { why = e.message; }
+    assert(why && /a\.js.*b\.js/.test(why), `two modules that import each other were built anyway (${why})`);
+    const out = path.join(dir, 'Warbox.html'); build(out);
+    const ran = new Set(), text = fs.readFileSync(out, 'utf8'); let uses = 0;
+    for (const m of text.matchAll(/^const \{[^}]*\} = __m\["([^"]+)"\];|^__m\["([^"]+)"\] = |^const __m = \{\};/gm)) {
+      if (m[1]) { uses++; assert(ran.has(m[1]), `${m[1]} is used before it has run`); } else if (m[2]) ran.add(m[2]); else ran.clear();
+    }
+    assert(uses > 100, `only ${uses} imports found in the built file`);
+    return `${uses} imports in order`;
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 await check('online rooms: a dropped player rejoins from a snapshot sent in pieces', async () => {
