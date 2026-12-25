@@ -2,6 +2,12 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.19.1: straight to the front (December 2026)
+
+The opening film is heard on an iPhone set to silent, as a video would be. It used to be muted there along with the rest of the game, which still keeps quiet on a silent phone. Sound also comes back after a phone call has cut it off.
+
+The light switch at the start is gone. The film now opens on the dark battlefield, lit by gunfire over the horizon, with one button to start it. It runs on from that very picture, so there is no black screen while it loads, and a replay no longer flips a switch by itself.
+
 ## Warbox 2.19: lights out (December 2026)
 
 The first time you open Warbox, a 56-second film plays before the title screen. It starts in the middle of a night battle and ends on the title, with the map in the same place when the game takes over. Nothing in it is a video: the game's own toy board draws it live, with its own cameras, lighting, slow motion and models, so it is as sharp as your screen.

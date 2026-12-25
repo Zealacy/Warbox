@@ -26,8 +26,7 @@ class App {
     this.audio = new Audio(this.settings);
     this.game = null; this.editor = null;
     this.autosaveAt = 0;
-    window.addEventListener('pointerdown', () => this.audio.unlock(), { once: false });
-    window.addEventListener('keydown', () => this.audio.unlock());
+    this.audio.listen(window);
     const first = wantsFilm({ hash: location.hash, search: location.search, seen: haveSeen(), rejoin: canRejoin(), toys: true });
     this.showTitle(first ? FILM_BOARD.seed : undefined); if (first) this.openFilm();
     window.addEventListener('hashchange', () => this.openLink()); this.openLink();

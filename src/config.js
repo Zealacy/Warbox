@@ -1,7 +1,7 @@
 // Every balance number in Warbox lives here.
 // Times are in seconds and rates are per second unless a name says otherwise; the simulation converts to ticks.
 
-export const VERSION = '2.19';          // the same as in package.json; players in an online room must all have the same one
+export const VERSION = '2.19.1';          // the same as in package.json; players in an online room must all have the same one
 export const TICK_RATE = 20;            // simulation steps per second
 export const DT = 1 / TICK_RATE;
 

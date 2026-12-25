@@ -4,10 +4,20 @@ import { STANCE, STRIDE, footAt, legs } from '../src/cinema/walk.js';
 import { cooked, recipe } from '../src/render3d/recipes.js';
 import { ACTS, BEAT, CUTS, HITS, LAMP_ON, LENGTH, STEPS, canRejoin, canStart, framed, follow, haveSeen, markSeen, pace, shotAt, wantsFilm } from '../src/cinema/cuts.js';
 import { Store } from '../src/render3d/store.js';
-import { TOYS, WAR, score, tune } from '../src/cinema/score.js';
+import { Score, TOYS, WAR, score, tune } from '../src/cinema/score.js';
+import { Audio } from '../src/audio/audio.js';
 import { SHOTS, lean, title } from '../src/cinema/shots.js';
 import { Film, lensOf, moments } from '../src/cinema/film.js';
 import { height as clayHeight } from '../src/cinema/clay.js';
+
+// As much of a browser's sound as the game asks for. Like Safari, it stays silent until it is asked to start inside a finished tap, a click or a key press.
+function speakers() {
+  const knob = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {}, cancelScheduledValues() {} }), hand = { ok: false };
+  const node = () => { const n = { connect: to => to, disconnect() {}, start() {}, stop() {} }; for (const k of ['gain', 'frequency', 'Q', 'pan', 'detune', 'playbackRate', 'threshold', 'knee', 'ratio', 'attack', 'release']) n[k] = knob(); return n; };
+  class Context { constructor() { this.state = hand.ok ? 'running' : 'suspended'; this.currentTime = 0; this.sampleRate = 8000; this.destination = node(); } createBuffer(c, n) { return { getChannelData: () => new Float32Array(n) }; } resume() { if (hand.ok) this.state = 'running'; return Promise.resolve(); } suspend() { this.state = 'suspended'; return Promise.resolve(); } }
+  for (const k of ['Gain', 'DynamicsCompressor', 'WaveShaper', 'Convolver', 'BufferSource', 'Oscillator', 'BiquadFilter', 'StereoPanner']) Context.prototype['create' + k] = node;
+  return { Context, hand };
+}
 
 export async function cinemaChecks(check, assert) {
   await check('the film plays on a first visit only, and a link skips it', () => {
@@ -37,6 +47,24 @@ export async function cinemaChecks(check, assert) {
     try { assert(!canRejoin(1e9), 'nothing to rejoin'); text = JSON.stringify({ code: 'ABCD', at: 1e9 - 6e4 }); assert(canRejoin(1e9), 'a match a minute old was forgotten'); assert(!canRejoin(1e9 + 6e5), 'an old match still blocks the film'); text = '{'; assert(!canRejoin(1e9), 'a broken note blocks the film'); } finally { globalThis.localStorage = real; }
   });
 
+  await check('a finished tap wakes the sound on a phone, also after a call has cut it off', () => {
+    const { Context, hand } = speakers(), page = new EventTarget(), real = globalThis.window; globalThis.window = { AudioContext: Context }; const a = new Audio({}); let inner = 0; page.addEventListener('click', () => inner++);
+    const tap = () => { page.dispatchEvent(new Event('pointerdown')); hand.ok = true; page.dispatchEvent(new Event('click')); hand.ok = false; };   // only the end of a touch counts for Safari
+    try {
+      a.listen(page); tap(); assert(a.ctx && a.ctx.state === 'running', `after a tap the sound is ${a.ctx && a.ctx.state}`);
+      a.ctx.state = 'interrupted'; tap(); assert(a.ctx.state === 'running', 'after a phone call it stayed silent'); assert(inner === 2, 'the taps were swallowed');
+    } finally { clearInterval(a.timer); globalThis.window = real; }
+  });
+
+  await check('a phone set to silent plays the film aloud like a video, and only the film', async () => {
+    const { Context, hand } = speakers(), real = globalThis.window, had = Object.getOwnPropertyDescriptor(navigator, 'audioSession'), session = { type: 'auto' }; globalThis.window = { AudioContext: Context }; Object.defineProperty(navigator, 'audioSession', { value: session, configurable: true }); const a = new Audio({});
+    try {
+      hand.ok = true; a.unlock(); assert(session.type === 'auto', 'the whole game ignores the silent switch'); const s = new Score(a); assert(session.type === 'playback', `the film is ${session.type}, which a silent phone mutes`);
+      s.stop(0.01); await new Promise(r => setTimeout(r, 400)); assert(session.type === 'auto', 'the game after the film ignores the silent switch');
+      delete navigator.audioSession; new Score(a).stop(0);
+    } finally { clearInterval(a.timer); globalThis.window = real; if (had) Object.defineProperty(navigator, 'audioSession', had); else delete navigator.audioSession; }
+  });
+
   await check('the cut: thirteen shots, under a minute, every cut on the beat', () => {
     assert(CUTS.length === 13, `${CUTS.length} shots`); assert(LENGTH < 60 && LENGTH > 40, `${LENGTH} s long`); let t = 0;
     for (const c of CUTS) { assert(c.at === t, `shot ${c.n} starts at ${c.at}, not ${t}`); assert(c.d >= 2, `shot ${c.n} is too short to read`); assert(Number.isInteger(c.at / BEAT), `shot ${c.n} is off the beat`); t += c.d; }
@@ -61,6 +89,15 @@ export async function cinemaChecks(check, assert) {
     let s = 0; for (let k = 0; k < 9; k++) s = pace(s, 30); assert(s > 0, 'a film at 33 pictures a second was left alone on a fast step');
   });
 
+  await check('the film runs on from the picture it waits on, and that picture can be read', () => {
+    for (const asp of [2.39, 0.46]) for (const t of [3, 7.7, 20.1]) {
+      const wait = SHOTS[1].frame(0, asp, t), go = SHOTS[1].frame(1 / 60, asp, t + 1 / 60); assert(wait.fade === undefined || wait.fade === 1, 'it starts from black');
+      for (const k of ['eye', 'aim']) assert(Math.hypot(...wait[k].map((v, i) => v - go[k][i])) < 0.004, `the camera's ${k} jumps when the film starts`); assert(Math.abs(wait.fov - go.fov) < 0.05, 'the lens jumps');
+    }
+    let top = 0, dark = 0; for (let t = 0; t < 30; t += 0.05) { const f = SHOTS[1].frame(0, 2.39, t), far = f.lamps.filter(l => l.at[1] > 14).reduce((s, l) => s + Math.max(...l.col), 0); top = Math.max(top, far); if (far < 60) dark++; }
+    assert(top > 120, `the guns on the horizon light nothing (${top.toFixed(0)})`); assert(dark > 200, 'they never stop flashing');
+  });
+
   await check('every model the film uses can be made', () => {
     const bad = []; let points = 0; for (const name in FILM) try {
       const R = recipe('film.' + name), m = cooked('film.' + name, R.levels - 1); points += m.verts; if (!m.count || m.pos.some(v => !Number.isFinite(v)) || m.idx.some(i => i >= m.verts)) bad.push(name + ' is broken');
@@ -76,8 +113,9 @@ export async function cinemaChecks(check, assert) {
   });
 
   await check('every shot can be played from start to finish, wide and upright', () => {
-    assert(SHOTS.length === CUTS.length + 1, `${SHOTS.length} shots drawn for a cut of ${CUTS.length} and the wall switch`); const bad = new Set(); let most = 0;
-    for (const s of SHOTS) for (const asp of [2.39, 0.46]) {
+    assert(!SHOTS[0] && SHOTS.length === CUTS.length + 1, `${SHOTS.length - 1} shots drawn for a cut of ${CUTS.length}`); const bad = new Set(); let most = 0;
+    for (const s of SHOTS.slice(1)) for (const u of [0, 1]) { const f = s.frame(u, 2.39); assert([...f.eye, ...f.aim].every(Number.isFinite), `shot ${s.n} has no camera when it is asked for its models`); }
+    for (const s of SHOTS.slice(1)) for (const asp of [2.39, 0.46]) {
       let n = 0; const seen = (k, m) => { n++; try { recipe(k); } catch { bad.add(`shot ${s.n} asks for ${k}`); } if (!m.every(Number.isFinite)) bad.add(`shot ${s.n} puts ${k} nowhere`); }, put = (k, at) => seen(k, at); put.on = (k, m) => seen(k, [...m]);
       s.still(put, s.frame(0, asp, 0)); const still = n; for (let i = 0; i <= 40; i++) {
         const u = s.d * i / 40, t = s.n ? CUTS[s.n - 1].at + u : u, f = s.frame(u, asp, t); n = 0; s.live(put, u, t); most = Math.max(most, n);

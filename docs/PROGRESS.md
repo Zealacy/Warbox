@@ -304,6 +304,12 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - [x] `npm test` passes (101 checks), 23 of them new since 2.18; the one-file build (1,783 KB) plays the film from `file://`
 - [ ] Frame rate on a real graphics card and a real phone: not tested, since the test machine draws WebGL in software
 
+## Warbox 2.19.1 (film sound on phones, a new way in)
+- [x] The owner heard no sound. Tried with real taps under Chrome's rule and Safari's (read from WebKit's source): both ways into the film make sound. What was left is the iPhone's silent switch, which mutes a page that only uses Web Audio; the film now asks for the rules of a video
+- [x] The light switch is replaced by the film's first picture, waiting; no black wait before the first shot
+- [x] `npm test` adds 3 checks, 104 in all
+- [ ] Heard on a real iPhone set to silent: not tested, there is none here
+
 ## Verification log
 - `npm test`: determinism, save/load continuation, mirror symmetry (18 maps), command validation (including trade), a four-AI match, an AI duel, the playout buffer under network jitter, and the server's turn and sanitizing logic.
 - Fairness, mirrored AI duels: 80 1v1 games before the economy changes (slot 1 won 41, slot 2 won 39; east side 43, west 37). After the trade and economy changes: 1v1 11 to 9 (median 12.3 min), 2v2 9 to 7 (median 9.7 min).

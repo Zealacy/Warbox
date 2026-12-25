@@ -133,14 +133,14 @@ export function score() {
 // ------------------------------------------------------------------ playing it with the picture
 export class Score {
   constructor(audio) {
-    this.c = audio.ctx || null; this.list = score(); this.next = 0; if (!this.c) return;
-    this.band = new Band(this.c, this.c.destination, audio.muted ? 0 : min(1.3, audio.settings.music * 1.9), audio.muted ? 0 : min(1.2, audio.settings.sfx * 1.15));
+    this.audio = audio; audio.loud(true, this); this.c = audio.ctx || null; this.list = score(); this.next = 0; if (!this.c) return;
+    this.band = new Band(this.c, this.c.destination, audio.muted ? 0 : min(1.3, audio.settings.music * 1.9), audio.muted ? 0 : min(1.2, audio.settings.sfx * 1.15)); this.band.swell.gain.value = 0.6;
   }
   get on() { return !!this.c && this.c.state === 'running'; }
-  // the switch, then rain on the window and a clock until the film begins
-  flip() { if (!this.c) return; const t = this.c.currentTime + 0.05; this.band.click(t, 0.95); this.band.voice('sine', 4300, 4250, t + 0.04, 0.4, 0.03, { echo: this.band.room }); this.wet = this.band.rain(t + 0.15, 40, 0.05); this.tock = t + 1; this.beats = 0; }
-  waiting() { if (!this.on || this.t0 !== undefined) return; while (this.tock < this.c.currentTime + 0.3) { this.band.tick(this.tock, 0.16, this.beats++ % 2); this.tock += 1; } }
-  start() { if (!this.c) return; const t = this.c.currentTime; this.t0 = t + 0.15; this.synced = this.on; if (this.wet) { this.wet.gain.cancelScheduledValues(t); this.wet.gain.setTargetAtTime(0, t, 0.5); } }
+  // the picture stands still until the film is ready: wind, and guns a long way off
+  wake() { if (!this.c) return; const t = this.c.currentTime + 0.05; this.wind = this.band.air(t, 40, 420, 300, 0.075, { a: 0.9, r: 3, q: 0.7, beat: 0.23, deep: 0.5, wet: 0.1 }); this.gun = t + 0.7; }
+  waiting() { if (!this.on || this.t0 !== undefined) return; if (this.gun < this.c.currentTime + 0.3) { this.band.far(max(this.gun, this.c.currentTime), 0.18 + 0.16 * random(), random() * 1.4 - 0.7); this.gun = this.c.currentTime + 1.2 + 2.2 * random(); } }
+  start() { if (!this.c) return; const t = this.c.currentTime; this.t0 = t + 0.15; this.synced = this.on; if (this.wind) { this.wind.gain.cancelScheduledValues(t); this.wind.gain.setTargetAtTime(0, t, 0.8); } }
   // seconds of the film heard so far, or null without sound
   time() { if (!this.on || this.t0 === undefined || !this.synced) return null; return this.c.currentTime - this.t0 - min(0.25, this.c.outputLatency || this.c.baseLatency || 0); }
   tend(T, ahead = 0.6) {
@@ -148,5 +148,5 @@ export class Score {
     while (this.next < this.list.length && this.list[this.next][0] < now + ahead) { const [t, , play] = this.list[this.next++]; if (t > now - 0.05) play(this.band, this.t0 + t); }
   }
   pause(hidden) { if (!this.c) return; if (hidden) this.c.suspend(); else this.c.resume(); }
-  stop(d) { if (!this.c) return; const t = this.c.currentTime, b = this.band; if (this.c.state === 'suspended') this.c.resume(); b.all.gain.setValueAtTime(0.6, t); b.all.gain.linearRampToValueAtTime(0, t + d); b.silence(t + d + 0.05); this.next = this.list.length; setTimeout(() => b.all.disconnect(), d * 1000 + 300); }
+  stop(d) { setTimeout(() => this.audio.loud(false, this), d * 1000 + 300); if (!this.c) return; const t = this.c.currentTime, b = this.band; if (this.c.state === 'suspended') this.c.resume(); b.all.gain.setValueAtTime(0.6, t); b.all.gain.linearRampToValueAtTime(0, t + d); b.silence(t + d + 0.05); this.next = this.list.length; setTimeout(() => b.all.disconnect(), d * 1000 + 300); }
 }

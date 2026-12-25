@@ -501,10 +501,11 @@ body.film #board, body.film #hud, body.film #screens, body.film .tip { visibilit
 body.film #view { opacity: 0; background: #000; } body.film.film-on #view { opacity: 1; }
 body.film.film-title #screens { visibility: visible; } body.film.film-title .film-ui { display: none; }
 .film-ui { position: fixed; inset: 0; z-index: 45; cursor: default; }
-.film-go { position: absolute; right: calc(var(--side, 0px) + 11vw); top: 50%; font-size: 24px; padding: 16px 28px 17px; animation: film-in .6s .5s both; }
+.film-go { position: absolute; left: 50%; bottom: max(var(--bar, 0px) + 9vh, env(safe-area-inset-bottom) + 90px); transform: translateX(-50%); display: flex; align-items: center; gap: 11px; white-space: nowrap; font-size: 24px; padding: 15px 28px 16px 22px; animation: film-in .6s 1.2s both; }
+.film-go:hover { transform: translateX(-50%) translateY(-1px); }
 .film-go[hidden] { display: none; }
 .film-skip { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); min-width: 68px; min-height: 46px; padding: 0 16px; border: 0; background: none; cursor: pointer; font: 600 17px/1 var(--font); color: #fff; opacity: .62; text-shadow: 0 1px 4px #000, 0 0 12px rgba(0, 0, 0, .8); }
-.film-skip:hover, .film-skip:focus-visible { opacity: 1; } .film-go:focus-visible, .film-skip:focus-visible, .replay:focus-visible { outline: 3px solid var(--sky); outline-offset: 3px; } .film-go:focus:not(:focus-visible) { outline: 1.5px solid rgba(42, 33, 26, .26); outline-offset: -5px; }
+.film-skip:hover, .film-skip:focus-visible { opacity: 1; } .film-go:focus-visible, .film-skip:focus-visible, .replay:focus-visible { outline: 3px solid var(--sky); outline-offset: 3px; }
 .film-last { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 30; pointer-events: none; transition: opacity .5s ease-in; }
 @keyframes film-in { from { opacity: 0; } }
 /* and the title comes down onto the table in its last seconds */
@@ -512,7 +513,6 @@ body.film.film-title #screens { visibility: visible; } body.film.film-title .fil
 .film-title .logo .blk { animation: film-drop .42s cubic-bezier(.5, 0, .9, .6) both; }
 .film-title .logo .blk:nth-child(2) { animation-delay: .07s; } .film-title .logo .blk:nth-child(3) { animation-delay: .14s; } .film-title .logo .blk:nth-child(4) { animation-delay: .21s; } .film-title .logo .blk:nth-child(5) { animation-delay: .28s; } .film-title .logo .blk:nth-child(6) { animation-delay: .35s; }
 .film-title .splash, .film-title .menu, .film-title .rank-wrap { animation: film-in .8s 1s both; }
-@media (max-aspect-ratio: 1/1) { .film-go { right: auto; top: auto; left: 50%; bottom: max(15vh, calc(env(safe-area-inset-bottom) + 90px)); transform: translateX(-50%); } .film-go:hover { transform: translateX(-50%) translateY(-1px); } }
 
 @media (prefers-reduced-motion: reduce) {
   .film-title .logo .blk { animation: film-in .4s both; }

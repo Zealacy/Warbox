@@ -31,8 +31,14 @@ export class Audio {
     this.arr = 0; this.wantArr = 0; this.pressure = 0; this.motif = null;
   }
 
+  // A browser stays silent until the player does something. On a phone Safari counts only the end of a tap, and it cuts the sound off for a call.
+  listen(page) { for (const e of ['pointerdown', 'keydown', 'click']) page.addEventListener(e, () => this.unlock(), true); }
+  // A phone set to silent mutes games but not videos. `by` is the film while it plays; the game itself stays muted there.
+  loud(on, by) {
+    if (!on && this.by !== by) return; this.by = on ? by : null; const s = globalThis.navigator && navigator.audioSession; if (s) s.type = on ? 'playback' : 'auto';
+  }
   unlock() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    if (this.ctx) { if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') this.ctx.resume().catch(() => {}); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     const c = this.ctx = new AC();
     this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 1;
