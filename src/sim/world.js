@@ -5,6 +5,7 @@ import { TICK_RATE, DT, ROLES, ALL_ROLES, RECRUIT, REINFORCE, AGES, DOCTRINES, D
   MILITIA, BANDITS, TOTAL_WAR, DOMINATION, MATCH_LIMIT, PROJECTILE_BY_AGE, PROJECTILE_SPEED, AGE_DISCOUNT, WALL_REPAIR, DEVELOP, NATION_SLOTS, HARBOUR_YIELD, ALLIANCE, SHIPS } from '../config.js';
 import { hostile, atWar, spawnSquad, addSoldier, orderSquads, countNear, nearestHostile, freeSlot, unitHp, blockaded } from './units.js';
 import { isShip, orderShips, nearestShip, tickBlockades } from './ships.js';
+import { isPlane, basePlane, overhead, shootUp } from './planes.js';
 import { perk, hasDoc, maxLevel, growTicks, wallScale, towerOf, siegeRangeMult, buildingYieldMult, incomeMult, upkeepMult, freeRegions,
   militiaSize, militiaCooldown, fieldRefill, squadSize, recruitDocMult, buildDocMult, homeDefence, wallDamageMult, wallCover,
   tradeGoods, fieldRefillTime } from './ages.js';
@@ -72,7 +73,7 @@ export const hooks = {
     const victim = state.nations[t.n]; if (victim) victim.stats.losses = (victim.stats.losses || 0) + 1;
     if (src && src.n !== undefined && state.nations[src.n]) { const K = state.nations[src.n]; K.stats.kills = (K.stats.kills || 0) + 1; }
     if (t.n === 0 && src && src.n > 0) state._lastBanditKiller = src.n;
-    const R = regionAtPoint(state, t.x, t.y, 0); if (R) R.fight = state.tick;
+    const R = isPlane(t.role) ? null : regionAtPoint(state, t.x, t.y, 0); if (R) R.fight = state.tick;
   },
   squadLost(state, sq) {
     if (sq.bandit && sq.camp >= 0) {
@@ -448,11 +449,11 @@ function tickRegion(state, R) {
       R.queue.shift();
       const w = state.map.w, ship = isShip(q.role);   // a ship is launched at the dock
       const at = ship ? { x: (M.dock % w) + 0.5, y: (M.dock - (M.dock % w)) / w + 0.5 } : openSpot(state, M, 0.6, 1.6);
-      const sq = spawnSquad(state, R.owner, q.role, at.x, at.y, { home: R.id, fx: 0, fy: towardCentre(state.map, M)[1] });
+      const plane = isPlane(q.role), sq = plane ? basePlane(state, R, q.role) : spawnSquad(state, R.owner, q.role, at.x, at.y, { home: R.id, fx: 0, fy: towardCentre(state.map, M)[1] });
       N.stats.trained++;
       hooks.event(state, { type: 'recruited', n: R.owner, x: ship ? at.x : M.cx, y: ship ? at.y : M.cy, role: q.role, sq: sq.id });
       if (ship) { const to = N.rally && state.path.wet(N.rally.x, N.rally.y) ? N.rally : at; orderShips(state, [sq], to.x, to.y, 'attack'); }
-      else if (N.rally) orderSquads(state, [sq], N.rally.x, N.rally.y, 'attack');
+      else if (N.rally && !plane) orderSquads(state, [sq], N.rally.x, N.rally.y, 'attack');
     }
   }
   // walls repair themselves in peace time
@@ -460,7 +461,9 @@ function tickRegion(state, R) {
   // towers
   if (R.hp > 0 && (R.capital || has(R, 'fort'))) {
     const spec = towerOf(state, R.owner, R.capital);
+    const up = R.towerCd > 0 || !state._air.length ? null : overhead(state, R.owner, M.cx, M.cy, spec.range);   // planes first: they are soon gone
     if (R.towerCd > 0) R.towerCd--;
+    else if (up) { R.towerCd = Math.round(spec.cd * TICK_RATE / spec.towers); shootUp(state, R.owner, 'tower', M.cx, M.cy, up, hooks, { high: 1.2, tower: true }); }
     else {
       const t = nearestHostile(state, R.owner, M.cx, M.cy, spec.range, null) || nearestShip(state, R.owner, M.cx, M.cy, spec.range + SHIPS.fortReach);
       if (t) {

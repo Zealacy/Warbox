@@ -20,6 +20,7 @@ import { doctrineFit } from '../src/sim/ai_match.js';
 import { looksOf, rankOf } from '../src/client/profile.js';
 import { mapChecks } from './maps.mjs';
 import { shipChecks } from './ships.mjs';
+import { planeChecks } from './planes.mjs';
 import { generateMap } from '../src/sim/mapgen.js';
 import { Draft } from '../src/editor/draft.js';
 import { encodeMap } from '../src/sim/mapcode.js';
@@ -926,6 +927,7 @@ await check('AIs take to the sea on an archipelago', () => {
 });
 
 await shipChecks(check, assert);
+await planeChecks((n, f) => check('(air) ' + n, f), assert);
 
 await check('multiplayer playout absorbs network jitter', () => {
   // Turns leave the server every 50 ms and reach the player 80-120 ms later, in order as over TCP, with a 200 ms

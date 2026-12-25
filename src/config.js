@@ -81,11 +81,17 @@ export const ROLES = {
   // goes for an enemy afloat. vsBoat: damage to troops packed in a boat; boatHits: how many of them each shot hits.
   patrol:  { size: 1, hp: 420,  dmg: 24, reach: 0,   range: 5,   cd: 1.0, speed: 2.8,  acquire: 8,  engage: 9,   radius: 0.6,  spacing: 1.7,  cols: 4, vsBoat: 4.5, boatHits: 4, vsBuilding: 0.4, ship: true },
   gunship: { size: 1, hp: 1000, dmg: 40, reach: 0,   range: 8.5, cd: 3.4, speed: 1.5,  acquire: 9,  engage: 8.5, radius: 0.8,  spacing: 1.9,  cols: 4, vsBoat: 0.5, splash: 1.4, vsBuilding: 3, ship: true },
+  // Planes (air: true) are squads of one that fly from an Airfield (src/sim/planes.js); their speed and reach are in AIR.
+  // dmg: one whole attack, the only one of a sortie. engage: how far a fighter sees another plane.
+  fighter: { size: 1, hp: 110,  dmg: 70, reach: 0,   range: 3,   cd: 1.0, speed: 6,    acquire: 0,  engage: 8,   radius: 0.4,  spacing: 1.2,  cols: 3, air: true },
+  bomber:  { size: 1, hp: 200,  dmg: 60, reach: 0,   range: 0.5, cd: 1.0, speed: 4.5,  acquire: 0,  engage: 4,   radius: 0.5,  spacing: 1.2,  cols: 3, vsBoat: 1, splash: 1.5, vsBuilding: 0.6, air: true },
 };
 export const SHIP_ORDER = ['patrol', 'gunship'];
-export const ALL_ROLES = [...ROLE_ORDER, ...SHIP_ORDER];
+export const AIR_ORDER = ['fighter', 'bomber'];
+export const ALL_ROLES = [...ROLE_ORDER, ...SHIP_ORDER, ...AIR_ORDER];
 // Damage multiplier, attacker role -> defender role. Line beats Shock, Shock beats Ranged and Siege, Ranged beats Line.
 // At sea: for the same price patrol ships beat gunships; Siege on the shore beats both; Ranged squads slowly beat a patrol ship.
+// In the air: fighters hit only planes. Bombs hit everything on the ground or the water; what hits a plane is in AIR.flak.
 export const COUNTER = {
   line:    { line: 1,    ranged: 1.15, shock: 2.3,  siege: 1.8, patrol: 0.2, gunship: 0.2 },   // (no sword reaches a ship)
   ranged:  { line: 1.65, ranged: 1,    shock: 0.5,  siege: 1.2, patrol: 0.35, gunship: 0.2 },
@@ -93,10 +99,13 @@ export const COUNTER = {
   siege:   { line: 1.25, ranged: 1.25, shock: 0.75, siege: 1,   patrol: 1.5, gunship: 4 },
   patrol:  { line: 0.6,  ranged: 0.6,  shock: 0.4,  siege: 0.6, patrol: 1,   gunship: 0.9 },
   gunship: { line: 1,    ranged: 1.1,  shock: 0.7,  siege: 0.6, patrol: 0.9, gunship: 1 },
+  fighter: { fighter: 0.9, bomber: 1.4 },
+  bomber:  { line: 0.6,  ranged: 0.6,  shock: 0.6,  siege: 2.6, patrol: 3.5, gunship: 5 },
 };
-export const PROJECTILE_SPEED = { arrow: 13, bullet: 34, shell: 9, rocket: 14 };
+export const PROJECTILE_SPEED = { arrow: 13, bullet: 34, shell: 9, rocket: 14, bomb: 6 };
 export const PROJECTILE_BY_AGE = { ranged: ['arrow', 'bullet', 'bullet', 'bullet'], siege: ['shell', 'shell', 'shell', 'rocket'],
-  patrol: ['arrow', 'shell', 'shell', 'shell'], gunship: ['shell', 'shell', 'shell', 'shell'] };
+  patrol: ['arrow', 'shell', 'shell', 'shell'], gunship: ['shell', 'shell', 'shell', 'shell'],
+  fighter: ['bullet', 'bullet', 'bullet', 'bullet'], bomber: ['bomb', 'bomb', 'bomb', 'bomb'] };
 export const DAMAGE_JITTER = 0.15;       // +-15% per hit
 export const LEASH = 9;                  // soldiers drift at most this far from their squad while fighting
 export const ROUT_AT = 0.34;             // a squad below this share of its soldiers may break and run
@@ -110,6 +119,8 @@ export const UNIT_NAMES = {
   siege:  ['Catapults', 'Cannons', 'Howitzers', 'Rocket Artillery'],
   patrol:  ['Galley', 'Sloop', 'Torpedo Boat', 'Destroyer'],
   gunship: ['Catapult Ship', 'Frigate', 'Ironclad', 'Battleship'],
+  fighter: ['Biplane', 'Biplane', 'Biplane', 'Jet Fighter'],   // (no planes before the Industrial Age)
+  bomber:  ['Biplane Bomber', 'Biplane Bomber', 'Biplane Bomber', 'Jet Bomber'],
 };
 export const ROLE_INFO = {
   line:   { name: 'Line', key: '1', strong: 'Shock and Siege', weak: 'Ranged', blurb: 'Close-combat infantry that holds its ground.' },
@@ -118,6 +129,8 @@ export const ROLE_INFO = {
   siege:  { name: 'Siege', key: '4', strong: 'Forts and capitals', weak: 'Shock', blurb: 'Long range and splash damage. Needs a Workshop.' },
   patrol:  { name: 'Patrol ship', key: '5', strong: 'troop boats and Gunships', weak: 'Ranged on the shore and forts', blurb: 'Fast. Hunts at sea and blockades harbours.' },
   gunship: { name: 'Gunship', key: '6', strong: 'towns, walls and troops near the coast', weak: 'Patrol ships and Siege', blurb: 'Slow. Shells the shore from out at sea.' },
+  fighter: { name: 'Fighter', key: '7', strong: 'planes', weak: 'Ranged, forts and patrol ships', blurb: 'Hits only planes. Takes off by itself when enemy planes come near its Airfield.' },
+  bomber:  { name: 'Bomber', key: '8', strong: 'Siege, ships and packed troops', weak: 'Fighters, Ranged, forts and patrol ships', blurb: 'Drops one bomb, then flies home to rearm.' },
 };
 
 export const RECRUIT = {
@@ -127,6 +140,8 @@ export const RECRUIT = {
   siege:  { cost: { gold: 70, wood: 80 }, time: 14, upkeep: 0.16 },
   patrol:  { cost: { gold: 75, wood: 40 },   time: 10, upkeep: 0.4 },   // (a ship's whole crew)
   gunship: { cost: { gold: 160, wood: 90 }, time: 20, upkeep: 0.8 },
+  fighter: { cost: { gold: 55, wood: 25 },   time: 10, upkeep: 0.25 },
+  bomber:  { cost: { gold: 90, wood: 40 },   time: 14, upkeep: 0.4 },
 };
 // A squad at a friendly barracks or the capital regains a soldier every `interval` s for 90% of its share of the price.
 // From the Industrial Age a squad anywhere in its own land (and with Supply Lines, anywhere outside a fight) regains one every `field` s.
@@ -154,6 +169,35 @@ export const SHIPS = {
 // nobody boards there or lands within `radius` of it. It ends when no such ship has been there for `lift` seconds.
 // detour: how much longer a route (10 = one plains tile) troops accept to board at a harbour that is open.
 export const BLOCKADE = { radius: 5, set: 2, lift: 3, detour: 600 };
+
+// ---------------------------------------------------------------- aircraft
+// Planes are built at an Airfield from the Industrial Age and fly from it: out, one attack, home, rearm. They are off the
+// ground for everything else: they take and hold no land, block nobody and raise no alarm.
+export const AIR = {
+  age: 2,                // the first age with Airfields and planes
+  perField: 3,           // planes one Airfield can hold, counting those still being built
+  // by age (a nation keeps its planes only from `age` on, so the first two are never used)
+  speed: { fighter: [6, 6, 6, 9], bomber: [4.5, 4.5, 4.5, 7] },   // tiles per second
+  range: [20, 20, 20, 28],   // how far from its Airfield a plane can be sent, in tiles
+  rearm: { fighter: 9, bomber: 15 },   // seconds on the ground after an attack...
+  turnround: 2,          // ...and after coming home without one
+  strip: 0.6,            // seconds between two planes taking off from one Airfield
+  turn: 0.12,            // how quickly a plane swings round, 0 to 1 a tick
+  loiter: 9,             // seconds a fighter circles where it was sent, waiting for enemy planes
+  fuel: 45,              // seconds in the air before a plane goes home whatever happens
+  seek: 4,               // a bomber sent to a place looks this far around it for something to hit
+  drop: 0.7,             // seconds a bomb takes to come down
+  scramble: 13,          // parked fighters take off against enemy planes this close to their Airfield
+  // What shoots at planes, and the share of a plane's full health each hit takes. The same in every age, so Archers are as
+  // good against a jet as a Fire Team is; a jet is only quicker out of their reach. Towers shoot as far as at anything else.
+  flak: { ranged: { range: 6.5, hit: 0.02 }, tower: { hit: 0.08 }, patrol: { range: 6.5, hit: 0.09 } },
+  // parked planes regain `rate` of their health a second for `costShare` of that share of their price
+  repair: { rate: 0.05, costShare: 0.4 },
+};
+// Where a town's buildings stand around its middle, in tiles, when it has more than one (the fourth: a level 4 town's extra
+// slot). Planes park beside their Airfield, so the simulation and both ways of drawing the board share this.
+export const TOWN_SPOTS = [[0, -0.05], [-1.35, 0.35], [1.35, 0.4], [0.05, 1.05]];
+export const PLANE_STANDS = [[-0.62, 0.62], [0.05, 0.78], [0.7, 0.6]];   // around the Airfield's own place
 
 // ---------------------------------------------------------------- ages
 // Each age makes troops and walls stronger (stat), raises recruiting costs (costMult) and changes how a nation runs
@@ -299,6 +343,7 @@ export const BUILDINGS = {
   market:   { name: 'Market',   key: 'K', cost: { wood: 60, gold: 20 }, time: 10, desc: 'Adds Gold: {rate} per second at a level 1 town, more as the town grows, and half as much again on gold land. Best deep inside your land, where towns grow.' },
   workshop: { name: 'Workshop', key: 'G', cost: { wood: 90, gold: 50 }, time: 14, desc: 'Builds Siege units, the best answer to forts and capitals.' },
   harbour:  { name: 'Harbour',  key: 'P', cost: { wood: 90, gold: 30 }, time: 12, coastal: true, desc: 'Your squads can cross water: they board here and land on any beach. Land across the sea becomes claimable. Also brings in {gold} gold and {food} food per second at a level 1 town, more as the town grows. Coast only.' },
+  airfield: { name: 'Airfield', key: 'I', cost: { wood: 110, gold: 90 }, time: 16, age: AIR.age, desc: `Builds Fighters and Bombers, and holds up to ${AIR.perField}. If the town falls, the planes parked here are lost.` },
 };
 // FORT and KEEP (the capital's walls) are set out above the doctrines, which use them.
 export const WALL_REPAIR = 0.015;                 // walls regain 1.5% of their strength per second when no enemy is near

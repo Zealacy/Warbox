@@ -7,7 +7,7 @@ import { Pathing } from './pathing.js';
 import { rebuildIndex } from './units.js';
 import { NATION_SLOTS, AGES, AGE_PERKS, DOCTRINE, ROLES } from '../config.js';
 
-export const STATE_VERSION = 6;
+export const STATE_VERSION = 7;
 
 // `built`: a map that is ready already (the map maker's preview); otherwise it is made from its options.
 export function blankState({ seed, map: mapOpts, mode, settings, built = null }) {
@@ -74,6 +74,7 @@ function migrate(s) {
     s.version = 5;
   }
   if (s.version === 5) s.version = 6;   // v6 (2.16): warships and blockades; nothing in an older save to change
+  if (s.version === 6) s.version = 7;   // v7 (2.18): aircraft; likewise
   for (const u of s.soldiers) { u.stc = u.stc || 0; u.gh = u.gh || 0; }   // 2.5.1: soldiers can slip through friendly troops
   for (const q of s.squads) { q.hitT = q.hitT ?? -999; q.fT = q.fT || 0; q.calm = q.calm || 0; q.foe = q.foe ?? -1; }   // 2.5.1: squads never stand in a fight for ever
   return s;

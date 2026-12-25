@@ -1,8 +1,9 @@
 // Every player and AI action is a command: validated, then applied inside the simulation tick.
 // validate() returns null when allowed, or a sentence saying why not (shown on disabled buttons).
-import { ROLES, BUILDINGS, AGES, TICK_RATE, UNIT_NAMES, DIPLOMACY, TRADE } from '../config.js';
+import { ROLES, BUILDINGS, AGES, TICK_RATE, UNIT_NAMES, DIPLOMACY, TRADE, AIR } from '../config.js';
 import { orderSquads, hostile, atWar } from './units.js';
 import { orderShips, isShip } from './ships.js';
+import { orderPlanes, planeRefusal, roomAt, isPlane } from './planes.js';
 import { claimCost, buildingCost, recruitCost, ageCost, developCost, canAfford, pay, shortfall, claimDistance, acrossTheSea, enemyNearTown,
   feed, nameOf, allied as friends, setWar, eliminate, has, freeSlots, slotsOf, markBetrayal, forgive, strengthen } from './world.js';
 import { perk, maxLevel, claimsAtOnce, queueSize, claimTicks, buildTicks, recruitTicks, tradeGet, doctrineRefusal } from './ages.js';
@@ -14,9 +15,12 @@ export function validate(state, c) {
   switch (c.type) {
     case 'order': {
       if (!Array.isArray(c.squads) || !c.squads.length) return 'Select a squad first.';
+      const sent = state.squads.filter(o => o.n === c.p && c.squads.includes(o.id)), planes = sent.filter(o => o.air);
+      if (planes.length && planes.length === sent.length) { const no = planeRefusal(state, planes, +c.x, +c.y, c.mode, c.target); if (no) return no; }
       if (c.target === undefined && c.mode !== 'escort') return null;
-      // warships sent at one enemy squad, or to guard a boat
-      const q = state.squads.find(o => o.id === c.target), mine = state.squads.filter(o => o.n === c.p && o.ship && c.squads.includes(o.id));
+      // warships or planes sent at one enemy squad, or warships to guard a boat
+      const q = state.squads.find(o => o.id === c.target), mine = sent.filter(o => o.ship);
+      if (q && planes.length && c.mode !== 'escort') return hostile(state, c.p, q.n) ? null : `You are not at war with ${nameOf(state, q.n)}.`;
       if (!q) return 'That squad is gone.';
       if (!mine.length) return c.mode === 'escort' ? 'Only warships can escort a boat.' : null;
       if (c.mode === 'escort') {
@@ -42,6 +46,7 @@ export function validate(state, c) {
       const R = state.regions[c.region], B = BUILDINGS[c.kind]; if (!R || !B) return 'Unknown building.';
       if (R.owner !== c.p) return 'You can only build in your own regions.';
       if (R.capital) return 'Your capital already has a keep and a barracks.';
+      if (N.age < (B.age || 0)) return `${/^[AEIOU]/.test(B.name) ? 'An' : 'A'} ${B.name} needs the ${AGES[B.age].name} Age.`;
       if (R.build) return 'Something is already being built here.';
       if (has(R, c.kind)) return `This region already has a ${B.name}.`;
       if (freeSlots(state, R) <= 0) { const k = slotsOf(state, R); return k === 1 ? `This region already has a ${BUILDINGS[R.buildings[0]].name}. Most regions hold one building.` : `All ${k} building slots here are taken.`; }
@@ -59,7 +64,11 @@ export function validate(state, c) {
       const R = state.regions[c.region]; if (!R || !ROLES[c.role]) return 'Unknown unit.';
       if (R.owner !== c.p) return 'Recruit in your own towns.';
       if (isShip(c.role)) { if (!has(R, 'harbour')) return 'Warships are built at a Harbour.'; }
-      else if (c.role === 'siege') { if (!has(R, 'workshop')) return 'Siege units are built at a Workshop.'; }
+      else if (isPlane(c.role)) {
+        if (N.age < AIR.age) return `Planes come with the ${AGES[AIR.age].name} Age.`;
+        if (!has(R, 'airfield')) return 'Planes are built at an Airfield.';
+        if (roomAt(state, R) <= 0) return `An Airfield holds ${AIR.perField} planes.`;
+      } else if (c.role === 'siege') { if (!has(R, 'workshop')) return 'Siege units are built at a Workshop.'; }
       else if (!R.capital && !has(R, 'barracks')) return 'Squads are recruited at your capital or a Barracks.';
       if (R.queue.length >= queueSize(state, c.p)) return `This queue is full (${queueSize(state, c.p)}).`;
       return shortfall(N, recruitCost(state, c.p, c.role));
@@ -110,7 +119,9 @@ export function applyCommand(state, c, hooks) {
       const short = fleet.length ? orderShips(state, fleet, +c.x, +c.y, c.mode === 'escort' ? 'escort' : mode, c.target === undefined ? -1 : c.target) : 0;
       if (short) hooks.event(state, { type: 'cut', n: c.p, count: short, ships: true });
       if (c.mode === 'escort') break;
-      const cut = orderSquads(state, fleet.length ? squads.filter(sq => !sq.ship) : squads, +c.x, +c.y, mode);
+      const planes = squads.filter(sq => sq.air), left = planes.length ? orderPlanes(state, planes, +c.x, +c.y, mode, c.target === undefined ? -1 : c.target) : 0;
+      if (left) hooks.event(state, { type: 'cut', n: c.p, count: left, planes: true });
+      const cut = orderSquads(state, fleet.length || planes.length ? squads.filter(sq => !sq.ship && !sq.air) : squads, +c.x, +c.y, mode);
       if (cut) hooks.event(state, { type: 'cut', n: c.p, count: cut, harbour: state.regions.some(R => R.owner === c.p && has(R, 'harbour')) });
       break;
     }

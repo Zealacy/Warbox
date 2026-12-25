@@ -3,7 +3,8 @@
 import { ROLES, COUNTER, AGES, TICK_RATE, DT, TERRAIN_SPEED, TERRAIN_DEFENCE, HILL_RANGE_BONUS, T,
   PROJECTILE_SPEED, PROJECTILE_BY_AGE, DAMAGE_JITTER, LEASH, ROUT_AT, ROUT_SPEED, REFORM_TIME, FORT, KEEP, BANDITS, PATHING, NATION_SLOTS, BOATS, SHIPS, BLOCKADE } from '../config.js';
 import { next } from '../core/rng.js';
-import { DOCTRINE } from '../config.js';
+import { DOCTRINE, AIR } from '../config.js';
+import { overhead, shootUp } from './planes.js';
 import { hasDoc, militiaHp, squadSize, moveMult, perk } from './ages.js';
 
 const CELL = 2;
@@ -52,7 +53,7 @@ export function spawnSquad(state, n, role, x, y, opts = {}) {
     id: state.nextId++, n, role, x, y, px: x, py: y, fx: opts.fx ?? 1, fy: opts.fy ?? 0,
     order: { kind: 'idle', gx: x, gy: y, goal: -1, attack: true, fx: opts.fx ?? 1, fy: opts.fy ?? 0 },
     st: 'idle', stT: 0, size: opts.size ?? squadSize(state, n, role), home: opts.home ?? -1, engT: (state.nextId % 4), pend: null, still: 0,
-    ...(R.ship ? { ship: 1, hurtT: -999 } : {}), seen: -999, hitT: -999, fT: 0, calm: 0, foe: -1, militia: !!opts.militia, bandit: !!opts.bandit, camp: opts.camp ?? -1, idleT: 0, reinT: 0, _m: [],
+    ...(R.ship ? { ship: 1, hurtT: -999 } : {}), ...(R.air ? { air: 1, slot: opts.slot ?? 0, arm: 0, shot: false, up: 0, wait: 0 } : {}), seen: -999, hitT: -999, fT: 0, calm: 0, foe: -1, militia: !!opts.militia, bandit: !!opts.bandit, camp: opts.camp ?? -1, idleT: 0, reinT: 0, _m: [],
   };
   state.squads.push(sq);
   const count = opts.count ?? sq.size;
@@ -309,7 +310,7 @@ function freeSpot(state, sq, group, x, y, rx, ry, fx, fy) {
   const gap = PATHING.goalSpacing, P = state.path;
   const taken = (px, py) => {
     for (const o of state.squads) {
-      if (o.n !== sq.n || o === sq || o.militia || o.st === 'rout' || group.includes(o)) continue;
+      if (o.n !== sq.n || o === sq || o.militia || o.air || o.st === 'rout' || group.includes(o)) continue;
       const m = o.order.kind === 'move', sea = m && o.order.sea;   // a squad bound for a harbour is really headed past it
       const ox = (m ? (sea ? sea.gx : o.order.gx) : o.x) - px, oy = (m ? (sea ? sea.gy : o.order.gy) : o.y) - py;
       if (ox * ox + oy * oy < gap * gap) return true;
@@ -332,7 +333,7 @@ export function buildGrid(state) {
   for (const c of g.cells) c.length = 0;
   g.mask.fill(0);
   for (const s of state.soldiers) {
-    if (s.hp <= 0) continue;
+    if (s.hp <= 0 || ROLES[s.role].air) continue;   // planes are nothing to anyone on the ground (planes.js)
     const cx = Math.min(gw - 1, Math.max(0, Math.floor(s.x / CELL))), cy = Math.min(gh - 1, Math.max(0, Math.floor(s.y / CELL)));
     g.cells[cy * gw + cx].push(s); g.mask[cy * gw + cx] |= 1 << s.n;   // which nations have soldiers in each cell
   }
@@ -566,7 +567,7 @@ export function updateSquads(state, hooks) {
   const P = state.path, w = state.map.w;
   for (const sq of state.squads) {
     sq.px = sq.x; sq.py = sq.y; sq._f = null;
-    if (sq.ship) continue;   // see ships.js
+    if (sq.ship || sq.air) continue;   // see ships.js and planes.js
     const alive = sq._m.length;
     if (!alive) continue;
     if (!sq.ab && !P.open(sq.x, sq.y)) {   // a squad centre on rock or water moves to the nearest open ground
@@ -815,6 +816,7 @@ export function updateSoldiers(state, hooks) {
       s.face = sq.fx < 0 ? -1 : 1;
       continue;
     }
+    if (sq.air) { s.x = sq.x; s.y = sq.y; s.mv = sq.st === 'park' ? 0 : 1; s.face = sq.fx < 0 ? -1 : 1; continue; }
     if (sq.ab) {   // aboard: seated in rows along the boat, facing the way it sails
       const k = s.slot, along = (1.5 - (k % 4)) * 0.17, side = ((Math.floor(k / 4) % 3) - 1) * 0.13;
       s.ab = 1; s.ms = 1; s.tgt = -1; s.mv = sq.st === 'sail' ? 1 : 0; s.det = 0;
@@ -823,6 +825,11 @@ export function updateSoldiers(state, hooks) {
       continue;
     }
     if (s.ab) s.ab = 0;
+    // Ranged soldiers shoot at a plane in reach before anything on the ground, on the march too
+    if (s.role === 'ranged' && s.cd <= 0 && state._air.length && sq.st !== 'rout' && !sq.bandit) {
+      const t = overhead(state, s.n, s.x, s.y, AIR.flak.ranged.range);
+      if (t) { s.cd = Math.round(ROLES.ranged.cd * TICK_RATE * (0.9 + next(state.rng) * 0.2)); s.atk = 6; shootUp(state, s.n, 'ranged', s.x, s.y, t, hooks); }
+    }
     if (!P.open(s.x, s.y)) {   // never stand inside rock or water
       const i = P.nearestPassable(s.x, s.y);
       if (i >= 0) { s.x = s.px = (i % state.map.w) + 0.5; s.y = s.py = (i - (i % state.map.w)) / state.map.w + 0.5; }
@@ -906,7 +913,8 @@ export function attack(state, s, t, b, d, hooks) {
 export function damage(state, t, amount, src, hooks) {
   if (t.hp <= 0) return;
   const jitter = 1 + (next(state.rng) - 0.5) * 2 * DAMAGE_JITTER;
-  const dmg = amount * jitter * TERRAIN_DEFENCE[tileAt(state, t.x, t.y)] * hooks.defenceMult(state, t) * (src && hooks.oathMult ? hooks.oathMult(state, src.n, t.n) : 1);
+  const cover = ROLES[t.role].air ? 1 : TERRAIN_DEFENCE[tileAt(state, t.x, t.y)] * hooks.defenceMult(state, t);   // no cover up there
+  const dmg = amount * jitter * cover * (src && hooks.oathMult ? hooks.oathMult(state, src.n, t.n) : 1);
   t.hp -= dmg; t.hit = 4;
   if (t.n === 0 && src && src.n > 0) { const sq = state._sq.get(t.sq); if (sq) sq.hitAt = state.tick; }
   if (t.hp <= 0) {
@@ -919,6 +927,7 @@ export function damage(state, t, amount, src, hooks) {
 // What a shot does to one soldier or ship on top of its damage: the counter table, more against troops packed in a boat,
 // and the heavy guns of a fort against ships.
 const hitMult = (state, p, t) => {
+  if (p.flak) return 1;   // a share of a plane's health (AIR.flak)
   const ship = ROLES[t.role].ship;
   if (p.fort && ship) return SHIPS.fortDmg;
   return COUNTER[p.role][t.role] * (t.ab && !ship ? (ROLES[p.role].vsBoat || 1) * (screened(state, t) ? SHIPS.screen.damage : 1) : 1);
@@ -980,7 +989,8 @@ export function cleanup(state, hooks) {
 export function rebuildIndex(state) {
   const byId = state._byId || (state._byId = new Map()); byId.clear();
   const sqm = state._sq || (state._sq = new Map()); sqm.clear();
-  for (const sq of state.squads) { sq._m = []; sqm.set(sq.id, sq); }
+  const air = state._air || (state._air = []); air.length = 0;   // the planes off the ground
+  for (const sq of state.squads) { sq._m = []; sqm.set(sq.id, sq); if (sq.air && sq.st !== 'park') air.push(sq); }
   for (const s of state.soldiers) { byId.set(s.id, s); const sq = sqm.get(s.sq); if (sq) sq._m.push(s); }
 }
 

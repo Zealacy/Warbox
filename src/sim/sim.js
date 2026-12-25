@@ -4,6 +4,7 @@ import { TICK_RATE, TOTAL_WAR, MATCH_LIMIT, ROLE_ORDER } from '../config.js';
 import { blankState } from './state.js';
 import { rebuildIndex, buildGrid, updateSquads, updateSoldiers, updateProjectiles, cleanup, spawnSquad, orderSquads } from './units.js';
 import { updateShips } from './ships.js';
+import { updatePlanes } from './planes.js';
 import { hooks, tickWorld, postWorld, recordHistory, addNation, setCapital, spawnCamps, setWar, towardCentre, openSpot, startAge } from './world.js';
 import { applyCommand } from './commands.js';
 import { aiTick, initAI } from './ai.js';
@@ -19,6 +20,7 @@ export function step(state, commands) {
   buildGrid(state);
   updateSquads(state, hooks);
   updateShips(state, hooks);
+  updatePlanes(state, hooks);
   updateSoldiers(state, hooks);
   updateProjectiles(state, hooks);
   cleanup(state, hooks);

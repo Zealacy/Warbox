@@ -7,8 +7,9 @@
 //   order.aim    a point on land it was sent against: it stops as soon as that is in range.
 //   order.tgt    the one enemy squad it goes for, or with order.esc the boat it escorts.
 //   order.hold   waits without chasing anything.
-import { ROLES, SHIPS, BLOCKADE, PATHING, TICK_RATE, DT } from '../config.js';
+import { ROLES, SHIPS, BLOCKADE, PATHING, AIR, TICK_RATE, DT } from '../config.js';
 import { hostile, nationAge, attack, foesOf, eachNear, sail } from './units.js';
+import { overhead, shootUp } from './planes.js';
 
 export const isShip = role => !!(ROLES[role] && ROLES[role].ship);
 const speedOf = (state, sq) => SHIPS.speed[sq.role][nationAge(state, sq.n)] * DT;
@@ -207,6 +208,10 @@ function shoot(state, sq, s, hooks) {
   let t = s.tgt >= 0 ? state._byId.get(s.tgt) : null;
   if (t && (t.hp <= 0 || !hostile(state, sq.n, t.n) || (t.x - sq.x) * (t.x - sq.x) + (t.y - sq.y) * (t.y - sq.y) > r2)) t = null;
   if (s.cd > 0) return;
+  if (sq.role === 'patrol' && state._air.length) {   // a plane in reach first
+    const up = overhead(state, sq.n, sq.x, sq.y, AIR.flak.patrol.range);
+    if (up) { s.cd = Math.round(R.cd * TICK_RATE); s.atk = 6; shootUp(state, sq.n, 'patrol', sq.x, sq.y, up, hooks); return; }
+  }
   if (--s.acq <= 0 || !t) { s.acq = 3; t = pickMark(state, sq, R); }
   s.tgt = t ? t.id : -1;
   const b = t ? null : pickTown(state, sq, R);
