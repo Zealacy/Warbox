@@ -1,7 +1,8 @@
 // Towns and buildings: painted toy models in a three-quarter view whose architecture follows the owner's age
 // (timber and thatch, then stone and tile, brick and smokestacks, glass and concrete), plus capitals, barracks,
 // forts, markets, workshops, harbours, farms, lumber mills, bandit camps and building sites. Every model is drawn once into a cached canvas.
-import { NATION_COLORS } from '../config.js';
+import { NATION_COLORS, TOWN_SPOTS } from '../config.js';
+import { offStrip } from './flight.js';
 import { INK, rgba, shade } from './palette.js';
 import { PX, MAT, Toy, hull } from './toy.js';
 
@@ -426,6 +427,23 @@ function workshop(t, age, col) {
   }
 }
 
+// ------------------------------------------------------------------ airfields
+// a strip in front for the planes, a hangar behind it and a windsock
+function airfield(t, age, col) {
+  const strip = [MAT.dirt, '#c7ab78', '#a9a59c', '#7c828a'][age], roof = [MAT.straw, col.dark, col.base, col.base][age], wall = [MAT.woodDark, MAT.wood, MAT.metal, MAT.concrete][age];
+  t.ground(-28, -30, 56, 17, strip); for (let i = 0; i < 6; i++) t.ground(-24 + i * 8.4, -22.2, 4.8, 1.3, '#fff6e0', 0);
+  t.shadow(-17, -8, 27, 16);
+  if (age < 2) { t.box(-16, -7, 24, 14, 0, 9, wall); t.win(-12, 0, 16, 7.4, -7, '#33261f'); const s = t.roofX(-16, -7, 24, 14, 9, 7, roof, wall); t.texture(s, 3, shade(roof, -0.3), age ? 'tile' : 'thatch'); }
+  else {
+    const N = age === 2 ? 10 : 4, H = age === 2 ? 15 : 13, arc = z => Array.from({ length: N + 1 }, (_, i) => { const a = Math.PI * i / N; return [-3 - Math.cos(a) * 14, Math.sin(a) * H, z]; }), f = arc(-8), b = arc(8);
+    for (let i = N - 1; i >= 0; i--) t.face([f[i], f[i + 1], b[i + 1], b[i]], shade(roof, 0.22 - 0.5 * i / N), age === 2 ? 0.7 : 1.1);
+    t.face(f, age === 2 ? '#efe3c4' : MAT.concrete); t.face(f.map(([x, y]) => [-3 + (x + 3) * 0.84, y * 0.84, -8]), '#2c2733', 1);
+    if (age === 2) { for (const x of [15, 20]) for (const z of [-3, 3]) t.stick([x, 0, z], [x, 11, z], MAT.wood, 1.2); t.box(13.6, -4, 8, 8, 11, 6, '#efe3c4'); t.win(15, 12.6, 5.2, 3, -4, MAT.lit); t.pyramid(13.6, -4, 8, 8, 17, 4, col.dark); }
+    else { t.cyl(17, 0, 2.8, 0, 17, MAT.concreteDark); t.cyl(17, 0, 5, 17, 4.6, MAT.glassDark); t.cyl(17, 0, 5.4, 21.6, 1.6, col.base); t.stick([17, 23, 0], [17, 29, 0], MAT.metalDark, 0.8); }
+  }
+  t.stick([25, 0, -6], [25, 15, -6], MAT.wood, 1.2); for (let i = 0; i < 3; i++) t.stick([25.6 + i * 2.6, 14 - i * 0.7, -6], [28 + i * 2.6, 13.4 - i * 0.7, -6], i & 1 ? '#fff6e0' : '#ea6a35', 3.4 - i * 0.6);
+}
+
 // ------------------------------------------------------------------ harbours
 function harbour(t, age, col) {
   if (age === 0) {        // timber boathouse under thatch with a prow in the door, nets drying on poles
@@ -637,8 +655,8 @@ function scaffold(t) {
 // ------------------------------------------------------------------ sprite cache
 // canvas size in model units and where the model's anchor (its footprint centre on the ground) sits
 const FRAME = { house: [60, 26, 50], keep: [76, 36, 56], barracks: [64, 30, 46], market: [64, 30, 44], workshop: [64, 30, 46],
-  fort: [56, 26, 44], camp: [60, 29, 42], scaffold: [56, 26, 42], harbour: [64, 30, 46], farm: [66, 32, 44], lumber: [64, 30, 44] };
-const DRAW = { house, keep, barracks, market, workshop, fort: tower, camp: tents, scaffold, harbour, farm, lumber };
+  fort: [56, 26, 44], camp: [60, 29, 42], scaffold: [56, 26, 42], harbour: [64, 30, 46], farm: [66, 32, 44], lumber: [64, 30, 44], airfield: [80, 38, 52] };
+const DRAW = { house, keep, barracks, market, workshop, fort: tower, camp: tents, scaffold, harbour, farm, lumber, airfield };
 const BANDIT = { base: '#9c917f', light: '#c2b8a6', dark: '#6b6152' };
 
 export class TownSprites {
@@ -670,7 +688,6 @@ export class TownSprites {
 }
 
 const PLAZA = ['rgba(168,128,80,0.2)', 'rgba(170,150,112,0.22)', 'rgba(128,112,100,0.22)', 'rgba(104,110,122,0.24)'];
-const BUILD_SPOTS = [[0, -0.05], [-1.35, 0.35], [1.35, 0.4], [0.05, 1.05]];   // the fourth: a level 4 town's extra slot
 const HOUSE_SPOTS = [[-1.0, -0.55], [0.95, -0.6], [-1.25, 0.45], [1.25, 0.5], [-0.15, -1.15], [0.2, 1.0], [-2.0, -0.1], [2.05, 0.0]];
 
 export function drawTown(g, r, state, R, M, ppt, time) {
@@ -693,8 +710,8 @@ export function drawTown(g, r, state, R, M, ppt, time) {
   // houses fill the yards back to front, so nearer ones overlap those behind
   const houses = owner > 0 ? [0, 2, 4, 6, 8][R.level] || 2 : (M.camp && R.camp ? 0 : 2);
   // with two or three buildings, houses keep clear of the yards the buildings stand in
-  const nb = R.capital ? 1 : R.buildings.length + (R.build ? 1 : 0), clear = nb > 1 ? BUILD_SPOTS.slice(0, nb) : [];
-  const yards = HOUSE_SPOTS.filter(([x, y]) => clear.every(([bx, by]) => (x - bx) * (x - bx) + (y - by) * (y - by) > 0.7));
+  const nb = R.capital ? 1 : R.buildings.length + (R.build ? 1 : 0), clear = nb > 1 ? TOWN_SPOTS.slice(0, nb) : [];
+  const yards = HOUSE_SPOTS.filter(([x, y]) => clear.every(([bx, by]) => (x - bx) * (x - bx) + (y - by) * (y - by) > 0.7)).filter(offStrip(R, TOWN_SPOTS));
   const spots = [];
   for (let i = 0; i < Math.min(houses, yards.length); i++) spots.push({ i, s: yards[(i + M.id) % yards.length] });
   spots.sort((a, b) => a.s[1] - b.s[1]);
@@ -705,7 +722,7 @@ export function drawTown(g, r, state, R, M, ppt, time) {
       // the first building stands in the middle; a second and third sit to either side, a little smaller
       const n = R.buildings.length + (R.build ? 1 : 0);
       for (let j = 0; j < n; j++) {
-        const kind = j < R.buildings.length ? R.buildings[j] : 'scaffold', [dx, dy] = n === 1 ? [0, 0.15] : BUILD_SPOTS[j];
+        const kind = j < R.buildings.length ? R.buildings[j] : 'scaffold', [dx, dy] = n === 1 ? [0, 0.15] : TOWN_SPOTS[j];
         put(sprites.get(kind, kind === 'scaffold' ? 0 : color, kind === 'scaffold' ? 0 : age), dx, dy, kind === 'scaffold' ? 0.9 : n === 1 ? 1 : 0.86);
       }
     }

@@ -5,8 +5,9 @@ import { validate } from '../src/sim/commands.js';
 import { spawnSquad, rebuildIndex } from '../src/sim/units.js';
 import { setWar, startAge, buildingCost, recruitCost, freeSlots } from '../src/sim/world.js';
 import { basePlane, isPlane, planesAt } from '../src/sim/planes.js';
+import { lookToSky, armyAgainstPlanes, airForce } from '../src/sim/ai_air.js';
 import { sanitize } from '../src/net/relay.js';
-import { ROLES, AIR, AIR_ORDER, FORT, TICK_RATE, UNIT_NAMES, ROLE_INFO, AGES, BUILDINGS, CAPTURE } from '../src/config.js';
+import { ROLES, AIR, AIR_ORDER, FORT, TICK_RATE, UNIT_NAMES, ROLE_INFO, AGES, BUILDINGS, CAPTURE, DIFFICULTY } from '../src/config.js';
 
 // Open country with nobody on it: no armies, no bandits, plenty of everything. Nations 1 and 2 are at war, in `age`.
 function quiet(seed, { age = 2, type = 'continent', players = 3, size = 'medium' } = {}) {
@@ -81,6 +82,22 @@ export async function planeChecks(check, assert) {
     const old = quiet('field2', { age: 1 }), F = town(old, 1, ['airfield']);
     assert(/Industrial/.test(validate(old, { p: 1, type: 'recruit', region: F.id, role: 'fighter' })), 'planes can be built before the Industrial Age');
     return `${buildingCost(st, 1, 'airfield').gold} gold, ${AIR.perField} planes each`;
+  });
+
+  await check('a plane turns for home as soon as it has attacked', () => {
+    let worst = 0;
+    for (const age of [2, 3]) for (const role of ['bomber', 'fighter']) for (const [dx, dy] of [[9, 0], [0, 9], [-6, 6], [-5, -7]]) {
+      const st = quiet('turn' + age, { age }), R = town(st, 1, ['airfield']), h = at(st, R), q = plane(st, R, role), m = st.map;
+      // straight out from its stand, so that home is exactly behind it when it is done
+      const x = Math.max(1, Math.min(m.w - 1, q.x + dx)), y = Math.max(1, Math.min(m.h - 1, q.y + dy)), far = Math.hypot(x - q.x, y - q.y), sx = q.x, sy = q.y;
+      const foe = role === 'bomber' ? put(st, 2, 'siege', x, y) : null; let past = 0;
+      step(st, [order([q], 1, x, y, 'attack', foe ? foe.id : undefined)]);
+      const t = run(st, 60, () => { if (q.st === 'out' && role === 'fighter' && Math.hypot(q.x - x, q.y - y) < 1) { q.st = 'back'; q.shot = true; q.order = { kind: 'idle', gx: q.x, gy: q.y, attack: true, tgt: -1, fx: 0, fy: 1 }; } past = Math.max(past, Math.hypot(q.x - sx, q.y - sy) - far); return !(q.st === 'park' && q.arm > 0); });
+      assert(t < 60, `the ${role} never came home`);
+      worst = Math.max(worst, past / AIR.speed[role][age]);
+      assert(past < AIR.speed[role][age] * 1.3, `age ${age}: the ${role} flew ${past.toFixed(1)} tiles past its target before turning`);
+    }
+    return `at most ${worst.toFixed(1)} s past the target`;
   });
 
   await check('planes never capture, hold or defend land, and stop nothing on the ground', () => {
@@ -283,5 +300,63 @@ export async function planeChecks(check, assert) {
       const s = sanitize(c); assert(s && s.type === c.type && s.kind === c.kind && s.role === c.role && s.target === c.target, `a ${c.type} order for planes does not pass the server`);
     }
     return `${fired} attacks, ${copies.length} saves, ${aloft} with planes in the air`;
+  });
+
+  // A match that begins in the Industrial Age, seven towns each and full stores, with an army at every AI's capital.
+  const later = (difficulty, players) => {
+    const st = createMatch({ seed: 'airai', mode: 'sp', size: 'medium', type: 'continent', players: players.map((ai, k) => ({ name: 'N' + k, color: k + 1, ...(ai ? { ai: { personality: ['warlord', 'architect', 'merchant', 'opportunist'][k], difficulty } } : { human: true }) })) });
+    const m = st.map, A = st.nations.filter(N => N.id > 0), d = (R, n) => (at(st, R).cx - m.regions[m.starts[n - 1]].cx) ** 2 + (at(st, R).cy - m.regions[m.starts[n - 1]].cy) ** 2;
+    for (const R of st.regions) R.camp = false;
+    for (const N of A) { startAge(st, N, 2); N.pending = null; N.res = { food: 800, wood: 900, gold: 1200 }; }
+    for (let k = 0; k < 6; k++) for (const N of A) { const R = st.regions.filter(R => R.owner === 0).sort((a, b) => d(a, N.id) - d(b, N.id) || a.id - b.id)[0]; if (R) { R.owner = N.id; R.level = 2; } }
+    for (const N of A) if (N.ai) { const M = m.regions[N.capital]; for (let k = 0; k < 6; k++) spawnSquad(st, N.id, k % 2 ? 'ranged' : 'line', M.cx + (k % 4) - 2, M.cy + 2 + (k >> 2)); }
+    rebuildIndex(st);
+    return { st, d };
+  };
+  const watch = (st, secs, n) => {
+    const got = { field: 0, bomber: 0, fighter: 0, sorties: 0 };
+    run(st, secs, () => { for (const e of st.events) {
+      if (n && e.n !== n) continue;
+      if (e.type === 'built' && e.kind === 'airfield') got.field = got.field || st.tick / TICK_RATE;
+      if (e.type === 'recruited' && got[e.role] !== undefined) got[e.role]++;
+      if (e.type === 'takeoff') got.sorties++;
+    } });
+    return got;
+  };
+
+  await check('AIs build Airfields and send planes on every difficulty, Easy later and less often', () => {
+    const [easy, normal, hard] = ['easy', 'normal', 'hard'].map(d => watch(later(d, [1, 1, 1, 1]).st, 300));
+    for (const [d, g] of Object.entries({ easy, normal, hard })) assert(g.field && g.bomber && g.sorties, `the ${d} AIs built ${g.field ? 'an' : 'no'} Airfield and ${g.bomber} bombers, and flew ${g.sorties} times`);
+    assert(easy.field > normal.field + 20 && normal.field >= hard.field, `Airfields at ${easy.field}, ${normal.field} and ${hard.field} s`);
+    assert(easy.sorties < normal.sorties && easy.sorties < hard.sorties, `Easy flew ${easy.sorties} times, Normal ${normal.sorties}, Hard ${hard.sorties}`);
+    return `first Airfield after ${easy.field.toFixed(0)}, ${normal.field.toFixed(0)}, ${hard.field.toFixed(0)} s; ${easy.sorties}, ${normal.sorties}, ${hard.sorties} flights`;
+  });
+
+  await check('AIs answer enemy planes with fighters and Ranged squads on every difficulty', () => {
+    const out = [];
+    for (const d of ['easy', 'normal', 'hard']) {
+      const { st, d: far } = later(d, [0, 1, 0]), home = at(st, st.regions[st.nations[1].capital]), F = st.regions.filter(R => R.owner === 1 && !R.capital).sort((a, b) => far(a, 1) - far(b, 1))[0];
+      F.buildings = ['airfield']; for (const r of ['bomber', 'bomber', 'fighter']) basePlane(st, F, r);
+      for (let k = 0; k < 14; k++) spawnSquad(st, 1, k % 2 ? 'ranged' : 'line', home.cx + (k % 5) - 2, home.cy + 2 + Math.floor(k / 5));
+      setWar(st, 1, 2, true); rebuildIndex(st);
+      const got = watch(st, 240, 2);
+      assert(got.fighter, `the ${d} AI built no fighters against three enemy planes`);
+      const share = foes => { const want = { line: 0.3, ranged: 0.3, shock: 0.25, siege: 0.15 }; armyAgainstPlanes({ sky: { foes: Array(foes), bombers: foes } }, DIFFICULTY[d], want); return want.ranged / (want.line + want.ranged + want.shock + want.siege); };
+      assert(share(3) > share(0) * 1.2 && share(9) > share(3), `the ${d} AI wants no more Ranged squads against planes`);
+      out.push(got.fighter);
+    }
+    return `${out.join(', ')} fighters`;
+  });
+
+  await check('AI bombers pick the target worth most and leave well-guarded ones alone', () => {
+    const st = quiet('pick'), A = town(st, 1, ['airfield']), B = nextTo(st, A, 2), b = at(st, B), N = st.nations[1];
+    N.human = false; N.ai = { personality: 'warlord', difficulty: 'hard' };
+    const lone = put(st, 2, 'line', b.cx + 4, b.cy), guns = put(st, 2, 'siege', b.cx - 3, b.cy + 1), bomber = plane(st, A, 'bomber');
+    const aim = () => { bomber.order = { kind: 'idle' }; airForce(st, N, {}, { ...DIFFICULTY.hard, counterSkill: 1 }, { sky: lookToSky(st, N, { own: st.regions.filter(R => R.owner === 1) }), threats: [], own: [] }); step(st, null); return bomber.order.tgt ?? -1; };
+    assert(aim() === guns.id, `the bomber went for ${aim() === lone.id ? 'one lone squad' : 'nothing'} with siege guns in reach`);
+    bomber.st = 'park'; bomber.arm = 0; bomber.up = 0; bomber.x = at(st, A).cx; bomber.y = at(st, A).cy;
+    for (let k = 0; k < 10; k++) put(st, 2, 'ranged', guns.x + (k % 5) - 2, guns.y + (k > 4 ? 1.2 : -1.2));
+    step(st, null);
+    assert(aim() !== guns.id, 'one bomber was sent into ten Ranged squads');
   });
 }

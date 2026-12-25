@@ -1,6 +1,7 @@
 // What flies about in a battle, all of it made of things: tufts of cotton wool for smoke, clear orange plastic for a
 // flash, real sand, chips of plastic, paper scraps, and splashes cast in clear resin.
 import { ROLES } from '../config.js';
+import { CRUISE, aimedHigh } from '../render/flight.js';
 import { knockOver } from './motion.js';
 
 const { sin, cos, max, min, abs, exp, PI } = Math, R = Math.random;
@@ -23,17 +24,17 @@ const wave = (r, x, y, tint, big = 1) => r.waves.push({ x, y, t0: r.time, tint, 
 export function happen(r, state, events) {
   const L = r.loose, q = r.Q.bits, fly = (x, y) => !(r.wx0 === undefined) && (x < r.wx0 - 4 || x > r.wx1 + 4 || y < r.wy0 - 4 || y > r.wy1 + 4);   // far out of sight: only sounds
   for (const e of events) {
-    const ship = ROLES[e.role] && ROLES[e.role].ship;
+    const ship = ROLES[e.role] && ROLES[e.role].ship, plane = ROLES[e.role] && ROLES[e.role].air;
     if (e.type === 'income') { r.fx.text(e.x, e.y, e.text, e.col); continue; } if (e.type === 'age') { for (const Q of state.regions) if (Q.owner === e.n) { const M = r.map.regions[Q.id]; wave(r, M.cx, M.cy, r.tintOf(e.n), 1.3); } continue; }
     if (e.type === 'impact' && e.big) r.shake = min(6, r.shake + 1.5); if (e.type === 'fortFall') r.shake = 8; if (e.x === undefined || fly(e.x, e.y)) continue;
     switch (e.type) {
       case 'fire': {
-        if (e.kind === 'arrow') break; const dx = e.tx - e.x, dy = e.ty - e.y, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l, big = e.role === 'siege' || e.role === 'gunship', off = ship ? 0.62 : big ? 0.75 : e.role === 'ranged' && e.age === 3 ? 0.46 : 0.62, z = ship ? -1 : big ? 18 : e.role === 'shock' ? 25 : 31, yaw = Math.atan2(-dy / 0.7313, dx), x = e.x + ux * off, y = e.y + uy * off;
+        if (e.kind === 'arrow' || e.kind === 'bomb') break; const dx = e.tx - e.x, dy = e.ty - e.y, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l, big = e.role === 'siege' || e.role === 'gunship', off = ship ? 0.62 : big ? 0.75 : e.role === 'ranged' && e.age === 3 ? 0.46 : 0.62, z = plane ? CRUISE[e.role] + 8 : ship ? -1 : big ? 18 : e.role === 'shock' ? 25 : 31, yaw = Math.atan2(-dy / 0.7313, dx), x = e.x + ux * off, y = e.y + uy * off;
         if (e.role === 'siege' && e.age === 0) break; glow(r, 'bit.flash', x, y, z, big ? 1.35 : 0.6, 0.11, yaw); if (big) for (let k = 0; k < 3 + 3 * q; k++) puff(r, x + ux * k * 0.05, y + uy * k * 0.05, z, 0.42 + R() * 0.3, 0.9 + R() * 0.8, COTTON, ux * (0.6 + k * 0.5) + (R() - 0.5) * 0.5, uy * (0.6 + k * 0.5) + (R() - 0.5) * 0.4, 9); else if (R() < 0.35 + q * 0.4) puff(r, x, y, z, 0.26 + R() * 0.14, 0.45 + R() * 0.3, COTTON, ux * 0.28, uy * 0.28, 5); break;
       }
-      case 'impact': if (e.big) { const wet = r.wet(e.x, e.y); boom(r, e.x, e.y, wet ? -11 : 0, 1, wet); } else if (e.kind !== 'arrow' && R() < 0.4 + q * 0.6) { if (r.wet(e.x, e.y)) splash(r, e.x, e.y, 0.3); else sand(r, e.x, e.y, 2 + Math.round(3 * q), 0.35, 8); } break;
+      case 'impact': if (e.air) { if (R() < 0.5 + q * 0.5) { chips(r, e.x, e.y, 1 + Math.round(q * 2), COTTON, 0.4, 'bit.chunk', CRUISE.bomber + 8); puff(r, e.x, e.y, CRUISE.bomber + 8, 0.22, 0.5, SOOT, 0, 0, 4); } } else if (e.big) { const wet = r.wet(e.x, e.y); boom(r, e.x, e.y, wet ? -11 : 0, 1, wet); } else if (e.kind !== 'arrow' && R() < 0.4 + q * 0.6) { if (r.wet(e.x, e.y)) splash(r, e.x, e.y, 0.3); else sand(r, e.x, e.y, 2 + Math.round(3 * q), 0.35, 8); } break;
       case 'melee': if (R() < 0.25 + q * 0.3) chips(r, e.x, e.y, 1 + Math.round(q), r.tintOf(e.n), 0.6, 'bit.chunk', 26); break;
-      case 'die': if (ship) { boom(r, e.x, e.y, -6, 1.2, true); chips(r, e.x, e.y, 10 * q, r.tintOf(e.n), 1.3); chips(r, e.x, e.y, 6 * q, [0.4, 0.24, 0.11], 1.3, 'bit.stick'); } else if (r.wet(e.x, e.y)) splash(r, e.x, e.y, 0.5); else knockOver(r, e); break;
+      case 'die': if (plane) { (r.downed || (r.downed = [])).push(e); if (e.ground) boom(r, e.x, e.y, 0, 0.7); } else if (ship) { boom(r, e.x, e.y, -6, 1.2, true); chips(r, e.x, e.y, 10 * q, r.tintOf(e.n), 1.3); chips(r, e.x, e.y, 6 * q, [0.4, 0.24, 0.11], 1.3, 'bit.stick'); } else if (r.wet(e.x, e.y)) splash(r, e.x, e.y, 0.5); else knockOver(r, e); break;
       case 'board': splash(r, e.x, e.y, 0.8); break;
       case 'landed': splash(r, e.bx, e.by, 0.8); sand(r, e.x, e.y, 10 * q, 0.6); r.ghosts.push({ kind: 'leave', x: e.bx, y: e.by, fx: -e.fx, fy: -e.fy, n: e.n, age: e.age, t0: r.time, life: 2.6, seed: e.sq }); break;
       case 'charge': sand(r, e.x, e.y, 2 + 3 * q, 0.5); break;
@@ -69,8 +70,8 @@ export function fly(r, dt) {
 export function shots(r, state, alpha, seen) {
   for (const p of state.projectiles) {
     const u = min(1, (p.t + alpha) / p.dur), t = p.tgt >= 0 && state._byId ? state._byId.get(p.tgt) : null, tx = t ? t.x : p.tx, ty = t ? t.y : p.ty, x = p.x0 + (tx - p.x0) * u, y = p.y0 + (ty - p.y0) * u; if (!seen(x, y, 4)) continue;
-    const yaw = Math.atan2(-(ty - p.y0) / 0.7313, tx - p.x0), far = Math.hypot(tx - p.x0, ty - p.y0) * 40 || 1, high = p.kind === 'shell' ? min(4, p.dur / 20 * 3.5) * 55 : p.kind === 'arrow' ? 40 : p.kind === 'rocket' ? 105 : 0, from = ROLES[p.role] && ROLES[p.role].ship ? 0 : 34, to = r.wet(tx, ty) ? -7 : 20, z = from + (to - from) * u + sin(u * PI) * high, pitch = -Math.atan2(cos(u * PI) * PI * high - 14, far), id = (p.x0 * 7.7 + p.y0 * 3.1) % 1;
-    if (p.kind === 'arrow') r.put('bit.arrow', x, y, z, yaw, pitch, 0, 1, r.tintOf(p.n ?? 0), id); else if (p.kind === 'shell') r.put('bit.shell', x, y, z, yaw, u * 9, 0, 1, WHITE, id); else if (p.kind === 'rocket') { r.put('bit.rocket', x, y, z, yaw, pitch, 0, 1, r.tintOf(p.n ?? 0), id); if (R() < 0.6) puff(r, x, y, z, 0.24, 0.8, COTTON, 0, 0, 2); }
+    const yaw = Math.atan2(-(ty - p.y0) / 0.7313, tx - p.x0), far = Math.hypot(tx - p.x0, ty - p.y0) * 40 || 1, high = p.kind === 'shell' ? min(4, p.dur / 20 * 3.5) * 55 : p.kind === 'arrow' ? 40 : p.kind === 'rocket' ? 105 : 0, up = aimedHigh(state, p), plane = ROLES[p.role] && ROLES[p.role].air, from = plane ? CRUISE[p.role] + 4 : ROLES[p.role] && ROLES[p.role].ship ? 0 : 34, to = up !== null ? up + 9 : r.wet(tx, ty) ? -7 : 20, z = p.kind === 'bomb' ? from + (to - 16 - from) * u * u : from + (to - from) * u + sin(u * PI) * (up !== null ? high * 0.25 : high), pitch = -Math.atan2(up !== null ? up - from : cos(u * PI) * PI * high - 14, far), id = (p.x0 * 7.7 + p.y0 * 3.1) % 1;
+    if (p.kind === 'bomb') r.put('bit.bomb', x, y, z, yaw, 0.15 + 1.2 * u, 0, 1.15, WHITE, id); else if (p.kind === 'arrow') r.put('bit.arrow', x, y, z, yaw, pitch, 0, 1, r.tintOf(p.n ?? 0), id); else if (p.kind === 'shell') r.put('bit.shell', x, y, z, yaw, u * 9, 0, 1, WHITE, id); else if (p.kind === 'rocket') { r.put('bit.rocket', x, y, z, yaw, pitch, 0, 1, r.tintOf(p.n ?? 0), id); if (R() < 0.6) puff(r, x, y, z, 0.24, 0.8, COTTON, 0, 0, 2); }
     else r.put('bit.round', x, y, z, yaw, pitch, 0, 1, WHITE, id);
   }
 }

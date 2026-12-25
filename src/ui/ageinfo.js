@@ -1,6 +1,6 @@
 // What each age changes, in words, built from the numbers in config.js so the text always matches the game.
 // ageChanges(age) lists what arriving in that age brings: { icon, short, long } for the age card and the doctrine dialog.
-import { AGES, AGE_PERKS as P, FORT, KEEP, ROLES, BOATS, TRADE, LEVEL_MULT, REINFORCE, CLAIM, OVEREXTEND_GOLD } from '../config.js';
+import { AGES, AGE_PERKS as P, FORT, KEEP, ROLES, AIR, BOATS, TRADE, LEVEL_MULT, REINFORCE, CLAIM, OVEREXTEND_GOLD } from '../config.js';
 
 const more = (a, b) => Math.round((a / b - 1) * 100) + '%';    // 1.5 vs 1 -> 50%
 const less = (a, b) => Math.round((1 - a / b) * 100) + '%';    // 0.6 vs 1 -> 40%
@@ -19,6 +19,10 @@ export function ageChanges(age) {
     long: `A trade of ${TRADE.lot} brings back ${P.tradeGet[a]} instead of ${P.tradeGet[b]}.` });
   if (changed('boatLoad')) out.push({ icon: 'harbour', short: 'Bigger, faster boats',
     long: `Boats sail ${more(BOATS.speed[a], BOATS.speed[b])} faster and board and land in ${less(P.boatLoad[a], P.boatLoad[b])} less time.` });
+  if (a === AIR.age) out.push({ icon: 'fighter', short: 'Airfields and planes',
+    long: `You can build Airfields, which hold ${AIR.perField} planes each. Fighters bring down enemy planes, and Bombers hit siege units, ships and packed troops up to ${AIR.range[a]} tiles away. Ranged squads, forts and patrol ships can shoot planes down.` });
+  else if (a > AIR.age) out.push({ icon: 'fighter', short: 'Jets',
+    long: `Planes become jets: they fly ${more(AIR.speed.fighter[a], AIR.speed.fighter[b])} faster and reach ${AIR.range[a]} tiles from their Airfield, up from ${AIR.range[b]}.` });
   if (changed('econ')) out.push({ icon: 'farm', short: `Farms, mills and markets +${more(P.econ[a], P.econ[b])}`,
     long: `Farms, Lumber Mills and Markets produce ${more(P.econ[a], P.econ[b])} more.` });
   if (changed('buildTime', 'growTime')) out.push({ icon: 'timer', short: 'Faster building and town growth',

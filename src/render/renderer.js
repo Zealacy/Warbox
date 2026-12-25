@@ -10,6 +10,9 @@ import { BoatSprites, drawBoat, drawJetty } from './boats.js';
 import { ShipSprites } from './warships.js';
 import { TOKEN_SVG } from '../ui/icons.js';
 import { perk } from '../sim/ages.js';
+import { CRUISE, LIFT, aimedHigh, heightOf, inTheAir } from './flight.js';
+import { drawPlaneItem, isAir, planesOnBoard } from './planes.js';
+import { planeMarks, reach, threads } from './skymarks.js';
 
 export class Renderer {
   constructor(canvas) {
@@ -103,6 +106,8 @@ export class Renderer {
     this.cam.x += wx - nx; this.cam.y += wy - ny;
     this.clampCam();
   }
+  // Where a plane is drawn: above the place it is over by as much as it is high.
+  planeSpot(state, sq, alpha = 1) { return this.toScreen(sq.px + (sq.x - sq.px) * alpha, sq.py + (sq.y - sq.py) * alpha - heightOf(state, sq, alpha) * LIFT); }
   pan(dxScreen, dyScreen) { const p = this.ppt; this.cam.x -= dxScreen / p; this.cam.y -= dyScreen / p; this.clampCam(); }
   centerOn(x, y) { this.cam.x = x; this.cam.y = y; this.clampCam(); }
   // The box never slides off screen: when it is narrower than the view it sits in the middle, otherwise its
@@ -121,7 +126,7 @@ export class Renderer {
     const fx = this.fx, col = n => this.colorOf[n] ?? 0;
     for (const e of events) {
       switch (e.type) {
-        case 'die': if (ROLES[e.role] && ROLES[e.role].ship) { fx.boom(e.x, e.y, true, true); fx.splash(e.x - 0.4, e.y, true); fx.splash(e.x + 0.4, e.y + 0.1, true); } else if (this.wet(e.x, e.y)) fx.splash(e.x, e.y, false); else fx.fallen(e.x, e.y, col(e.n), e.age, e.role, e.face, this.sprites); break;
+        case 'die': if (isAir(e.role)) { (this.downed || (this.downed = [])).push(e); if (e.ground) fx.boom(e.x, e.y, true); } else if (ROLES[e.role] && ROLES[e.role].ship) { fx.boom(e.x, e.y, true, true); fx.splash(e.x - 0.4, e.y, true); fx.splash(e.x + 0.4, e.y + 0.1, true); } else if (this.wet(e.x, e.y)) fx.splash(e.x, e.y, false); else fx.fallen(e.x, e.y, col(e.n), e.age, e.role, e.face, this.sprites); break;
         case 'board': fx.splash(e.x, e.y, true); break;
         case 'landed':
           fx.splash(e.bx, e.by, true); for (let i = 0; i < 3; i++) fx.dust(e.x, e.y);
@@ -129,12 +134,14 @@ export class Renderer {
           break;
         case 'melee': if (Math.random() < 0.5) fx.spark(e.x, e.y); break;
         case 'fire':
+          if (e.kind === 'bomb') break;
+          if (isAir(e.role)) { fx.flash(e.x, e.y - (CRUISE[e.role] + 8) * LIFT); break; }
           if (e.kind !== 'arrow') {
             const big = e.role === 'siege' || e.role === 'gunship', off = ROLES[e.role] && ROLES[e.role].ship ? 0.55 : 0.3;   // (a ship's guns are further out)
             fx.flash(e.x + (e.tx > e.x ? off : -off), e.y); if (Math.random() < 0.5 || big) fx.smoke(e.x + (off > 0.3 ? (e.tx > e.x ? 0.5 : -0.5) : 0), e.y, big);
           }
           break;
-        case 'impact': if (e.big) { const wet = this.wet(e.x, e.y); fx.boom(e.x, e.y, true, wet); if (wet) fx.splash(e.x, e.y, true); this.shake = Math.min(6, this.shake + 1.5); } else if (e.kind !== 'arrow') fx.spark(e.x, e.y); break;
+        case 'impact': if (e.air) fx.spark(e.x, e.y - (CRUISE.bomber + 8) * LIFT); else if (e.big) { const wet = this.wet(e.x, e.y); fx.boom(e.x, e.y, true, wet); if (wet) fx.splash(e.x, e.y, true); this.shake = Math.min(6, this.shake + 1.5); } else if (e.kind !== 'arrow') fx.spark(e.x, e.y); break;
         case 'charge': fx.dust(e.x, e.y); fx.dust(e.x, e.y); break;
         case 'captured': fx.confetti(e.x, e.y, [NATION_COLORS[col(e.n)].base, NATION_COLORS[col(e.n)].light, '#ffffff']); fx.wave(e.x, e.y, NATION_COLORS[col(e.n)].base); break;
         case 'claimed': fx.wave(e.x, e.y, NATION_COLORS[col(e.n)].light); break;
@@ -177,7 +184,7 @@ export class Renderer {
     // selection markers under squads
     if (ui.selected && ui.selected.size) {
       for (const sq of state.squads) {
-        if (!ui.selected.has(sq.id)) continue;
+        if (!ui.selected.has(sq.id) || sq.air) continue;
         const col = NATION_COLORS[this.colorOf[sq.n] ?? 0];
         g.strokeStyle = rgba('#ffffff', 0.9); g.lineWidth = 2;
         if (sq.ab || sq.ship) {   // one ring around the hull
@@ -201,6 +208,7 @@ export class Renderer {
       }
     }
 
+    reach(g, this, state, ui); this.sorties(g, state, ui, alpha);
     // y-sorted world objects: towns, boats and soldiers
     const list = this.sorted; list.length = 0;
     const margin = 2;
@@ -216,11 +224,12 @@ export class Renderer {
     }
     this.boatsOnBoard(state, list, alpha, wx0, wy0, wx1, wy1);
     for (const s of state.soldiers) {
-      if (s.ab) continue;   // seated in a boat
+      if (s.ab || ROLES[s.role].air) continue;   // seated in a boat, or a plane
       const x = s.px + (s.x - s.px) * alpha, y = s.py + (s.y - s.py) * alpha;
       if (x < wx0 || x > wx1 || y < wy0 || y > wy1) continue;
       list.push({ y, x, s });
     }
+    const above = planesOnBoard(this, state, list, alpha, dt);
     list.sort((a, b) => a.y - b.y);
     // soldiers come from sheets drawn at exactly this zoom; while one is being drawn, the base sheet is scaled instead
     const k = ppt / PX, t = this.time, d = this.dpr, SP = this.sprites;
@@ -229,6 +238,7 @@ export class Renderer {
     let lastKey = -1, P = null, B = null;
     for (const it of list) {
       if (it.town) { drawTown(g, this, state, it.town, it.M, ppt, t); continue; }
+      if (it.plane) { drawPlaneItem(g, this, it, it.sq && ui.selected && ui.selected.has(it.sq.id)); continue; }
       if (it.boat || it.ghost || it.fetch) { this.drawBoatItem(g, state, it, t); continue; }
       const s = it.s, N = state.nations[s.n];
       const color = this.colorOf[s.n] ?? 0, age = N ? N.age : 0, key = color * 4 + age;
@@ -244,25 +254,27 @@ export class Renderer {
     for (const p of state.projectiles) {
       const u = Math.min(1, (p.t + alpha) / p.dur);
       const tgt = p.tgt >= 0 && state._byId ? state._byId.get(p.tgt) : null;
-      const tx = tgt ? tgt.x : p.tx, ty = tgt ? tgt.y - 0.35 : p.ty - 0.2;
-      const x = p.x0 + (tx - p.x0) * u, yy = p.y0 + (ty - p.y0) * u;
+      const up = aimedHigh(state, p), from = isAir(p.role) ? (CRUISE[p.role] + 6) * LIFT : 0;
+      const tx = tgt ? tgt.x : p.tx, ty = up !== null ? (tgt ? tgt.y : p.ty) - (up + 8) * LIFT : tgt ? tgt.y - 0.35 : p.ty - 0.2;
+      const x = p.x0 + (tx - p.x0) * u, yy = p.kind === 'bomb' ? p.y0 + (ty - p.y0) * u - from * (1 - u * u) : p.y0 - from + (ty - p.y0 + from) * u;
       const arc = p.kind === 'shell' ? Math.sin(u * Math.PI) * Math.min(4, p.dur / TICK_RATE * 3.5) : p.kind === 'arrow' ? Math.sin(u * Math.PI) * 0.8 : p.kind === 'rocket' ? Math.sin(u * Math.PI) * 2 : 0;
       const [sx, sy] = this.toScreen(x, yy - arc);
-      if (p.kind === 'shell' || p.kind === 'rocket') {
-        const [hx, hy] = this.toScreen(x, yy);
+      if (p.kind === 'shell' || p.kind === 'rocket' || p.kind === 'bomb') {
+        const [hx, hy] = this.toScreen(x, p.kind === 'bomb' ? p.y0 + (ty - p.y0) * u : yy);
         g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(hx, hy, 0.18 * ppt, 0.08 * ppt, 0, 0, 6.283); g.fill();
         if (p.kind === 'rocket' && Math.random() < 0.5) this.fx.smoke(x, yy - arc + 0.4, false);
         g.fillStyle = p.kind === 'rocket' ? '#ffcf5a' : '#2b2630'; g.strokeStyle = INK; g.lineWidth = 1.5;
         g.beginPath(); g.arc(sx, sy, Math.max(2.5, 0.13 * ppt), 0, 6.283); g.fill(); g.stroke();
       } else {
         const du = Math.min(1, u + 0.08);
-        const [ex, ey] = this.toScreen(p.x0 + (tx - p.x0) * du, p.y0 + (ty - p.y0) * du - (p.kind === 'arrow' ? Math.sin(du * Math.PI) * 0.8 : 0));
+        const [ex, ey] = this.toScreen(p.x0 + (tx - p.x0) * du, p.y0 - from + (ty - p.y0 + from) * du - (p.kind === 'arrow' ? Math.sin(du * Math.PI) * 0.8 : 0));
         const dx = ex - sx, dy = ey - sy, d = Math.hypot(dx, dy) || 1, len = p.kind === 'arrow' ? 0.45 * ppt : 0.6 * ppt;
         g.strokeStyle = p.kind === 'arrow' ? '#3b2a1c' : '#ffe27a'; g.lineWidth = p.kind === 'arrow' ? 1.8 : 2.2;
         g.beginPath(); g.moveTo(sx - dx / d * len, sy - dy / d * len); g.lineTo(sx, sy); g.stroke();
       }
     }
-    this.fx.draw(g, view, this.fx.air, this.sprites);
+    for (const it of above) drawPlaneItem(g, this, it, it.sq && ui.selected && ui.selected.has(it.sq.id));
+    threads(g, this); this.fx.draw(g, view, this.fx.air, this.sprites);
     // soft light: the middle of the view a touch warmer, the edges falling gently into shade, like a lit table
     if (!this.vig || this.vig.w !== this.w || this.vig.h !== this.h) {
       const R = Math.hypot(this.w, this.h) / 2, vg = g.createRadialGradient(this.w / 2, this.h * 0.45, R * 0.35, this.w / 2, this.h / 2, R * 1.05);
@@ -276,7 +288,7 @@ export class Renderer {
     this.banners = [];
     const bs = Math.max(0.42, Math.min(1, ppt / 30));
     for (const sq of state.squads) {
-      if (!sq._m.length) continue;
+      if (!sq._m.length || sq.air) continue;
       const ax = sq.px + (sq.x - sq.px) * alpha, ay = sq.py + (sq.y - sq.py) * alpha;
       const [sx, sy0] = this.toScreen(ax, ay);
       if (sx < -40 || sx > this.w + 40 || sy0 < -60 || sy0 > this.h + 60) continue;
@@ -287,6 +299,7 @@ export class Renderer {
       this.banners.push({ id: sq.id, x: sx, y: sy, n: sq.n, s: bs });
     }
 
+    planeMarks(g, this, state, alpha, ui);
     this.drawBlockades(g, state);
     this.drawLabels(g, state, ui);
     // overlays from the UI: hovered region, order marker, box select
@@ -441,6 +454,17 @@ export class Renderer {
     }
   }
 
+  // Where the selected planes are bound.
+  sorties(g, state, ui, alpha) {
+    if (!ui.selected) return; g.setLineDash([6, 6]); g.lineWidth = 2;
+    for (const id of ui.selected) {
+      const sq = state._sq && state._sq.get(id); if (!sq || !sq.air || sq.order.kind !== 'sortie' || !sq._m.length) continue;
+      const t = sq.order.tgt >= 0 ? state._sq.get(sq.order.tgt) : null, [ax, ay] = this.planeSpot(state, sq, alpha), [bx, by] = t ? this.toScreen(t.x, t.y) : this.toScreen(sq.order.gx, sq.order.gy);
+      g.strokeStyle = rgba(NATION_COLORS[this.colorOf[sq.n] ?? 0].light, 0.8); g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
+    }
+    g.setLineDash([]);
+  }
+
   // Region labels: yield icon, name, rich star; the hovered or selected region gets a bright outline.
   drawLabels(g, state, ui) {
     if (!state.regions || state.mode === 'battle') return;
@@ -449,13 +473,14 @@ export class Renderer {
     if (ppt < 16) return;
     const fs = Math.round(Math.min(14, 10 + ppt * 0.1));
     g.font = `800 ${fs}px "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif`;
-    g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round'; const up = inTheAir(this, state);
     for (const R of state.regions) {
       const M = this.map.regions[R.id];
       const [sx, sy0] = this.toScreen(M.cx, M.cy + 1.25);
       if (sx < -80 || sx > this.w + 80 || sy0 < -40 || sy0 > this.h + 40) continue;
       const sy = Math.round(sy0), name = M.name, tw = g.measureText(name).width, h = fs + 10, w = Math.round(tw + h + 13 + (M.rich ? 13 : 0));
       const own = R.owner > 0 ? NATION_COLORS[this.colorOf[R.owner] ?? 0] : null, x0 = Math.round(sx - w / 2), y0 = sy - h / 2, rr = h / 2;
+      g.globalAlpha = up.some(([x, y]) => Math.abs(x - sx) < w / 2 + ppt * 0.5 && Math.abs(y - sy) < h / 2 + ppt * 0.45) ? 0.35 : 1;
       // a little plastic tag: ink rim with a hard lip below, the owner's colour (cream for land nobody holds), a glossy
       // top edge, the yield token in a white button and the name in outlined lettering
       g.fillStyle = INK; g.beginPath(); g.roundRect(x0 - 2, y0 - 2, w + 4, h + 6, rr + 2); g.fill();
@@ -470,6 +495,7 @@ export class Renderer {
       g.fillText(name, tx, ty);
       if (M.rich) { g.fillStyle = '#ffd24a'; g.strokeStyle = INK; g.lineWidth = 1.5; star(g, x0 + w - 12, sy, 5); }
     }
+    g.globalAlpha = 1;
   }
   outlineRegion(g, rid, col, lw) {
     const m = this.map, { w, h, region } = m, p = this.ppt;

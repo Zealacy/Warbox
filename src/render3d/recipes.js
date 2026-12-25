@@ -1,5 +1,6 @@
 // Every model on the board by name, with how to make it at each level of detail (0 is the finest). The background worker
 // and the game both build from this list.
+import { AIR } from '../config.js';
 import { finished, meshing } from './sculpt.js';
 import { Kit } from './kit.js';
 import { building } from './buildings.js';
@@ -9,6 +10,7 @@ import { debris, figure } from './figures.js';
 import { isBuilt, vehicle } from './vehicles.js';
 import { LOOSE, bit } from './bits.js';
 import { sailor, ship, wake } from './ships.js';
+import { aircraft } from './aircraft.js';
 
 export const GRAIN = [0.5, 0.95, 1.7, 3, 4.6];   // figures: size of the sculpting grid in mm, near to far
 const sculpt = (kind, model, ...grains) => ({ kind, levels: grains.length, make: l => meshing(model(), grains[l]) });
@@ -49,6 +51,7 @@ function plan(key) {
   if (name === 'man') r = { kind: 'PLASTIC', levels: GRAIN.length, make: l => meshing(figure(a, +b, +c), GRAIN[l]) };
   else if (name === 'drop') r = { kind: 'PLASTIC', levels: 3, make: l => meshing(debris(a, +b, +c), [0.55, 1, 1.8][l]) };
   else if (name === 'ship') r = { kind: 'KIT', levels: 3, make: l => ship(new Kit(l), a, +b).done() };
+  else if (name === 'plane') r = { kind: 'KIT', levels: 3, make: l => aircraft(new Kit(l), a, +b).done() };
   else if (name === 'sailor') r = { kind: 'KIT', levels: 3, make: l => sailor(new Kit(l), +a).done() };
   else if (name === 'wake') r = { kind: 'KIT', levels: 3, make: l => wake(new Kit(l)).done() };
   else if (name === 'bit') r = { kind: 'KIT', levels: 3, make: l => bit(new Kit(l), a).done() };
@@ -69,10 +72,11 @@ export function everyModel() {
   for (let v = 0; v < 3; v++) out.push('hill.' + v);
   for (let c = 0; c < 4; c++) out.push(`field.${c}.0`, `field.${c}.1`);
   for (let age = 0; age < 4; age++) {
-    for (const k of ['keep', 'barracks', 'fort', 'market', 'workshop', 'harbour', 'farm', 'lumber', 'jetty', 'post', 'lamp', 'sailor']) out.push(`${k}.${age}`);
+    for (const k of ['keep', 'barracks', 'fort', 'market', 'workshop', 'harbour', 'farm', 'lumber', 'airfield', 'jetty', 'post', 'lamp', 'sailor']) out.push(`${k}.${age}`);
     for (let v = 0; v < 3; v++) out.push(`house.${age}.${v}`);
     for (let l = 0; l < 5; l++) out.push(`plaza.${age}.${l}`);
     for (const k of ['transport', 'patrol', 'gunship']) out.push(`ship.${k}.${age}`);
+    if (age >= AIR.age) out.push(`plane.fighter.${age}`, `plane.bomber.${age}`);
     for (const k of ['line', 'ranged', 'shock', 'siege']) if (isBuilt(k, age)) out.push(`car.${k}.${age}`); else for (let n = 0; n < 3; n++) { out.push(`man.${k}.${age}.${n}`); if (n < 2) out.push(`drop.${k}.${age}.${n}`); }
   }
   return out;

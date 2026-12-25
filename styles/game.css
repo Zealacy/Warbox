@@ -166,7 +166,7 @@ kbd { display: inline-block; min-width: 20px; text-align: center; font: 700 12px
 .row .btn { flex: 1 1 auto; justify-content: center; }
 .btn.unit { flex-direction: column; gap: 5px; padding: 10px 9px 11px; min-width: 100px; }
 .role { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 7px; border: 2px solid #fff; color: #fff; background-image: var(--gloss); box-shadow: var(--stuck); }
-.role.r-line { background-color: #2f6fc4; } .role.r-ranged { background-color: #1f9263; } .role.r-shock { background-color: #c43a30; } .role.r-siege { background-color: #7549bd; } .role.r-patrol { background-color: #13818e; } .role.r-gunship { background-color: #47546e; }
+.role.r-line { background-color: #2f6fc4; } .role.r-ranged { background-color: #1f9263; } .role.r-shock { background-color: #c43a30; } .role.r-siege { background-color: #7549bd; } .role.r-patrol { background-color: #13818e; } .role.r-gunship { background-color: #47546e; } .role.r-fighter { background-color: #b8650f; } .role.r-bomber { background-color: #7a4a2b; }
 .btn[aria-disabled="true"] .role { filter: saturate(.25); opacity: .6; }
 .sqrow { display: grid; grid-template-columns: 34px 1fr 82px 48px; align-items: center; gap: 8px; padding: 6px 0; border-top: 1.5px dashed var(--line); }
 .sqrow:first-of-type { border-top: 0; }

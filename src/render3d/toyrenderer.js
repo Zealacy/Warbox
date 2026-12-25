@@ -17,9 +17,11 @@ import { layTown, townSign } from './towns.js';
 import { HILLS, STEP } from './buildings.js';
 import { isBuilt } from './vehicles.js';
 import { fleet, tallShip } from './fleet.js';
+import { sky } from './sky.js';
 import { drawFallen, pose } from './motion.js';
 import { fly, happen, shots } from './effects.js';
 import { beacon, blockades, box, flags, labels, marker, strips, ways } from './overlay.js';
+import { planeMarks, reach, threads } from '../render/skymarks.js';
 
 const { sin, cos, sqrt, max, min, abs, PI } = Math;
 const MM = 1 / 40;                          // tiles per millimetre
@@ -137,7 +139,7 @@ export class ToyRenderer extends Renderer {
 
   // ------------------------------------------------------------------ the board
   setMap(map, colorOf) {
-    this.map = map; this.colorOf = colorOf; this.small = null; this.owners = null; this.terrVer = -1; this.ghosts = []; this.afloat = null; this.mind.clear(); this.loose.length = this.fallenToys.length = this.waves.length = 0; this.shake = 0;
+    this.map = map; this.colorOf = colorOf; this.small = null; this.owners = null; this.terrVer = -1; this.ghosts = []; this.afloat = null; this.mind.clear(); this.planes = new Map(); this.wrecks = []; this.downed = []; this.strings = []; this.loose.length = this.fallenToys.length = this.waves.length = 0; this.shake = 0;
     this.build(); this.fitCamera();
   }
   // a changed version of the map (the map maker)
@@ -268,14 +270,14 @@ export class ToyRenderer extends Renderer {
     shots(this, state, alpha, seen);
     this.live = state._byId; const rings = [];
     for (const sq of state.squads) {
-      const tint = this.tintOf(sq.n), sel = ui.selected && ui.selected.has(sq.id), N = state.nations && state.nations[sq.n], age = N ? N.age : 0, role = sq.role, keys = this.castOf(role, age), kind = isBuilt(role, age) ? 2 : role === 'shock' ? 1 : 0; sq._age = age;
+      if (sq.air) continue; const tint = this.tintOf(sq.n), sel = ui.selected && ui.selected.has(sq.id), N = state.nations && state.nations[sq.n], age = N ? N.age : 0, role = sq.role, keys = this.castOf(role, age), kind = isBuilt(role, age) ? 2 : role === 'shock' ? 1 : 0; sq._age = age;
       for (const s of sq._m) {
         if (s.ab || sq.ship) continue; const x = s.px + (s.x - s.px) * alpha, y = s.py + (s.y - s.py) * alpha; if (!seen(x, y)) continue;
         const p = pose(this, s, sq, x, y, dt, kind), lift = this.rise(x, y); p.z = p.z === undefined ? lift : p.z + (lift - p.z) * min(1, dt * 12); p.key = keys[s.id % 3];
         const roll = p.out, tip = kind === 2 ? p.pitch : p.lean, worn = min(3, Math.floor((1 - s.hp / s.mhp) * 4)); this.put(p.key, x, y, p.z + p.up + abs(sin(tip)) * (kind ? 19 : 9) + abs(sin(roll)) * (kind ? 11 : 10.5), p.yaw, tip, roll, 1, tint, worn + (s.id * 0.3719) % 1 * 0.99, p.wheel, p.turret, p.kick); if (sel) rings.push([x, y, p.yaw, role === 'line' || role === 'ranged' ? 1 : role === 'shock' ? 1.6 : 2.1]);
       }
     }
-    fleet(this, state, alpha, dt, seen, ui.selected, rings); drawFallen(this, seen); for (const v of this.waves) { const u = (T - v.t0) / 0.9; if (u < 0.88) rings.push([v.x, v.y, 0, (0.8 + 5.4 * (1 - (1 - u) ** 2)) * v.big, v.tint.map(c => c * 1.5), undefined, 0, 0.9 * (1 - u) ** 1.5]); }
+    fleet(this, state, alpha, dt, seen, ui.selected, rings); sky(this, state, alpha, dt, seen, ui.selected, rings); drawFallen(this, seen); for (const v of this.waves) { const u = (T - v.t0) / 0.9; if (u < 0.88) rings.push([v.x, v.y, 0, (0.8 + 5.4 * (1 - (1 - u) ** 2)) * v.big, v.tint.map(c => c * 1.5), undefined, 0, 0.9 * (1 - u) ** 1.5]); }
     if (this.mind.size > state.soldiers.length * 2 + 64) for (const [id, m] of this.mind) if (T - m.t > 5) this.mind.delete(id);
     return rings;
   }
@@ -293,7 +295,7 @@ export class ToyRenderer extends Renderer {
         const d = this.data && this.data.length >= p.n * 16 ? this.data : (this.data = new Float32Array(p.n * 32)), t = p.turns, at = [...q.at];
         for (let i = 0; i < p.n; i++) {
           let yaw = 0, pitch = 0, roll = 0; const kick = t[i * 3 + 2]; at[1] = q.at[1]; at[2] = q.at[2]; at[0] = q.at[0];
-          if (q.kind === 'sails') { const a = this.time * 0.7; if (q.axis === 'x') pitch = a; else roll = a + p.data[i * 16 + 15] * 6; } else if (q.kind === 'wheel') pitch = t[i * 3] / q.r; else if (q.kind === 'turret') { yaw = t[i * 3 + 1]; if (q.aft) yaw += PI * Math.exp(-6 * abs(yaw)); at[0] -= sin(yaw) * kick * 2.2; at[2] -= cos(yaw) * kick * 2.2; } else if (q.kind === 'spin') yaw = this.time * 1.6; else if (q.kind === 'gun') { at[1] -= kick * 0.9; at[2] -= kick * 5; } else if (q.kind === 'arm') pitch = -1.15 + min(1, kick) * 1.5;
+          if (q.kind === 'sails') { const a = this.time * 0.7; if (q.axis === 'x') pitch = a; else roll = a + p.data[i * 16 + 15] * 6; } else if (q.kind === 'wheel') pitch = t[i * 3] / q.r; else if (q.kind === 'turret') { yaw = t[i * 3 + 1]; if (q.aft) yaw += PI * Math.exp(-6 * abs(yaw)); at[0] -= sin(yaw) * kick * 2.2; at[2] -= cos(yaw) * kick * 2.2; } else if (q.kind === 'spin') yaw = this.time * 1.6; else if (q.kind === 'prop') roll = t[i * 3]; else if (q.kind === 'gun') { at[1] -= kick * 0.9; at[2] -= kick * 5; } else if (q.kind === 'arm') pitch = -1.15 + min(1, kick) * 1.5;
           if ((q.kind === 'turret' && t[i * 3 + 1] > 90) || (kick > 8 && q.kind === 'wheel' && n0 < 2)) { d.fill(0, i * 16, i * 16 + 16); continue; }
           hung(d.subarray(i * 16, i * 16 + 16), p.data.subarray(i * 16, i * 16 + 16), at, yaw, pitch, roll);
         }
@@ -363,8 +365,8 @@ export class ToyRenderer extends Renderer {
   // Flags, place names, order marks and the selection box: drawn over the picture, always sharp.
   marks(state, alpha, ui, jx = 0, jy = 0) {
     const g = this.g; g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, this.w, this.h); g.globalAlpha = 1; g.translate(jx, jy);
-    ways(g, this, state, alpha, ui); strips(g, this, state); this.fx.draw(g, { ppt: this.ppt, w: this.w, h: this.h, toScreen: (x, y) => this.toScreen(x, y) }, this.fx.air, this.sprites);
-    flags(g, this, state, alpha, ui); blockades(g, this, state); labels(g, this, state, ui); marker(g, this, ui); beacon(g, this, ui); box(g, ui);
+    reach(g, this, state, ui); ways(g, this, state, alpha, ui); threads(g, this); strips(g, this, state); this.fx.draw(g, { ppt: this.ppt, w: this.w, h: this.h, toScreen: (x, y) => this.toScreen(x, y) }, this.fx.air, this.sprites);
+    flags(g, this, state, alpha, ui); planeMarks(g, this, state, alpha, ui); blockades(g, this, state); labels(g, this, state, ui); marker(g, this, ui); beacon(g, this, ui); box(g, ui);
   }
   tallOf(state, sq) { return tallShip(state, sq); }
 }

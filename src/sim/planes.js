@@ -33,6 +33,8 @@ function stand(state, rid, slot) {
   const [bx, by] = many && k >= 0 ? TOWN_SPOTS[Math.min(k, TOWN_SPOTS.length - 1)] : [0, 0.15], [sx, sy] = PLANE_STANDS[slot % PLANE_STANDS.length];
   return { x: M.cx + bx + sx, y: M.cy + by + sy };
 }
+// ...and where this one will stand, or null when its Airfield is gone (for drawing it come down).
+export const standOf = (state, sq) => (based(state, sq) ? stand(state, sq.home, sq.slot) : null);
 function freeStand(state, rid, but) {
   for (let k = 0; k < AIR.perField; k++) if (!state.squads.some(q => q !== but && q.air && q.home === rid && q.slot === k)) return k;
   return 0;
@@ -179,9 +181,10 @@ function flying(state, sq, s, hooks) {
 function fly(state, sq, x, y) {
   const dx = x - sq.x, dy = y - sq.y, d = Math.sqrt(dx * dx + dy * dy), v = speedOf(state, sq), m = state.map;
   if (d > 1e-6) {
-    sq.fx += (dx / d - sq.fx) * AIR.turn; sq.fy += (dy / d - sq.fy) * AIR.turn;
-    let l = Math.sqrt(sq.fx * sq.fx + sq.fy * sq.fy);
-    if (l < 0.2) { sq.fx += -dy / d * 0.3; sq.fy += dx / d * 0.3; l = Math.sqrt(sq.fx * sq.fx + sq.fy * sq.fy); }   // turning right round: swing out to one side
+    let ax = dx / d, ay = dy / d;
+    if (ax * sq.fx + ay * sq.fy < 0) { const side = sq.fx * ay - sq.fy * ax < 0 ? -1 : 1; ax = -sq.fy * side; ay = sq.fx * side; }   // behind it: a hard turn to the nearer side
+    sq.fx += (ax - sq.fx) * AIR.turn; sq.fy += (ay - sq.fy) * AIR.turn;
+    const l = Math.sqrt(sq.fx * sq.fx + sq.fy * sq.fy);
     sq.fx /= l; sq.fy /= l;
   }
   sq.x = Math.min(m.w - 0.5, Math.max(0.5, sq.x + sq.fx * v)); sq.y = Math.min(m.h - 0.5, Math.max(0.5, sq.y + sq.fy * v));

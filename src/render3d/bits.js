@@ -21,6 +21,9 @@ export const LOOSE = {
   shell(k) { k.ball([0, 0, 0], 2.7, metal('#4c4e55', { rough: 0.36 })); },
   round(k) { k.rod([0, 0, -3.4], [0, 0, 1.4], 0.75, metal('#d9a441', { rough: 0.22 }), { n: 7 }).rod([0, 0, 1.4], [0, 0, 3.6], 0.75, metal('#b8703c'), { r1: 0.15, n: 7 }); },
   rocket(k) { k.rod([0, 0, -8], [0, 0, 6], 1.7, own(plastic('#ffffff')), { n: 12 }).rod([0, 0, 6], [0, 0, 10.6], 1.7, plastic('#e9dfc6'), { r1: 0.1, n: 12 }); for (let i = 0; i < 4; i++) k.at([0, 0, -6.4], [0, 0, i * 90 + 45], k => k.box([0, 1.4, 0], [0.5, 2.8, 3.6], plastic('#33343a'), { bevel: 0.1 })); k.rod([0, 0, -8], [0, 0, -13], 1.3, lit('#ff9a22'), { r1: 0.1, n: 7 }); },
+  // what a plane drops, and a length of the thread one hung from
+  bomb(k) { k.rod([0, 0, -4], [0, 0, 2.6], 2, metal('#3b3e45', { rough: 0.4 }), { n: 12 }).at([0, 0, 2.6], [90, 0, 0], k => k.lathe([0, 0, 0], [[2, 0], [1.6, 2], [0.01, 3.4]], painted('#c8402f'), { n: 12 })).rod([0, 0, -7], [0, 0, -4], 0.7, metal('#3b3e45'), { r1: 2, n: 12 }); for (let i = 0; i < 4; i++) k.at([0, 0, -6.6], [0, 0, i * 90 + 45], k => k.box([0, 0.6, 0], [0.4, 2.2, 2.8], metal('#8a8d93'), { bevel: 0.1 })); },
+  thread(k) { const p = i => [sin(i * 0.9) * 2.6, 0.4 + sin(i * 1.7) * 0.3, (i - 4) * 4.4]; for (let i = 0; i < 8; i++) k.rod(p(i), p(i + 1), 0.28, print('#f0e8d6'), { n: 4, bevel: 0 }); },
   // floating wreckage and a slab of the ground a gun stands on
   plank(k) { k.box([0, 0, 0], [3.4, 1.2, 15], own(painted('#ffffff')), { bevel: 0.3 }); },
   coin(k) { k.cyl([0, 0, 0], 3, 0.9, card('#e8d28e')); },

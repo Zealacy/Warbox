@@ -5,14 +5,17 @@ import { next } from '../core/rng.js';
 import { setMatchAI, issue, tryCmd, power } from './ai.js';
 import { hostile, atWar, eachNear, blockaded } from './units.js';
 import { isShip } from './ships.js';
+import { isPlane } from './planes.js';
 import { lookToSea, shipToBuild, buildShip, holdLanding, navy } from './ai_navy.js';
+import { lookToSky, fieldToBuild, planeToBuild, buildPlane, armyAgainstPlanes, airForce } from './ai_air.js';
 import { incomeOf, ownedRegions, claimCost, buildingCost, recruitCost, ageCost, developCost, canAfford, feed, nameOf, setWar, enemyNearTown, towardCentre, claimDistance, has as hasB, freeSlots, econYield, markBetrayal, regionAtPoint } from './world.js';
 import { maxLevel, claimsAtOnce, queueSize, upkeepMult, doctrineOffer, doctrineParent, freeRegions } from './ages.js';
 const m0 = state => state.map;
 const AI_HOARD_MAX = 2;   // a gold hoard at most doubles the army an AI is willing to keep
 
-// Armies are counted without warships: those have an AI of their own (ai_navy.js).
-function armyPower(state, n) { let p = 0; for (const s of state.soldiers) if (s.n === n && !isShip(s.role)) p += power(s); return p; }
+// Armies are counted without warships and planes: those have an AI of their own (ai_navy.js, ai_air.js).
+const apart = role => isShip(role) || isPlane(role);
+function armyPower(state, n) { let p = 0; for (const s of state.soldiers) if (s.n === n && !apart(s.role)) p += power(s); return p; }
 function powerNear(state, x, y, r, pred) {
   let nations = 0, p = 0;
   for (let n = 0; n < state.nations.length; n++) if (pred(n)) nations |= 1 << n;
@@ -32,7 +35,7 @@ function analyze(state, N) {
     const p = powerNear(state, M.cx, M.cy, 7, n => n !== N.id && hostile(state, N.id, n) && n !== 0);
     if (p > 0) threats.push({ R, M, p });
   }
-  const squads = state.squads.filter(sq => sq.n === N.id && !sq.militia && !sq.ship);
+  const squads = state.squads.filter(sq => sq.n === N.id && !sq.militia && !sq.ship && !sq.air);
   // islands: where we hold land, and where we have a harbour to sail from
   const islands = new Set(own.map(R => m.regions[R.id].island)), ports = new Set();
   const docks = own.filter(R => hasB(R, 'harbour') && m.regions[R.id].dock >= 0);
@@ -41,6 +44,7 @@ function analyze(state, N) {
   const inReach = M => islands.has(M.island) || ports.size > 0;
   const ctx = { own, ownSet, enemies, frontier, threats, squads, islands, ports, docks, inReach, inc: N.inc && N.inc.regions !== undefined ? N.inc : incomeOf(state, N.id) };
   ctx.sea = lookToSea(state, N, ctx);
+  ctx.sky = lookToSky(state, N, ctx);
   return ctx;
 }
 
@@ -53,6 +57,7 @@ export function matchAI(state, N, ai, D, P) {
   economy(state, N, ai, D, P, ctx);
   military(state, N, ai, D, P, ctx);
   navy(state, N, ai, D, ctx);
+  airForce(state, N, ai, D, ctx);
 }
 
 // ------------------------------------------------------------ doctrines
@@ -69,7 +74,7 @@ const FOLLOW_UP = 0.1, CHANCE = 0.25;
 export function doctrineFit(state, N, ctx = analyze(state, N)) {
   let mine = 0, abroad = 0, shock = 0, count = 0;
   for (const s of state.soldiers) {
-    if (s.n !== N.id || isShip(s.role)) continue;
+    if (s.n !== N.id || apart(s.role)) continue;
     mine += power(s); count++;
     if (s.role === 'shock') shock++;
     const R = regionAtPoint(state, s.x, s.y);
@@ -143,7 +148,7 @@ function repel(state, N, ctx) {
 function economy(state, N, ai, D, P, ctx) {
   const m = state.map, inc = ctx.inc, own = ctx.own;
   const threatened = ctx.threats.length > 0;
-  const soldiers = state.soldiers.filter(s => s.n === N.id && !isShip(s.role)).length;
+  const soldiers = state.soldiers.filter(s => s.n === N.id && !apart(s.role)).length;
   // 0. trade a surplus for whatever runs short, keeping enough of everything for the next age
   const K = ['food', 'wood', 'gold'], nextAge = (!ai.noAge && ageCost(state, N.id)) || {};
   const keep = k => Math.max(k === 'food' ? 250 : 200, (nextAge[k] || 0) * 1.15);
@@ -206,6 +211,8 @@ function economy(state, N, ai, D, P, ctx) {
     if (portless.length && has('harbour') < 4 && (own.length >= 2 || ai.needHarbour !== undefined)) order.push('harbour');
     if (has('barracks') < wantBarracks) order.push('barracks');
     if (has('workshop') < wantWorkshop) order.push('workshop');
+    const strip = !pressed && fieldToBuild(state, N, ai, D, ctx, soldiers, targetRegion);
+    if (strip) order.push('airfield');
     if (has('fort') < wantForts && ctx.enemies.length) order.push('fort');
     if (has('barracks') >= 1) {   // farms and mills come after the first barracks
       if (has('farm') < wantFarms && foodTight) order.push('farm');
@@ -221,7 +228,8 @@ function economy(state, N, ai, D, P, ctx) {
         const here = new Map(); for (const sq of ctx.squads) { const r = m.region[Math.floor(sq.y) * m.w + Math.floor(sq.x)]; if (r >= 0) here.set(m.regions[r].island, (here.get(m.regions[r].island) || 0) + 1); }
         R = pick(free.filter(X => m.regions[X.id].pier >= 0 && portless.includes(m.regions[X.id].island)),
           X => (here.get(m.regions[X.id].island) || 0) * 2 + m.regions[X.id].seaAdj.filter(a => state.regions[a].owner !== N.id).length * 3 + X.level);
-      } else if (kind === 'barracks' || kind === 'workshop') R = pick(free.filter(X => !hasB(X, kind)), X => (frontSet.has(X.id) ? 5 : 0) - distTo(X, targetRegion) * 0.1 + X.level);
+      } else if (kind === 'airfield') R = strip;
+      else if (kind === 'barracks' || kind === 'workshop') R = pick(free.filter(X => !hasB(X, kind)), X => (frontSet.has(X.id) ? 5 : 0) - distTo(X, targetRegion) * 0.1 + X.level);
       else if (kind === 'fort') R = pick(free.filter(X => frontSet.has(X.id) && !hasB(X, kind)), X => X.level + (state.map.regions[X.id].rich ? 2 : 0));
       else R = pick(free.filter(X => !frontSet.has(X.id) && !hasB(X, kind)), X => econYield(state, X, kind) * 2 + (state.map.regions[X.id].slots > 1 ? 1 : 0));
       if (R && hasB(R, kind)) continue;
@@ -240,7 +248,7 @@ function economy(state, N, ai, D, P, ctx) {
   // 5. recruit up to what food can feed
   const upkeepPer = 0.03 * upkeepMult(state, N.id);
   // a food stockpile feeds extra soldiers for a while; a gold hoard raises the army we are willing to keep
-  let crews = 0; for (const sq of ctx.sea.ships) crews += RECRUIT[sq.role].upkeep * upkeepMult(state, N.id);   // what the ships eat is not there for soldiers
+  let crews = 0; for (const sq of [...ctx.sea.ships, ...ctx.sky.planes]) crews += RECRUIT[sq.role].upkeep * upkeepMult(state, N.id);   // what the ships and planes eat is not there for soldiers
   const sustainable = Math.max(10, (inc.food + (inc.upkeep || 0) - crews + N.res.food / 300) / upkeepPer * 0.85);
   // save for the next age once the army is decent (nations that care little for tech wait for a bigger one)
   const minArmy = (28 + N.age * 22) / Math.min(1, P.tech);
@@ -249,6 +257,8 @@ function economy(state, N, ai, D, P, ctx) {
   const hoard = Math.min(AI_HOARD_MAX, 1 + Math.max(0, N.res.gold - reserveForAge - 1000) / 2000);
   const cap = Math.min(sustainable, (20 + state.tick / (TICK_RATE * 4)) * P.aggression * (threatened ? 1.5 : 1) * hoard, ai.maxArmy || Infinity);
   if (ship && N.res.food > 5 && buildShip(state, N, ctx, ship, reserveForAge, targetRegion)) return;
+  const plane = !pressed && N.res.food > 5 && planeToBuild(state, N, D, ctx, soldiers);
+  if (plane && buildPlane(state, N, ctx, plane, reserveForAge, targetRegion)) return;
   if (soldiers < cap && N.res.food > 5) {
     const role = chooseRole(state, N, ai, D, P, ctx);
     const deep = queueSize(state, N.id) > 5 ? 3 : 2;   // longer queues in the Modern Age
@@ -266,7 +276,7 @@ function economy(state, N, ai, D, P, ctx) {
 function chooseRole(state, N, ai, D, P, ctx) {
   const mine = { line: 0, ranged: 0, shock: 0, siege: 0 }, theirs = { line: 0, ranged: 0, shock: 0, siege: 0 };
   for (const s of state.soldiers) {
-    if (isShip(s.role)) continue;
+    if (apart(s.role)) continue;
     if (s.n === N.id) mine[s.role] += ROLES[s.role].hp / 100;
     else if (s.n > 0 && hostile(state, N.id, s.n)) theirs[s.role] += ROLES[s.role].hp / 100;
   }
@@ -281,6 +291,7 @@ function chooseRole(state, N, ai, D, P, ctx) {
   const hasWorkshop = state.regions.some(R => R.owner === N.id && hasB(R, 'workshop'));
   const forts = state.regions.some(R => R.owner > 0 && R.owner !== N.id && hostile(state, N.id, R.owner) && R.hp > 0);
   if (forts) want.siege += 0.12;
+  armyAgainstPlanes(ctx, D, want);
   if (ctx.sea.raiders.length) { want.siege += 0.15; want.ranged += 0.1; }   // guns and archers to drive ships off
   if (!hasWorkshop) want.siege = 0;
   const total = mine.line + mine.ranged + mine.shock + mine.siege || 1;
@@ -333,7 +344,7 @@ function military(state, N, ai, D, P, ctx) {
   const wallsBlock = T.R.hp > 0 && !hasSiege && T.R.hp > myPower * 30;
   const ratio = myPower / Math.max(1, T.def);
   const attacking = ctx.squads.filter(sq => sq.order.kind === 'move' && sq.order.attack && (sq.order.rx - T.M.cx) ** 2 + (sq.order.ry - T.M.cy) ** 2 < 9);
-  const soldiers = state.soldiers.filter(s => s.n === N.id && !isShip(s.role)).length;
+  const soldiers = state.soldiers.filter(s => s.n === N.id && !apart(s.role)).length;
   const sustainable = ((N.inc.food || 0) + (N.inc.upkeep || 0)) / (0.03 * upkeepMult(state, N.id)) * 0.85;
   const committed = state.totalWar || soldiers >= sustainable * 0.85 || N.res.gold > 2000;
   // a landing waits while our gunships shell the town

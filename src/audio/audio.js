@@ -93,6 +93,11 @@ export class Audio {
     o.type = 'sawtooth'; o.frequency.value = NOTE(n); f.type = 'lowpass'; f.frequency.setValueAtTime(600, t); f.frequency.linearRampToValueAtTime(2400, t + 0.06); f.frequency.linearRampToValueAtTime(900, t + d);
     this.env(g, t, 0.02, vol, d); o.connect(f).connect(g).connect(bus || this.sfxBus); o.start(t); o.stop(t + d + 0.1);
   }
+  // a plane starting up: a clockwork whirr for a propeller, a long breath of air for a jet
+  engine(t, v, jet) {
+    if (jet) { this.hiss(t, 0.5, 0.9, v * 0.8, 'bandpass', 900, 0.8); this.tone('sine', 420, t, 0.4, 0.8, v * 0.12, null, 980); return; }
+    for (let k = 0; k < 16; k++) { const u = k / 16, at = t + (1 - (1 - u) ** 1.6) * 1.05; this.tone('square', 105 + u * 70, at, 0.002, 0.045, v * 0.2 * (1 - u * 0.6)); this.hiss(at, 0.001, 0.03, v * 0.2 * (1 - u * 0.5), 'bandpass', 1300 + u * 900, 3); }
+  }
   roll(t, d) { for (let k = 0; k < d / 0.045; k++) this.hiss(t + k * 0.045, 0.002, 0.04, 0.12 + k * 0.004, 'bandpass', 1800, 1); }
 
   // positional volume: loud near the centre of the view, silent far away
@@ -111,6 +116,8 @@ export class Audio {
         case 'melee': if (v > 0.05 && this.allow('melee', 55)) { this.hiss(t, 0.001, 0.05, 0.22 * v, 'highpass', 2600 + Math.random() * 1500, 4); this.tone('square', 900 + Math.random() * 500, t, 0.001, 0.03, 0.05 * v); } break;
         case 'fire':
           if (v < 0.05) break;
+          if (e.kind === 'bomb') { if (this.allow('bomb', 120)) this.tone('sine', 1250, t, 0.03, 0.5, 0.07 * v, null, 480); break; }   // it whistles down
+          if (e.role === 'fighter' && this.allow('strafe', 90)) for (let k = 0; k < 5; k++) this.hiss(t + k * 0.055, 0.001, 0.045, 0.2 * v, 'bandpass', 1500, 1);
           if (e.kind === 'arrow' && this.allow('arrow', 45)) this.hiss(t, 0.005, 0.09, 0.12 * v, 'bandpass', 2200, 2);
           else if (e.kind === 'bullet' && this.allow('bullet', 40)) { this.hiss(t, 0.001, 0.07, 0.3 * v, 'lowpass', 1600, 1); this.tone('square', 220, t, 0.001, 0.03, 0.06 * v); }
           else if ((e.kind === 'shell' || e.kind === 'rocket') && this.allow('cannon', 90)) { this.tone('sine', 90, t, 0.004, 0.35, 0.45 * v, null, 45); this.hiss(t, 0.002, 0.2, 0.25 * v, 'lowpass', 700, 1); }
@@ -121,7 +128,13 @@ export class Audio {
             if (v > 0.05 && this.allow('sink', 200)) { this.tone('sine', 65, t, 0.005, 0.7, 0.5 * v, null, 32); this.hiss(t, 0.004, 0.5, 0.4 * v, 'lowpass', 800, 0.8); this.hiss(t + 0.25, 0.15, 1.1, 0.25 * v, 'lowpass', 600, 0.7); }
             break;
           }
+          if (e.role === 'fighter' || e.role === 'bomber') {   // the threads snap, then wood and tin hit the table
+            if (v > 0.05 && this.allow('crash', 150)) { const d = e.ground ? 0 : 0.45; this.tone('triangle', 1900, t, 0.001, 0.09, 0.12 * v, null, 900); this.hiss(t + d, 0.002, 0.3, 0.4 * v, 'lowpass', 1100, 0.9); [0, 0.09, 0.21].forEach((k, i) => this.tone('triangle', 260 + i * 70, t + d + k, 0.001, 0.07, 0.16 * v, null, 150)); }
+            break;
+          }
           if (v > 0.15 && this.allow('die', 70)) this.tone('sine', 340, t, 0.002, 0.07, 0.07 * v, null, 160); break;
+        case 'takeoff': if (v > 0.06 && this.allow('takeoff', 220)) this.engine(t, 0.34 * v, e.age >= 3); break;
+        case 'touchdown': if (v > 0.1 && this.allow('touchdown', 300)) { this.hiss(t, 0.002, 0.06, 0.12 * v, 'bandpass', 2600, 3); this.hiss(t + 0.12, 0.002, 0.05, 0.08 * v, 'bandpass', 2300, 3); } break;
         case 'claimed': case 'built': if (e.n === me) this.ui('chime'); break;
         case 'recruited': if (e.n === me && this.allow('rec', 300)) [0, 5, 9].forEach((n, i) => this.brass(67 + n, t + i * 0.08, 0.12, 0.12)); break;
         case 'grow': if (e.n === me && this.allow('grow', 400)) this.tone('triangle', 784, t, 0.003, 0.25, 0.12); break;

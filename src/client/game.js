@@ -4,6 +4,7 @@ import { makeRenderer, tooSlow } from '../render3d/look.js';
 import { Input } from './input.js';
 import { Hud } from '../ui/hud.js';
 import { hostile } from '../sim/units.js';
+import { ROLES } from '../config.js';
 
 const NULL_HUD = { update() {}, events() {}, selectionChanged() {}, hover() {}, cameraMoved() {}, onKey() { return false; }, openMenu() {}, pauseChanged() {}, destroy() {}, closeModal() {} };
 
@@ -12,7 +13,7 @@ export class Game {
     this.canvas = canvas; this.session = session; this.audio = audio; this.onExit = onExit; this.options = options;
     this.colorOf = colorOf; this.attract = !!options.attract;
     this.setBoard(options.graphics);
-    this.ui = { selected: new Set(), region: -1, hoverRegion: -1, box: null, marker: null };
+    this.ui = { selected: new Set(), region: -1, hoverRegion: -1, box: null, marker: null, me: this.attract ? -1 : this.me };
     this.input = this.attract ? null : new Input(canvas, this);
     this.hud = this.attract ? NULL_HUD : new Hud(hudRoot, this);
     this.running = false; this.last = 0;
@@ -81,12 +82,24 @@ export class Game {
   }
 
   // ------------------------------------------------ picking
+  // The plane drawn at a point on screen (in the air it is drawn above the place it is over), ours or not.
+  planeAt(x, y, wanted = () => true) {
+    const r = this.renderer; let best = null, bd = Math.max(15, 0.85 * r.ppt) ** 2;
+    for (const q of this.state.squads) {
+      if (!q.air || !q._m.length || !wanted(q)) continue;
+      const [sx, sy] = r.planeSpot(this.state, q), d = ((sx - x) ** 2 + (sy - y) ** 2) * (q.st === 'park' ? 2 : 1);
+      if (d < bd) { bd = d; best = q; }
+    }
+    return best;
+  }
   squadAt(x, y) {
-    const r = this.renderer;
+    const r = this.renderer, mine = this.planeAt(x, y, q => q.n === this.me);
+    if (mine) return mine.id;
     for (const b of (r.banners || []).slice().reverse()) { const s = Math.max(0.6, b.s || 1); if (x >= b.x - 5 * s && x <= b.x + 29 * s && y >= b.y - 30 * s && y <= b.y + 10 * s) return b.id; }
     const [wx, wy] = r.toWorld(x, y);
     let best = null, bd = 0.75 * 0.75;
     for (const s of this.state.soldiers) {
+      if (ROLES[s.role].air) continue;
       let d = (s.x - wx) ** 2 + (s.y - 0.4 - wy) ** 2;
       if (s.ab) d *= 0.6;   // a hull is a bigger thing to hit than a man
       if (d < bd || (best && d === bd && s.n === this.me)) { bd = d; best = s; }
@@ -99,15 +112,20 @@ export class Game {
     if (xi < 0 || yi < 0 || xi >= m.w || yi >= m.h) return -1;
     return m.region[yi * m.w + xi];
   }
-  // The enemy squad or ship at a point on screen, or a boat of ours waiting to sail or at sea: what warships can be sent at.
-  shipTarget(x, y) {
-    if (!this.myShips().length) return null;
+  // What warships and planes can be sent at, at a point on screen: an enemy squad, ship or (for planes) plane in the air,
+  // or for warships a boat of ours waiting to sail or at sea.
+  targetAt(x, y) {
+    const ships = this.mine('ship').length, planes = this.mine('air').length; if (!ships && !planes) return null;
+    const foe = n => hostile(this.state, this.me, n), up = planes && this.planeAt(x, y, o => o.st !== 'park' && foe(o.n));
+    if (up) return { q: up, mode: 'attack' };
     const id = this.squadAt(x, y), q = id === null ? null : this.state._sq.get(id);
-    if (!q) return null;
-    if (hostile(this.state, this.me, q.n)) return { q, mode: 'attack' };
-    return !q.ship && (q.ab || q.order.sea) && q.n === this.me ? { q, mode: 'escort' } : null;
+    if (!q || q.air) return null;
+    if (foe(q.n)) return { q, mode: 'attack' };
+    return ships && !q.ship && (q.ab || q.order.sea) && q.n === this.me ? { q, mode: 'escort' } : null;
   }
-  myShips() { return [...this.ui.selected].map(id => this.mySquad(id)).filter(q => q && q.ship); }
+  // the selected squads of ours that are ships ('ship') or planes ('air')
+  mine(what) { return [...this.ui.selected].map(id => this.mySquad(id)).filter(q => q && q[what]); }
+  only(what) { return this.ui.selected.size > 0 && this.mine(what).length === this.ui.selected.size; }
   mySquad(id) { const sq = this.state._sq && this.state._sq.get(id); return sq && sq.n === this.me && !sq.militia ? sq : null; }
 
   // ------------------------------------------------ input callbacks
@@ -116,7 +134,7 @@ export class Game {
     if (id !== null) {
       const sq = this.mySquad(id);
       // on touch screens a tap on a troop boat sends the selected ships to escort it
-      if (sq && touch && !sq.ship && this.ui.selected.size && this.myShips().length === this.ui.selected.size && this.shipTarget(x, y)) { this.orderAt(x, y, 'attack'); return; }
+      if (sq && touch && !sq.ship && !sq.air && this.only('ship') && this.targetAt(x, y)) { this.orderAt(x, y, 'attack'); return; }
       if (sq) {
         if (shift) { if (this.ui.selected.has(id)) this.ui.selected.delete(id); else this.ui.selected.add(id); }
         else { this.ui.selected.clear(); this.ui.selected.add(id); }
@@ -134,17 +152,20 @@ export class Game {
   doubleClick(x, y) {
     const id = this.squadAt(x, y), sq = id !== null && this.mySquad(id);
     if (!sq) return;
-    for (const b of this.renderer.banners || []) { const o = this.mySquad(b.id); if (o && o.role === sq.role) this.ui.selected.add(o.id); }
+    if (sq.air) { for (const o of this.state.squads) if (o.air && this.mySquad(o.id) && this.inView(o)) this.ui.selected.add(o.id); }   // planes have no flags
+    else for (const b of this.renderer.banners || []) { const o = this.mySquad(b.id); if (o && o.role === sq.role) this.ui.selected.add(o.id); }
     this.hud.selectionChanged();
   }
+  inView(sq) { const r = this.renderer, [sx, sy] = r.toScreen(sq.x, sq.y); return sx > 0 && sy > 0 && sx < r.w && sy < r.h; }
   boxSelect(x0, y0, x1, y1, additive) {
     if (!additive) this.ui.selected.clear();
     const lx = Math.min(x0, x1), hx = Math.max(x0, x1), ly = Math.min(y0, y1), hy = Math.max(y0, y1);
-    for (const sq of this.state.squads) {
-      if (sq.n !== this.me || sq.militia) continue;
-      const [sx, sy] = this.renderer.toScreen(sq.x, sq.y);
-      if (sx >= lx && sx <= hx && sy >= ly && sy <= hy) this.ui.selected.add(sq.id);
-    }
+    const caught = this.state.squads.filter(sq => {
+      if (sq.n !== this.me || sq.militia) return false;
+      const [sx, sy] = sq.air ? this.renderer.planeSpot(this.state, sq) : this.renderer.toScreen(sq.x, sq.y);
+      return sx >= lx && sx <= hx && sy >= ly && sy <= hy;
+    }), others = caught.some(sq => !sq.air);   // a box round an army leaves the planes parked beside it where they are
+    for (const sq of caught) if (!sq.air || !others) this.ui.selected.add(sq.id);
     this.ui.region = -1; this.hud.selectionChanged();
   }
   orderAt(x, y, mode) {
@@ -153,7 +174,7 @@ export class Game {
       if (r >= 0 && this.state.mode !== 'battle') { this.ui.region = r; this.hud.selectionChanged(); }
       return;
     }
-    const [wx, wy] = this.renderer.toWorld(x, y), on = mode === 'attack' ? this.shipTarget(x, y) : null;
+    const [wx, wy] = this.renderer.toWorld(x, y), on = mode === 'attack' ? this.targetAt(x, y) : null;
     this.send({ type: 'order', squads: [...this.ui.selected], x: +wx.toFixed(2), y: +wy.toFixed(2), mode: on ? on.mode : mode, ...(on ? { target: on.q.id } : {}) });
     this.ui.marker = { x: on ? on.q.x : wx, y: on ? on.q.y : wy, t: this.renderer.time, col: on ? (on.mode === 'escort' ? '#8ee0a8' : '#ff7a62') : mode === 'move' ? '#9fd3ff' : '#ffd24a' };
     this.audio && this.audio.ui('order');
@@ -161,10 +182,10 @@ export class Game {
   hover(x, y) { this.ui.hoverRegion = this.regionAt(x, y); this.hud.hover(x, y); }
   cameraMoved() { this.hud.cameraMoved(); }
 
-  // the whole army, or every ship
-  selectAll(ships = false) {
+  // the whole army, every ship ('ship') or every plane ('air'); or the planes of one Airfield
+  selectAll(what = 'army', home = -1) {
     this.ui.selected.clear();
-    for (const sq of this.state.squads) if (sq.n === this.me && !sq.militia && !!sq.ship === ships) this.ui.selected.add(sq.id);
+    for (const sq of this.state.squads) if (sq.n === this.me && !sq.militia && (sq.ship ? 'ship' : sq.air ? 'air' : 'army') === what && (home < 0 || sq.home === home)) this.ui.selected.add(sq.id);
     this.ui.region = -1; this.hud.selectionChanged();
   }
   hold() { if (this.ui.selected.size) this.send({ type: 'order', squads: [...this.ui.selected], x: 0, y: 0, mode: 'hold' }); }
@@ -176,10 +197,11 @@ export class Game {
       this.hud.openMenu(); return true;
     }
     if (k === 'q') { this.selectAll(); return true; }
-    if (k === 'v') { this.selectAll(true); return true; }
+    if (k === 'v') { this.selectAll('ship'); return true; }
+    if (k === 'x') { this.selectAll('air'); return true; }
     if (k === 'h') { this.hold(); return true; }
     if (k === 'tab') {
-      const mine = this.state.squads.filter(sq => sq.n === this.me && !sq.militia);
+      const mine = this.state.squads.filter(sq => sq.n === this.me && !sq.militia && !sq.air);
       if (!mine.length) return true;
       const cur = [...this.ui.selected][0], i = mine.findIndex(s => s.id === cur);
       const sq = mine[(i + 1) % mine.length];

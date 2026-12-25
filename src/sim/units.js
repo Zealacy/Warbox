@@ -967,7 +967,7 @@ export function updateProjectiles(state, hooks) {
         damage(state, t, p.dmg * hitMult(state, p, t), { n: p.n }, hooks);
         if (boat) { let k = more; for (const o of boat._m) if (k > 0 && o !== t && o.hp > 0) { k--; damage(state, o, p.dmg * hitMult(state, p, o), { n: p.n }, hooks); } }
       }
-      hooks.event(state, { type: 'impact', kind: p.kind, x: ix, y: iy, big: false });
+      hooks.event(state, { type: 'impact', kind: p.kind, x: ix, y: iy, big: false, ...(p.flak || p.role === 'fighter' ? { air: true } : {}) });
     }
   }
   list.length = w;

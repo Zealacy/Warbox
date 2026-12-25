@@ -1,6 +1,6 @@
 // In-match interface: resources, age, clock, context panel (squads or region), feed, banners, minimap,
 // tooltips and the pause / end / doctrine dialogs. Every disabled button explains why.
-import { ALL_ROLES, SHIP_ORDER, SHIPS, BLOCKADE, ROLES, ROLE_INFO, UNIT_NAMES, BUILDINGS, AGES, NATION_COLORS, TICK_RATE, REGION_YIELD,
+import { ALL_ROLES, SHIP_ORDER, AIR_ORDER, AIR, SHIPS, BLOCKADE, ROLES, ROLE_INFO, UNIT_NAMES, BUILDINGS, AGES, NATION_COLORS, TICK_RATE, REGION_YIELD,
   LEVEL_MULT, RICH_MULT, ECON, ECON_YIELD, DOMINATION, TOTAL_WAR, PERSONALITIES, CAPITAL_INCOME, TRADE, HARBOUR_YIELD, ALLIANCE, AGE_DISCOUNT, REINFORCE, OLD_DOCTRINES } from '../config.js';
 import { icon } from './icons.js';
 import { MARGIN } from '../render/terrain.js';
@@ -8,6 +8,7 @@ import { validate } from '../sim/commands.js';
 import { atWar, hostile, blockaded } from '../sim/units.js';
 import { claimCost, buildingCost, recruitCost, ageCost, ageDiscounts, developCost, nameOf, dominationShare, dominationHold, has, slotsOf, freeSlots, econYield, harbourYield, bigTownSlot, allied, underFire, berth } from '../sim/world.js';
 import { squadSize, maxLevel, perk, tradeGet, claimTicks, buildingYieldMult, doctrineOffer, doctrineInfo, doctrineParent, doctrineNext, tradeGoods, fieldRefillTime } from '../sim/ages.js';
+import { isPlane, planesAt, roomAt } from '../sim/planes.js';
 import { ageChanges } from './ageinfo.js';
 import { fmtTime } from '../core/util.js';
 import { UNLOCK_NAMES } from '../client/profile.js';
@@ -35,7 +36,7 @@ const DOC_KIND = { attack: ['Attack', 'attack'], defence: ['Defence', 'fort'], e
 const AGE_LIST_KEY = 'warbox.ageList';
 function ageListOpen() { try { const v = localStorage.getItem(AGE_LIST_KEY); if (v !== null) return v === '1'; } catch (e) { /* storage blocked */ } return !touch(); }
 function rememberAgeList(open) { try { localStorage.setItem(AGE_LIST_KEY, open ? '1' : '0'); } catch (e) { /* storage blocked */ } }
-const KEYS = [['Q', 'army'], ['V', 'ships'], ['H', 'hold'], ['1–6', 'recruit'], ['C', 'claim'], ['E', 'develop'], ['B F K G P O L', 'build'], ['T', 'next age'], ['R', 'rally flag'], ['N', 'nations'], ['Space', 'pause'], ['M', 'sound']];
+const KEYS = [['Q', 'army'], ['V', 'ships'], ['X', 'planes'], ['H', 'hold'], ['1–8', 'recruit'], ['C', 'claim'], ['E', 'develop'], ['B F K G P O L I', 'build'], ['T', 'next age'], ['R', 'rally flag'], ['N', 'nations'], ['Space', 'pause'], ['M', 'sound']];
 
 export class Hud {
   constructor(root, game) {
@@ -145,12 +146,13 @@ export class Hud {
       return;
     }
     const inc = N.inc || {};
-    const soldiers = st.soldiers.filter(s => s.n === this.me && !ROLES[s.role].ship).length, ships = st.squads.filter(q => q.n === this.me && q.ship).length;
+    const soldiers = st.soldiers.filter(s => s.n === this.me && !ROLES[s.role].ship && !isPlane(s.role)).length, ships = st.squads.filter(q => q.n === this.me && q.ship).length, planes = st.squads.filter(q => q.n === this.me && q.air).length;
     this.set('hRes', RES.map(k => {
       const v = inc[k] || 0, low = k === 'food' && v < 0;
       return `<div class="res tradeable ${low ? 'bad' : ''} ${this.tradeOpen === k ? 'on' : ''}" data-act="tradeopen" data-k="${k}" data-title="${k[0].toUpperCase() + k.slice(1)}" data-tip="${RES_TIP[k]}${k === 'food' ? ` Your army eats ${(inc.upkeep || 0).toFixed(1)} per second.` : ''}${inc.allies ? ` Trade with ${plural(inc.allies, 'ally', 'allies')} brings ${(allyTrade(N)[k] * inc.allies).toFixed(1)} per second.` : ''} Click to trade it away.">${icon(k, 22, 'r-' + k)}<b>${fmt(N.res[k])}</b><small class="${v < 0 ? 'neg' : 'pos'}">${v >= 0 ? '+' : ''}${v.toFixed(1)}</small></div>`;
     }).join('') + `<div class="res army tradeable" data-act="selall" data-title="Army${touch() ? '' : ' (Q)'}" data-tip="${touch() ? 'Tap' : 'Click'} to select every squad.">${icon('people', 22)}<b>${soldiers}</b></div>`
-      + (ships ? `<div class="res army tradeable" data-act="selships" data-title="Ships${touch() ? '' : ' (V)'}" data-tip="${touch() ? 'Tap' : 'Click'} to select every ship.">${icon('patrol', 22)}<b>${ships}</b></div>` : ''));
+      + (ships ? `<div class="res army tradeable" data-act="selships" data-title="Ships${touch() ? '' : ' (V)'}" data-tip="${touch() ? 'Tap' : 'Click'} to select every ship.">${icon('patrol', 22)}<b>${ships}</b></div>` : '')
+      + (planes ? `<div class="res army tradeable" data-act="selplanes" data-title="Planes${touch() ? '' : ' (X)'}" data-tip="${touch() ? 'Tap' : 'Click'} to select every plane.">${icon('fighter', 22)}<b>${planes}</b></div>` : ''));
     // age, and what the next one brings
     let age = `<div class="age-name">${AGES[N.age].name}<span class="wide-only"> Age</span></div>`;
     if (N.ageUp) { const f = 1 - N.ageUp.left / N.ageUp.total; age += `<div class="prog"><i style="width:${(f * 100).toFixed(1)}%"></i></div><small>Advancing to the ${AGES[N.age + 1].name} Age</small>`; }
@@ -205,23 +207,27 @@ export class Hud {
     let rows = '';
     for (const role of ALL_ROLES) {
       const list = groups[role]; if (!list) continue;
-      const ship = ROLES[role].ship, alive = list.reduce((a, s) => a + (ship ? (s._m[0] ? s._m[0].hp / s._m[0].mhp : 0) : s._m.length), 0), size = list.reduce((a, s) => a + s.size, 0);
+      const plane = isPlane(role), ship = ROLES[role].ship || plane, alive = list.reduce((a, s) => a + (ship ? (s._m[0] ? s._m[0].hp / s._m[0].mhp : 0) : s._m.length), 0), size = list.reduce((a, s) => a + s.size, 0);
       const states = new Set(list.map(s => s.st));
-      const doing = ship ? this.shipsDoing(list) : states.has('rout') ? 'Retreating' : states.has('fight') ? 'Fighting' : states.has('move') ? 'Marching' : states.has('reform') ? 'Regrouping' : 'Waiting';
+      const doing = plane ? this.planesDoing(list) : ship ? this.shipsDoing(list) : states.has('rout') ? 'Retreating' : states.has('fight') ? 'Fighting' : states.has('move') ? 'Marching' : states.has('reform') ? 'Regrouping' : 'Waiting';
       const info = ROLE_INFO[role];
       rows += `<div class="sqrow" data-title="${UNIT_NAMES[role][N.age]}" data-tip="${info.blurb} Strong against ${info.strong}; weak against ${info.weak}.">
         <span class="role r-${role}">${icon(role, 20)}</span>
         <span class="nm">${list.length > 1 ? list.length + ' × ' : ''}${UNIT_NAMES[role][N.age]}<small>${doing}</small></span>
         <span class="hp"><i style="width:${(alive / size * 100).toFixed(0)}%"></i></span><span class="cnt">${ship ? Math.ceil(alive / size * 100) + '%' : `${alive}/${size}`}</span></div>`;
     }
-    const fleet = SHIP_ORDER.reduce((a, r) => a + (groups[r] || []).length, 0), land = Object.values(groups).reduce((a, l) => a + l.length, 0) - fleet, ships = st.squads.some(q => q.n === this.me && q.ship);
-    const how = land ? (touch() ? 'Tap the map to send them. They fight anything hostile on the way.' : 'Right-click the map to attack-move there. Ctrl+right-click marches without stopping to fight.')
+    const count = roles => roles.reduce((a, r) => a + (groups[r] || []).length, 0), fleet = count(SHIP_ORDER), wing = count(AIR_ORDER), land = Object.values(groups).reduce((a, l) => a + l.length, 0) - fleet - wing;
+    const have = what => st.squads.some(q => q.n === this.me && q[what]), ships = have('ship'), planes = have('air'), airOnly = wing && !land && !fleet;
+    const how = airOnly ? `${touch() ? 'Tap' : 'Right-click'} an enemy inside the ring. They attack once, then fly home to rearm. ${touch() ? 'Tap' : 'Right-click'} another of your Airfields to move them there.`
+      : land ? (touch() ? 'Tap the map to send them. They fight anything hostile on the way.' : 'Right-click the map to attack-move there. Ctrl+right-click marches without stopping to fight.')
       : `${touch() ? 'Tap' : 'Right-click'} water to sail, an enemy to attack, your own boat to escort. Wait off an enemy harbour to blockade it.`;
-    return `<div class="ctx-h"><b>${[land ? plural(land, 'squad') : '', fleet ? plural(fleet, 'ship') : ''].filter(Boolean).join(', ')} selected</b>${this.closeBtn()}</div>${rows}
+    return `<div class="ctx-h"><b>${[land ? plural(land, 'squad') : '', fleet ? plural(fleet, 'ship') : '', wing ? plural(wing, 'plane') : ''].filter(Boolean).join(', ')} selected</b>${this.closeBtn()}</div>${rows}
       <div class="row">
-        <button class="btn sm" data-act="hold" data-title="Hold (H)" data-tip="They still ${land ? 'fight anything that comes close' : 'fire at anything in range'}.">${icon('hold', 16)} Hold</button>
-        <button class="btn sm" data-act="selall" data-title="Whole army (Q)" data-tip="">${icon('people', 16)} ${ships ? 'Army' : 'All'}</button>
+        ${airOnly ? `<button class="btn sm" data-act="hold" data-title="Fly home (H)" data-tip="">${icon('airfield', 16)} Fly home</button>`
+          : `<button class="btn sm" data-act="hold" data-title="Hold (H)" data-tip="They still ${land ? 'fight anything that comes close' : 'fire at anything in range'}.${wing ? ' Planes fly home.' : ''}">${icon('hold', 16)} Hold</button>`}
+        <button class="btn sm" data-act="selall" data-title="Whole army (Q)" data-tip="">${icon('people', 16)} ${ships || planes ? 'Army' : 'All'}</button>
         ${ships ? `<button class="btn sm" data-act="selships" data-title="All ships (V)" data-tip="">${icon('patrol', 16)} Ships</button>` : ''}
+        ${planes ? `<button class="btn sm" data-act="selplanes" data-title="All planes (X)" data-tip="">${icon('fighter', 16)} Planes</button>` : ''}
       </div>
       <div class="tiny howto">${how}</div>`;
   }
@@ -235,6 +241,15 @@ export class Hud {
     if (list.some(q => q.order.kind === 'move')) return 'Sailing';
     if (list.some(q => st.tick - q.hitT < 5 * TICK_RATE)) return 'Firing';
     return list.some(q => q._m[0] && q._m[0].hp < q._m[0].mhp && berth(st, q)) ? 'Under repair' : 'Waiting';
+  }
+
+  // the same for planes
+  planesDoing(list) {
+    const parked = list.filter(q => q.st === 'park'), out = list.filter(q => q.st === 'out'), wait = parked.filter(q => q.arm > 0);
+    if (out.length) return out.some(q => q.order.tgt < 0 && q.wait) ? 'Circling' : 'Flying out';
+    if (parked.length < list.length) return 'Flying home';
+    if (wait.length === list.length) return `Rearming, ${Math.ceil(Math.min(...wait.map(q => q.arm)) / TICK_RATE)} s`;
+    return wait.length ? `${parked.length - wait.length} of ${list.length} ready` : 'Ready';
   }
 
   // A building's description with this nation's numbers filled in (they rise with the Industrial Age and Mercantilism).
@@ -262,7 +277,7 @@ export class Hud {
     if (base > 1) html += `<div class="slotnote ${base === 3 ? 'gold' : ''}" data-title="${base === 3 ? 'Stronghold' : 'Contested ground'}" data-tip="Most regions hold one building.">${icon('barracks', 14)} ${base === 3 ? 'Stronghold' : 'Contested'}: ${base} building slots</div>`;
     if (extra && !R.capital) html += `<div class="slotnote" data-title="Level 4 town" data-tip="In the ${AGES[3].name} Age a level 4 town holds one more building.">${icon('barracks', 14)} Level 4 town: +${extra} building slot</div>`;
     if (!R.capital && (R.buildings.length || slots > 1)) {
-      html += `<div class="blist">` + R.buildings.map(b => `<span data-title="${BUILDINGS[b].name}" data-tip="${b === 'harbour' && shut ? `Blockaded by ${by}: no income, and troops can neither board nor land until the ships are driven off.` : esc(this.buildingTip(b, R.owner))}">${icon(b, 16)} ${BUILDINGS[b].name}${ECON[b] ? ` <small>+${econYield(st, R, b).toFixed(1)} ${ECON[b]}/s${this.goodsNote(R, b)}</small>` : b === 'harbour' ? shut ? ' <small class="bad">Blockaded</small>' : ` <small>${perSec(harbourYield(st, R))}/s${this.goodsNote(R, b)}</small>` : ''}</span>`).join('')
+      html += `<div class="blist">` + R.buildings.map(b => `<span data-title="${BUILDINGS[b].name}" data-tip="${b === 'harbour' && shut ? `Blockaded by ${by}: no income, and troops can neither board nor land until the ships are driven off.` : esc(this.buildingTip(b, R.owner))}">${icon(b, 16)} ${BUILDINGS[b].name}${ECON[b] ? ` <small>+${econYield(st, R, b).toFixed(1)} ${ECON[b]}/s${this.goodsNote(R, b)}</small>` : b === 'harbour' ? shut ? ' <small class="bad">Blockaded</small>' : ` <small>${perSec(harbourYield(st, R))}/s${this.goodsNote(R, b)}</small>` : b === 'airfield' && own ? ` <small>${planesAt(st, rid)} of ${AIR.perField} planes</small>` : ''}</span>`).join('')
         + (R.build ? '' : '<span class="empty">' + '<i></i>'.repeat(Math.max(0, slots - R.buildings.length)) + '</span>') + `</div>`;
     }
     if (R.hp > 0 && R.mhp > 0) html += `<div class="bar2" data-title="Walls" data-tip="While the walls stand the town cannot be captured. Siege units wreck walls fastest."><i style="width:${(R.hp / R.mhp * 100).toFixed(0)}%"></i><span>${Math.ceil(R.hp)} / ${Math.ceil(R.mhp)}</span></div>`;
@@ -280,22 +295,24 @@ export class Hud {
       const free = freeSlots(st, R);
       if (free > 0 && !R.build) {
         const head = slots === 1 ? 'Build (one per region)' : `Build (${free} of ${slots} slots free)`;
-        html += `<div class="sub">${head}</div><div class="row wrap">` + Object.entries(BUILDINGS).filter(([k, B]) => (!B.coastal || M.pier >= 0) && !has(R, k)).map(([k, B]) => {
+        html += `<div class="sub">${head}</div><div class="row wrap">` + Object.entries(BUILDINGS).filter(([k, B]) => (!B.coastal || M.pier >= 0) && !has(R, k) && N.age >= (B.age || 0)).map(([k, B]) => {
           const why = validate(st, { p: me, type: 'build', region: rid, kind: k });
           const adds = ECON[k] ? ` Here: +${econYield(st, R, k).toFixed(1)} ${ECON[k]} per second now.` : k === 'harbour' ? ` Here: ${perSec(harbourYield(st, R))} per second now.` : '';
           return `<button class="btn sm" data-act="build" data-kind="${k}" ${why ? 'aria-disabled="true"' : ''} data-title="${B.name} (${B.key})" data-tip="${esc(this.buildingTip(k, me))}${adds}" ${why ? `data-why="${esc(why)}"` : ''}>${icon(k, 18)} ${B.name}<span class="costs">${costHtml(buildingCost(st, me, k))}</span></button>`;
         }).join('') + `</div>`;
       }
-      const canRecruit = R.capital || has(R, 'barracks') || has(R, 'workshop') || has(R, 'harbour');
+      const wing = has(R, 'airfield') ? st.squads.filter(q => q.air && q.n === me && q.home === rid) : [];
+      if (wing.length) html += `<div class="row"><button class="btn sm gold" data-act="selfield" data-title="Select these planes" data-tip="">${icon('fighter', 16)} Select ${plural(wing.length, 'plane')}<span class="costs">${this.planesDoing(wing)}</span></button></div>`;
+      const canRecruit = R.capital || has(R, 'airfield') || has(R, 'barracks') || has(R, 'workshop') || has(R, 'harbour');
       if (canRecruit) {
-        const roles = [...(R.capital || has(R, 'barracks') ? ['line', 'ranged', 'shock'] : []), ...(has(R, 'workshop') ? ['siege'] : []), ...(has(R, 'harbour') ? SHIP_ORDER : [])];
-        html += `<div class="sub">Recruit</div><div class="row wrap">` + roles.map(role => {
+        const roles = [...(R.capital || has(R, 'barracks') ? ['line', 'ranged', 'shock'] : []), ...(has(R, 'workshop') ? ['siege'] : []), ...(has(R, 'harbour') ? SHIP_ORDER : []), ...(has(R, 'airfield') && N.age >= AIR.age ? AIR_ORDER : [])];
+        if (roles.length) html += `<div class="sub">Recruit</div><div class="row wrap">` + roles.map(role => {
           const why = validate(st, { p: me, type: 'recruit', region: rid, role }), info = ROLE_INFO[role];
-          return `<button class="btn sm unit" data-act="recruit" data-role="${role}" ${why ? 'aria-disabled="true"' : ''} data-title="${UNIT_NAMES[role][N.age]} (${info.key})" data-tip="${info.blurb} Strong against ${info.strong}; weak against ${info.weak}.${ROLES[role].ship ? '' : ` Squad of ${squadSize(st, me, role)}.`}" ${why ? `data-why="${esc(why)}"` : ''}><span class="role r-${role}">${icon(role, 18)}</span>${UNIT_NAMES[role][N.age]}<span class="costs">${costHtml(recruitCost(st, me, role))}</span></button>`;
+          return `<button class="btn sm unit" data-act="recruit" data-role="${role}" ${why ? 'aria-disabled="true"' : ''} data-title="${UNIT_NAMES[role][N.age]} (${info.key})" data-tip="${info.blurb} Strong against ${info.strong}; weak against ${info.weak}.${ROLES[role].ship || isPlane(role) ? '' : ` Squad of ${squadSize(st, me, role)}.`}" ${why ? `data-why="${esc(why)}"` : ''}><span class="role r-${role}">${icon(role, 18)}</span>${UNIT_NAMES[role][N.age]}<span class="costs">${costHtml(recruitCost(st, me, role))}</span></button>`;
         }).join('') + `</div>`;
         if (R.queue.length) html += `<div class="queue">${R.queue.map((q, i) => `<span class="qi r-${q.role}" title="${UNIT_NAMES[q.role][N.age]}">${icon(q.role, 16)}${i === 0 ? `<i style="width:${((1 - q.left / q.total) * 100).toFixed(0)}%"></i>` : ''}</span>`).join('')}</div>`;
         const rally = N.rally;
-        html += `<div class="tiny">${roles.every(r => ROLES[r].ship) ? 'New ships wait at the dock, or sail to a rally flag on the water.' : rally ? 'New squads march to your rally flag.' : 'New squads wait at the town.'} <a href="#" data-act="rally">${rally ? 'Clear rally flag' : touch() ? 'Set rally flag, then tap the map' : 'Set rally flag (R, then click)'}</a></div>`;
+        if (roles.some(r => !isPlane(r))) html += `<div class="tiny">${roles.every(r => ROLES[r].ship || isPlane(r)) ? 'New ships wait at the dock, or sail to a rally flag on the water.' : rally ? 'New squads march to your rally flag.' : 'New squads wait at the town.'} <a href="#" data-act="rally">${rally ? 'Clear rally flag' : touch() ? 'Set rally flag, then tap the map' : 'Set rally flag (R, then click)'}</a></div>`;
       }
     } else {
       const war = atWar(st, me, R.owner);
@@ -308,12 +325,13 @@ export class Hud {
     const st = this.st, ui = this.game.ui;
     const t = s => `<span>${s}</span>`, k = (keys, what) => `<span>${kbd(keys)} ${what}</span>`;
     let h = '';
-    if (touch()) h = this.rallyMode ? t('Tap the map to place your rally flag.') : ui.selected.size ? t(this.game.myShips().length === ui.selected.size ? 'Tap to sail or attack' : 'Tap the map to send your squads') + t('Tap a flag to add or swap a squad') : t('Tap a flag to select a squad') + t('Tap the army count to select them all') + t('Drag to move, pinch to zoom');
+    if (touch()) h = this.rallyMode ? t('Tap the map to place your rally flag.') : ui.selected.size ? t(this.game.only('air') ? 'Tap an enemy to attack' : this.game.only('ship') ? 'Tap to sail or attack' : 'Tap the map to send your squads') + (this.game.only('air') ? '' : t('Tap a flag to add or swap a squad')) : t('Tap a flag to select a squad') + t('Tap the army count to select them all') + t('Drag to move, pinch to zoom');
     else if (st.mode === 'battle') h = ui.selected.size ? t('Right-click to send your squads') + t('Shift-click adds a squad') + k('H', 'holds') : t('Click a flag to select a squad') + k('Q', 'selects your whole army') + t('Drag to move, scroll to zoom');
     else if (this.rallyMode) h = t('Click the map to place your rally flag.') + k('Esc', 'cancels');
-    else if (ui.selected.size && this.game.myShips().length === ui.selected.size) h = t('Right-click to sail or attack') + k('H', 'holds') + k('V', 'all ships') + k('Esc', 'deselects');
+    else if (this.game.only('air')) h = t('Right-click an enemy to attack') + k('H', 'fly home') + k('X', 'all planes') + k('Esc', 'deselects');
+    else if (this.game.only('ship')) h = t('Right-click to sail or attack') + k('H', 'holds') + k('V', 'all ships') + k('Esc', 'deselects');
     else if (ui.selected.size) h = t('Right-click to attack-move') + t('Ctrl+right-click to march') + k('H', 'holds') + k('Esc', 'deselects');
-    else if (ui.region >= 0) h = k('C', 'claim') + k('E', 'develop') + k('B F K G P O L', 'build') + k('1 2 3 4 5 6', 'recruit') + k('T', 'next age');
+    else if (ui.region >= 0) h = k('C', 'claim') + k('E', 'develop') + k('B F K G P O L I', 'build') + k('1–8', 'recruit') + k('T', 'next age');
     else h = t('Click a region to claim or build') + t('Click a flag to select a squad') + k('Q', 'whole army') + t('Drag to move');
     this.set('hHint', h);
   }
@@ -335,7 +353,9 @@ export class Hud {
       case 'trade': g.send({ type: 'trade', give: b.dataset.give, get: b.dataset.get }); break;
       case 'hold': g.hold(); break;
       case 'selall': g.selectAll(); break;
-      case 'selships': g.selectAll(true); break;
+      case 'selships': g.selectAll('ship'); break;
+      case 'selplanes': g.selectAll('air'); break;
+      case 'selfield': g.selectAll('air', rid); break;
       case 'deselect': g.ui.selected.clear(); g.ui.region = -1; this.selectionChanged(); this.hideTip(); break;
       case 'rally': if (this.N.rally) g.send({ type: 'rally', x: null }); else this.startRally(); break;
       case 'pause': g.session.paused = !g.session.paused; this.pauseChanged(); break;
@@ -385,13 +405,13 @@ export class Hud {
     if (k === 'm') { this.clickAct('sound'); return true; }
     if (k === 'n' && st.mode === 'sp') { this.openDiplomacy(); return true; }
     if (k === 'r' && st.mode !== 'battle') { if (this.N.rally) g.send({ type: 'rally', x: null }); else this.startRally(); return true; }
-    const roleKeys = { 1: 'line', 2: 'ranged', 3: 'shock', 4: 'siege', 5: 'patrol', 6: 'gunship' };
+    const roleKeys = { 1: 'line', 2: 'ranged', 3: 'shock', 4: 'siege', 5: 'patrol', 6: 'gunship', 7: 'fighter', 8: 'bomber' };
     if (roleKeys[k] && st.mode !== 'battle') {
       let target = rid;
       if (target < 0 || st.regions[target].owner !== this.me) target = this.N.capital;
-      const yard = ROLES[roleKeys[k]].ship ? 'harbour' : roleKeys[k] === 'siege' ? 'workshop' : '';
-      if (yard && !has(st.regions[target], yard)) {   // the one with the least to do, and for ships the way out open
-        const list = st.regions.filter(R => R.owner === this.me && has(R, yard)).sort((a, b) => (blockaded(st, a) ? 1 : 0) - (blockaded(st, b) ? 1 : 0) || a.queue.length - b.queue.length);
+      const plane = isPlane(roleKeys[k]), yard = plane ? 'airfield' : ROLES[roleKeys[k]].ship ? 'harbour' : roleKeys[k] === 'siege' ? 'workshop' : '';
+      if (yard && !has(st.regions[target], yard)) {   // the one with the least to do, for ships the way out open, for planes with room
+        const list = st.regions.filter(R => R.owner === this.me && has(R, yard)).sort((a, b) => (plane ? roomAt(st, b) - roomAt(st, a) : 0) || (blockaded(st, a) ? 1 : 0) - (blockaded(st, b) ? 1 : 0) || a.queue.length - b.queue.length);
         if (list.length) target = list[0].id;
       }
       const why = validate(st, { p: this.me, type: 'recruit', region: target, role: roleKeys[k] });
@@ -401,7 +421,7 @@ export class Hud {
     }
     if (rid >= 0) {
       const map = { c: ['claim'], b: ['build', 'barracks'], f: ['build', 'fort'], g: ['build', 'workshop'], e: ['develop'] };
-      const a = map[k] || (k === 'k' ? ['build', 'market'] : k === 'p' ? ['build', 'harbour'] : k === 'o' ? ['build', 'farm'] : k === 'l' ? ['build', 'lumber'] : null);
+      const a = map[k] || (k === 'k' ? ['build', 'market'] : k === 'p' ? ['build', 'harbour'] : k === 'o' ? ['build', 'farm'] : k === 'l' ? ['build', 'lumber'] : k === 'i' ? ['build', 'airfield'] : null);
       if (a) {
         const cmd = a[0] === 'build' ? { type: 'build', region: rid, kind: a[1] } : { type: a[0], region: rid };
         const why = validate(st, { p: this.me, ...cmd });
@@ -435,6 +455,7 @@ export class Hud {
       else if (e.type === 'loot' && e.n === me) this.game.renderer.fx.text(e.x, e.y - 1, e.text, '#ffd24a');
       else if (e.type === 'landed' && e.n !== me && atWar(st, me, e.n)) this.enemyLanding(e);
       else if (e.type === 'blockade' && (e.n === me || e.by === me)) this.blockade(e);
+      else if (e.type === 'cut' && e.n === me && e.planes) this.toast(`${e.count === 1 ? 'A plane' : e.count + ' planes'} can't reach that, so ${e.count === 1 ? 'it stays' : 'they stay'} at the Airfield.`, 'bad');
       else if (e.type === 'cut' && e.n === me && e.ships) this.toast(`${e.count === 1 ? 'A ship' : e.count + ' ships'} can't reach that, so ${e.count === 1 ? 'it sails' : 'they sail'} as near as ${e.count === 1 ? 'it' : 'they'} can.`, 'bad');
       else if (e.type === 'cut' && e.n === me) this.toast(`${e.count === 1 ? 'A squad' : e.count + ' squads'} can't get there, so ${e.count === 1 ? 'it goes' : 'they go'} as near as ${e.count === 1 ? 'it' : 'they'} can.${e.harbour ? '' : ' Build a harbour (P) to ship troops across water.'}`, 'bad');
       if (e.type === 'captured' || e.type === 'claimed') this.miniDirty = true;
@@ -471,13 +492,14 @@ export class Hud {
       let foe = null, best = 10 * 10;
       for (const sq of st.squads) {
         if (sq.ab || !hostile(st, me, sq.n)) continue;
-        const d = (sq.x - M.cx) ** 2 + (sq.y - M.cy) ** 2 + (sq.ship ? 0 : 36);   // land squads count within 8 tiles, ships within 10
+        if (sq.air && sq.st === 'park') continue;
+        const d = (sq.x - M.cx) ** 2 + (sq.y - M.cy) ** 2 + (sq.ship ? 0 : sq.air ? 64 : 36);   // land squads count within 8 tiles, ships within 10, planes within 6
         if (d < best) { best = d; foe = sq; }
       }
       if (!foe) continue;
       const last = quiet.get(R.id); quiet.set(R.id, this.t);
       if (last !== undefined && this.t - last < 20000) continue;
-      this.pushFeed(foe.n === 0 ? `Bandits are raiding ${M.name}.` : `${nameOf(st, foe.n)} is ${foe.ship ? 'shelling' : 'attacking'} ${M.name}.`, 'war', foe.n, R.id);
+      this.pushFeed(foe.n === 0 ? `Bandits are raiding ${M.name}.` : `${nameOf(st, foe.n)} is ${foe.ship ? 'shelling' : foe.air ? 'bombing' : 'attacking'} ${M.name}.`, 'war', foe.n, R.id);
       this.ping(R.id, foe.n);
       if (!this.onScreen(M.cx, M.cy) && this.t - (this._alarmAt || -1e9) > 6000) { this._alarmAt = this.t; this.game.audio && this.game.audio.ui('alarm'); }
     }
@@ -545,9 +567,11 @@ export class Hud {
     }
     g.drawImage(this.miniBase, 0, 0, c.width, c.height);
     for (const sq of st.squads) {
+      if (sq.air && sq.st === 'park') continue;
       g.fillStyle = sq.n === 0 ? '#5d554a' : NATION_COLORS[this.game.colorOf[sq.n] ?? 0].base;
       g.beginPath();
       if (sq.ship) { const x = sq.x * sx, y = sq.y * sy; g.moveTo(x - 4.4, y - 1.6); g.lineTo(x + 4.4, y - 1.6); g.lineTo(x + 2.4, y + 2.4); g.lineTo(x - 2.4, y + 2.4); g.closePath(); }   // a hull
+      else if (sq.air) { const x = sq.x * sx, y = sq.y * sy, a = sq.fx, b = sq.fy, at = (f, l) => [x + a * f - b * l, y + b * f + a * l]; [[4.2, 0], [0.8, 4.2], [-1, 4.2], [-0.4, 0.9], [-3.6, 1.8], [-3.6, -1.8], [-0.4, -0.9], [-1, -4.2], [0.8, -4.2]].forEach(([f, l], i) => { const p = at(f, l); if (i) g.lineTo(...p); else g.moveTo(...p); }); g.closePath(); }   // wings
       else g.arc(sq.x * sx, sq.y * sy, 2.3, 0, 6.283);
       g.fill();
       g.strokeStyle = 'rgba(20,18,26,0.75)'; g.lineWidth = 1; g.stroke();

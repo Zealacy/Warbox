@@ -84,7 +84,7 @@ export const ROLES = {
   // Planes (air: true) are squads of one that fly from an Airfield (src/sim/planes.js); their speed and reach are in AIR.
   // dmg: one whole attack, the only one of a sortie. engage: how far a fighter sees another plane.
   fighter: { size: 1, hp: 110,  dmg: 70, reach: 0,   range: 3,   cd: 1.0, speed: 6,    acquire: 0,  engage: 8,   radius: 0.4,  spacing: 1.2,  cols: 3, air: true },
-  bomber:  { size: 1, hp: 200,  dmg: 60, reach: 0,   range: 0.5, cd: 1.0, speed: 4.5,  acquire: 0,  engage: 4,   radius: 0.5,  spacing: 1.2,  cols: 3, vsBoat: 1, splash: 1.5, vsBuilding: 0.6, air: true },
+  bomber:  { size: 1, hp: 200,  dmg: 70, reach: 0,   range: 0.5, cd: 1.0, speed: 4.5,  acquire: 0,  engage: 4,   radius: 0.5,  spacing: 1.2,  cols: 3, vsBoat: 1, splash: 1.5, vsBuilding: 0.6, air: true },
 };
 export const SHIP_ORDER = ['patrol', 'gunship'];
 export const AIR_ORDER = ['fighter', 'bomber'];
@@ -140,8 +140,8 @@ export const RECRUIT = {
   siege:  { cost: { gold: 70, wood: 80 }, time: 14, upkeep: 0.16 },
   patrol:  { cost: { gold: 75, wood: 40 },   time: 10, upkeep: 0.4 },   // (a ship's whole crew)
   gunship: { cost: { gold: 160, wood: 90 }, time: 20, upkeep: 0.8 },
-  fighter: { cost: { gold: 55, wood: 25 },   time: 10, upkeep: 0.25 },
-  bomber:  { cost: { gold: 90, wood: 40 },   time: 14, upkeep: 0.4 },
+  fighter: { cost: { gold: 45, wood: 20 },   time: 10, upkeep: 0.25 },
+  bomber:  { cost: { gold: 80, wood: 35 },   time: 14, upkeep: 0.4 },
 };
 // A squad at a friendly barracks or the capital regains a soldier every `interval` s for 90% of its share of the price.
 // From the Industrial Age a squad anywhere in its own land (and with Supply Lines, anywhere outside a fight) regains one every `field` s.
@@ -179,7 +179,7 @@ export const AIR = {
   // by age (a nation keeps its planes only from `age` on, so the first two are never used)
   speed: { fighter: [6, 6, 6, 9], bomber: [4.5, 4.5, 4.5, 7] },   // tiles per second
   range: [20, 20, 20, 28],   // how far from its Airfield a plane can be sent, in tiles
-  rearm: { fighter: 9, bomber: 15 },   // seconds on the ground after an attack...
+  rearm: { fighter: 8, bomber: 12 },   // seconds on the ground after an attack...
   turnround: 2,          // ...and after coming home without one
   strip: 0.6,            // seconds between two planes taking off from one Airfield
   turn: 0.12,            // how quickly a plane swings round, 0 to 1 a tick
@@ -190,14 +190,14 @@ export const AIR = {
   scramble: 13,          // parked fighters take off against enemy planes this close to their Airfield
   // What shoots at planes, and the share of a plane's full health each hit takes. The same in every age, so Archers are as
   // good against a jet as a Fire Team is; a jet is only quicker out of their reach. Towers shoot as far as at anything else.
-  flak: { ranged: { range: 6.5, hit: 0.02 }, tower: { hit: 0.08 }, patrol: { range: 6.5, hit: 0.09 } },
+  flak: { ranged: { range: 6.5, hit: 0.009 }, tower: { hit: 0.08 }, patrol: { range: 6.5, hit: 0.09 } },
   // parked planes regain `rate` of their health a second for `costShare` of that share of their price
   repair: { rate: 0.05, costShare: 0.4 },
 };
 // Where a town's buildings stand around its middle, in tiles, when it has more than one (the fourth: a level 4 town's extra
 // slot). Planes park beside their Airfield, so the simulation and both ways of drawing the board share this.
 export const TOWN_SPOTS = [[0, -0.05], [-1.35, 0.35], [1.35, 0.4], [0.05, 1.05]];
-export const PLANE_STANDS = [[-0.62, 0.62], [0.05, 0.78], [0.7, 0.6]];   // around the Airfield's own place
+export const PLANE_STANDS = [[-0.95, 0.7], [0, 0.88], [0.95, 0.7]];   // around the Airfield's own place
 
 // ---------------------------------------------------------------- ages
 // Each age makes troops and walls stronger (stat), raises recruiting costs (costMult) and changes how a nation runs
@@ -343,7 +343,7 @@ export const BUILDINGS = {
   market:   { name: 'Market',   key: 'K', cost: { wood: 60, gold: 20 }, time: 10, desc: 'Adds Gold: {rate} per second at a level 1 town, more as the town grows, and half as much again on gold land. Best deep inside your land, where towns grow.' },
   workshop: { name: 'Workshop', key: 'G', cost: { wood: 90, gold: 50 }, time: 14, desc: 'Builds Siege units, the best answer to forts and capitals.' },
   harbour:  { name: 'Harbour',  key: 'P', cost: { wood: 90, gold: 30 }, time: 12, coastal: true, desc: 'Your squads can cross water: they board here and land on any beach. Land across the sea becomes claimable. Also brings in {gold} gold and {food} food per second at a level 1 town, more as the town grows. Coast only.' },
-  airfield: { name: 'Airfield', key: 'I', cost: { wood: 110, gold: 90 }, time: 16, age: AIR.age, desc: `Builds Fighters and Bombers, and holds up to ${AIR.perField}. If the town falls, the planes parked here are lost.` },
+  airfield: { name: 'Airfield', key: 'I', cost: { wood: 90, gold: 60 }, time: 16, age: AIR.age, desc: `Builds Fighters and Bombers, and holds up to ${AIR.perField}. If the town falls, the planes parked here are lost.` },
 };
 // FORT and KEEP (the capital's walls) are set out above the doctrines, which use them.
 export const WALL_REPAIR = 0.015;                 // walls regain 1.5% of their strength per second when no enemy is near
@@ -362,9 +362,9 @@ export const MATCH_LIMIT = { multiplayer: 900 };   // at 15:00 the highest score
 
 // ---------------------------------------------------------------- AI
 export const DIFFICULTY = {
-  easy:   { label: 'Easy',   income: 0.8,  think: 3.0, counterSkill: 0.25, attackRatio: 1.6, expand: 0.8, navy: 0.75 },
-  normal: { label: 'Normal', income: 1.0,  think: 2.0, counterSkill: 0.65, attackRatio: 1.3, expand: 1.0, navy: 1.0 },
-  hard:   { label: 'Hard',   income: 1.15, think: 1.0, counterSkill: 0.95, attackRatio: 1.1, expand: 1.2, navy: 1.2 },
+  easy:   { label: 'Easy',   income: 0.8,  think: 3.0, counterSkill: 0.25, attackRatio: 1.6, expand: 0.8, navy: 0.75, air: 0.6, airWait: 50 },
+  normal: { label: 'Normal', income: 1.0,  think: 2.0, counterSkill: 0.65, attackRatio: 1.3, expand: 1.0, navy: 1.0, air: 1.0, airWait: 15 },
+  hard:   { label: 'Hard',   income: 1.15, think: 1.0, counterSkill: 0.95, attackRatio: 1.1, expand: 1.2, navy: 1.2, air: 1.2, airWait: 0 },
 };
 // The AI at sea (src/sim/ai_navy.js); each difficulty's `navy` scales what it spends.
 export const AI_NAVY = {
@@ -383,6 +383,23 @@ export const AI_NAVY = {
   odds: 1.1,             // strength wanted, for each point of the enemy's, before going to an enemy coast
   leave: 1.3,            // the enemy's strength, against that of its own ships there, that makes them leave
   shell: 8, wait: 45,    // a landing waits for this many seconds of shelling, and for the gunships at most this long
+};
+// The AI in the air (src/sim/ai_air.js); each difficulty's `air` scales what it spends, and it waits `airWait` seconds into
+// the Industrial Age before its first Airfield.
+export const AI_AIR = {
+  army: 50,              // soldiers before the first Airfield, and before each plane
+  alarm: 0.5,            // the share of that which will do when the enemy has planes
+  land: 6, perField: 9,  // regions before the first Airfield, and for each one after it
+  fields: 3,             // Airfields at most
+  share: 0.2,            // part of what its forces cost that goes into planes, at war
+  peace: 0.08,           // the same with nobody to fight
+  answer: 0.6,           // fighters wanted for each enemy plane
+  ranged: 0.03, most: 0.22,   // more Ranged squads wanted for each enemy plane, up to this much of the army
+  siege: 0.5,            // Siege wanted against enemy bombers, as a share of what it would want otherwise
+  fit: 0.7,              // planes below this share of their health stay on the ground
+  worth: 28,             // what a bomb should destroy, at least, in gold and wood at Medieval prices
+  battle: 1.5,           // how much more it cares about an enemy squad that is fighting
+  risk: 0.9,             // the share of its health a plane may expect to lose on the way there and back
 };
 export const DIPLOMACY = { truce: 120, minWar: 60, declareChance: 0.35 };   // seconds of truce after peace; seconds before peace talks
 // lean: how much each personality likes each kind of doctrine; the situation can still tip the choice (src/sim/ai_match.js)

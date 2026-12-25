@@ -213,6 +213,22 @@ const LUMBERS = [
   k => { ground(k, 52, 32, plastic('#8b8577'), 14); k.box([-10, 0, -2], [26, 15, 17], PALE).roof([-10, 15, -2], [28, 5, 20], own(waved('#ffffff', { coat: 1, rough: 0.35 }))).box([-9, 0, 6.6], [14, 10, 0.7], DARK, { bevel: 0 }).at([6, 9, -2], [0, 0, 28], k => k.box([0, 0, 0], [18, 1.2, 4], BLACK)); logs(k, 9, -2, 4); for (let i = 0; i < 4; i++) k.box([13, i * 1.6, 13], [18, 1.4, 6], i & 1 ? MATCH : PINE, { ry: i * 2 }); flag(k, 3, 15, 6, 14, 10); },
 ];
 
+// a hangar at the back and a strip of card in front, taped down, where the planes stand (PLANE_STANDS in config.js)
+const strip = (k, paint, tape) => { k.box([0, 0, 37], [90, 0.8, 34], paint, { bevel: 0.2 }); if (k.fine < 2) { for (let i = 0; i < 6; i++) k.box([-37 + i * 14.8, 0.8, 37], [8.4, 0.15, 1.8], tape, { bevel: 0, ry: (i * 7 % 5) - 2 }); for (const x of [-43, 43]) for (let i = 0; i < 4; i++) k.box([x, 0.8, 27 + i * 6.6], [3.4, 0.15, 3], tape, { bevel: 0 }); } };
+const sock = (k, x, z, h = 22) => { k.rod([x, 0, z], [x, h, z], 0.6, MATCH, { n: 5 }); for (let i = 0; i < 4; i++) k.rod([x + 0.6 + i * 2.9, h - 1.4 - i * 0.5, z], [x + 3.5 + i * 2.9, h - 1.9 - i * 0.5, z], 2.2 - i * 0.3, i & 1 ? print('#f1e6cf') : print('#d2562c'), { r1: 1.9 - i * 0.3, n: 9 }); };
+const vault = (w, h, n = 14) => Array.from({ length: n + 1 }, (_, i) => { const a = i / n * PI; return [cos(a) * w / 2, sin(a) * h]; });
+const AIRFIELDS = [
+  k => { strip(k, sand('#b99a63'), print('#e9dcbd')); ground(k, 56, 32, sand('#b8955f'), 11); for (const x of [-20, 8]) for (const z of [-11, 9]) k.rod([x, 0, z], [x, 13, z], 1.3, OAK); k.roof([-6, 13, -1], [34, 9, 25], OWNCARD).box([-6, 0, -11], [28, 12, 1.4], PINE); sock(k, 20, 2); barrel(k, 17, 9); },
+  k => { strip(k, sand('#b99a63'), print('#e9dcbd')); ground(k, 56, 32, card('#a79b84'), 12); k.box([-6, 0, -3], [32, 14, 18], BEECH).roof([-6, 14, -3], [35, 10, 21], OWNROOF).box([-6, 0, 6.2], [22, 11, 0.7], BLACK, { bevel: 0 }); for (const s of [-1, 1]) k.box([-6 + s * 14, 0, 7], [6, 11.6, 0.9], PINE, { bevel: 0.2 }); sock(k, 20, 2); barrel(k, 17, 9); },
+  k => {   // a tin hangar with a curved roof, and a hut on stilts for whoever holds the flags
+    strip(k, card('#8f8a80'), print('#efe6d0')); ground(k, 58, 32, card('#8d877a'), 13); k.at([-7, 0, -4], k => { k.prism(vault(36, 20), -10, 10, own(waved('#ffffff', { coat: 1, rough: 0.35 })), { bevel: 0.4 }); k.prism(vault(37.6, 21), 8.6, 10.8, CREAM, { bevel: 0.3 }); k.prism(vault(32, 17.4), 10, 11, BLACK, { bevel: 0 }); for (const s of [-1, 1]) k.box([s * 13.4, 0, 11.6], [7, 11, 0.9], GREYCARD, { bevel: 0.2 }); k.box([0, 15.2, 11], [13, 3, 0.5], CREAM, { bevel: 0.2 }); });
+    for (const a of [-3, 3]) for (const b of [-3, 3]) k.rod([21 + a, 0, -5 + b], [21 + a * 0.8, 14, -5 + b * 0.8], 0.8, MATCH, { n: 5 }); k.box([21, 14, -5], [10, 8, 9], CREAM).roof([21, 22, -5], [12, 5, 11], OWNROOF); win(k, 21, 16, -0.5, 6, 4, { pane: LIT, cross: 1 }); sock(k, 27, 9, 20); barrel(k, 14, 9, 0.9); barrel(k, 19, 11, 0.8);
+  }, k => {   // a kit-built hangar and a control tower with tinted windows
+    strip(k, plastic('#6d7277'), print('#f2efe6')); ground(k, 60, 32, plastic('#8b9095'), 14); k.at([-8, 0, -4], k => { k.prism([[-18, 0], [18, 0], [18, 11], [11, 18], [-11, 18], [-18, 11]], -10, 10, PALE, { bevel: 0.5 }); k.prism([[-18.6, 10.8], [-11.2, 18.4], [11.2, 18.4], [18.6, 10.8], [18.6, 12.4], [11.6, 19.8], [-11.6, 19.8], [-18.6, 12.4]], -10.6, 10.6, OWNPLASTIC, { bevel: 0.3 }); k.box([0, 0, 10], [28, 11.4, 0.7], DARK, { bevel: 0 }); for (let i = -1; i < 2; i++) k.box([i * 9.4, 0, 10.6], [8.4, 11, 0.4], SMOKED, { bevel: 0 }); });
+    k.cyl([20, 0, -5], 4, 20, PALE, { top: 3.2 }).cyl([20, 20, -5], 6, 1.4, OWNPLASTIC, { top: 6.8 }).cyl([20, 21.4, -5], 5.4, 5, SMOKED, { top: 6.8 }).cyl([20, 26.4, -5], 7, 1.4, OWNPLASTIC, { top: 6 }).rod([20, 27.8, -5], [20, 35, -5], 0.4, TIN, { n: 5 }).ball([20, 35.4, -5], 0.9, plastic('#d2412c')); sock(k, 27, 9, 17);
+  },
+];
+
 // ------------------------------------------------------------------ bandits and building sites
 function camp(k) {   // playing-card tents by a paper fire, behind a fence of twigs
   ground(k, 56, 36, sand('#a08358'), 15); for (let i = 0; i < 11; i++) k.rod([-25 + i * 5, 0, -15], [-25 + i * 5 + (i % 3 - 1), 12 + (i * 7 % 4), -15], 1.2, wood('#7d5a3b'), { n: 6, r1: 0.7 }); k.rod([-26, 7, -14], [26, 7.6, -14], 0.7, string());
@@ -244,7 +260,7 @@ function jetty(k, age) {   // 10 mm of deck along z, repeated; and its post
 function post(k, age) { for (const s of [-1, 1]) if (age < 2) k.rod([s * 6.6, -14, 0], [s * 6.6, 4.6, 0], 1.1, age ? OAK : MATCH, { n: 7 }); else k.rod([s * 6.6, -14, 0], [s * 6.6, 3.4, 0], 1, DARK, { n: 8 }); }
 function lamp(k, age) { if (age < 2) for (const s of [-1, 1]) k.cyl([s * 5, 1, 0], 1.3, 3, cork()); else k.rod([-5, 1, 0], [-5, 16, 0], 0.6, IRON).ball([-5, 16.8, 0], 1.7, LIT); flag(k, 5.6, 1, 0, 17, 9); }
 
-const KINDS = { keep: KEEPS, barracks: BARRACKS, fort: FORTS, market: MARKETS, workshop: WORKSHOPS, harbour: HARBOURS, farm: FARMS, lumber: LUMBERS };
+const KINDS = { keep: KEEPS, barracks: BARRACKS, fort: FORTS, market: MARKETS, workshop: WORKSHOPS, harbour: HARBOURS, farm: FARMS, lumber: LUMBERS, airfield: AIRFIELDS };
 // name: house|kind : age : variant
 export function building(k, kind, a = 0, b = 0) {
   if (kind === 'house') HOUSES[a][b](k); else if (KINDS[kind]) KINDS[kind][a](k);
