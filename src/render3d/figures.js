@@ -157,9 +157,9 @@ function pikeman(pose) {
 }
 
 export function gunAt(r, g, d, o) {   // a long gun with its trigger at g: stock, barrel, bands
-  const { stock = 10, barrel = 30, fat = 1, wood = F.wood, metal = F.gun, bayonet = 0 } = o, up = unit(add(UP, d, -d[1])); const at = (t, u = 0) => add(add(g, d, t), up, u);
+  const { stock = 10, barrel = 30, fat = 1, wood = F.wood, metal = F.gun, bayonet = 0, tip = 0.2 } = o, up = unit(add(UP, d, -d[1])); const at = (t, u = 0) => add(add(g, d, t), up, u);
   r.thin(limb(at(-stock, -1.6), at(-3.4, -0.4), 1.8 * fat, 1.15 * fat, 1), wood).thin(limb(at(-3.8, -0.4), at(3, 0.3), 1.1 * fat), wood, 0.4).thin(limb(at(2.6, 0.3), at(barrel * 0.66, 0.35), 1.12 * fat, 0.9 * fat), wood, 0.4).thin(limb(at(1.6, 1), at(barrel, 0.95), 0.66 * fat, 0.55 * fat), metal, 0.12).thin(limb(at(1, 1.3), at(2.2, 2), 0.55), F.steel);
-  for (const t of [barrel * 0.36, barrel * 0.63]) r.thin(limb(at(t - 0.35, 0.5), at(t + 0.35, 0.5), 1.3 * fat), F.brass); if (bayonet) r.thin(limb(at(barrel - 1.2, 0.3), at(barrel + bayonet, 0.3), 0.62, 0.2), F.steel, 0.2); return at;
+  for (const t of [barrel * 0.36, barrel * 0.63]) r.thin(limb(at(t - 0.35, 0.5), at(t + 0.35, 0.5), 1.3 * fat), F.brass); if (bayonet) r.thin(limb(at(barrel - 1.2, 0.3), at(barrel + bayonet, 0.3), 0.62, tip), F.steel, 0.2); return at;
 }
 function musketeer(pose) {
   const r = new Rig([{ twist: -44, look: [6, 2, 8], lean: 3 }, { twist: 8, look: [14, 14] }, { lean: 2, look: [0, 0], hip: [0, 26.8, 0] }][pose]); stand(r.m, 11.6, pose ? 9.8 : 11.4); r.legs(...[[[3, 5.2, 5.6, -8], [-3, 5.2, -4.6, -50]], FEET.stand, FEET.step][pose], breeches); coatTails(r, 10); r.torso(null);

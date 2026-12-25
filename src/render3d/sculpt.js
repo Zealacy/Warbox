@@ -179,7 +179,7 @@ function* finish(model, pos, idx, grain, own) {
     const { p1, p2, mix, cover } = model.paintAt(x, y, z, min(3, grain * 1.7), max(0, grain - 1) * 0.75), at = (k, d) => (p1 ? (p1[k] ?? d) * (1 - mix) + (p2 ? (p2[k] ?? d) * mix : 0) : d), a = p1 ? hexRgb(p1.col) : [255, 255, 255], b = p2 ? hexRgb(p2.col) : a;
     for (let c = 0; c < 3; c++) C[i * 4 + c] = Math.round(a[c] * (1 - mix) + b[c] * mix);
     C[i * 4 + 3] = Math.round(cover * 255); S[i * 4] = Math.round(at('rough', 0.5) * 255); S[i * 4 + 1] = Math.round(at('metal', 0) * 255);
-    S[i * 4 + 2] = Math.round(ao * 255); S[i * 4 + 3] = Math.round(clamp(0.5 + bend * 0.22, 0, 1) * 255);
+    S[i * 4 + 2] = Math.round(ao * 255); S[i * 4 + 3] = Math.round(clamp(0.5 + bend * 0.22 * (model.wear ?? 1), 0, 1) * 255);
   }
   return { pos: P, nor: N, col: C, srf: S, idx: n < 65536 ? new Uint16Array(idx) : new Uint32Array(idx), count: idx.length, verts: n };
 }
