@@ -14,5 +14,10 @@ export function boardOf(toy, state) {
     const B = toy.board; return (last = { fresh: toy.store.puts, draws: [...draws, ['KIT', B.rim]], cast: [...cast, B.rim], wool: toy.wool || [], land: B.land, wall: B.wall, sea: B.sea, common: { uField: [7, toy.field], uFieldBox: B.box, uDye: [8, toy.dye || toy.white], uDyeBox: [1 / toy.map.w, 1 / toy.map.h, toy.dye ? 1 : 0], uRug: toy.rug } });
   };
 }
+// ask for what the title screen will show of the board when the film is over, and say whether it is all there
+export function askTitle(toy, state) {
+  const c = toy.cam, w = toy.w / toy.ppt / 2 + 1.5, h = toy.h / toy.ppt / 2 + 2.4; if (toy.terrVer !== state.terrVer) toy.lay(state); toy.townsOf(state);
+  toy.gather(state, 1, {}, 0, (x, y, r = 0) => Math.abs(x - c.x) < w + r && Math.abs(y - c.y) < h + r); toy.choose(toy.ppt * (toy.sharp || toy.dpr) / 40); return boardReady(toy);
+}
 // is everything the board shows in this shot made?
 export const boardReady = toy => [...toy.piles.values()].every(p => !p.n || (toy.store.have.get(p.key) || [])[p.level]);

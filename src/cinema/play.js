@@ -1,12 +1,12 @@
 // Runs the opening film over the title screen: the wall switch, the dark, the film, and the way back to the title.
 // The title's battle stands still while it plays; the game's own loop calls frame().
 import { CUTS, HITS, LENGTH, STEPS, canStart, follow, framed, markSeen, pace, shotAt } from './cuts.js';
-import { SHOTS, calm, gate } from './shots.js';
+import { SHOTS, calm, gate, title } from './shots.js';
 import { Film } from './film.js';
-import { boardOf, boardReady, origin } from './board.js';
+import { askTitle, boardOf, boardReady, origin } from './board.js';
 import { Score } from './score.js';
 
-const { min, max, exp } = Math, clamp = v => max(0, min(1, v)), smooth = v => { const t = clamp(v); return t * t * (3 - 2 * t); }, middle = a => [...a].sort((x, y) => x - y)[a.length >> 1];
+const { min, max, exp } = Math, SE = Math.sin(47 * Math.PI / 180), clamp = v => max(0, min(1, v)), smooth = v => { const t = clamp(v); return t * t * (3 - 2 * t); }, middle = a => [...a].sort((x, y) => x - y)[a.length >> 1];
 const FIRST = ['KIT', 'shade', 'air', 'ao', 'aoBlur', 'mix', 'move', 'focus', 'blur', 'fill', 'down', 'up', 'streak', 'print'];   // what the wall switch needs
 const STEP_FOR = { high: 0, medium: 1, low: 2 };
 
@@ -23,9 +23,11 @@ export class Player {
   }
 
   // ------------------------------------------------------------------ the picture's size
+  // Where the title's camera will be when the game takes over: the last shot of the film ends on the same view.
+  aim() { const { toy } = this, c = toy.cam; toy.centerOn(origin[0] - (innerWidth > innerHeight ? 0.10 * toy.w / toy.ppt : 0), -origin[1] * SE); Object.assign(title, { x: c.x - origin[0], y: -c.y / SE - origin[1], wide: toy.w / toy.ppt }); }
   // The last shot is drawn for the whole window, with the bars painted over it, so that they can open.
   fit() {
-    const w = innerWidth, h = innerHeight, k = min(devicePixelRatio || 1, this.step > 1 ? 1.5 : 2), W = Math.round(w * k), H = Math.round(h * k), f = framed(W, H), whole = this.phase === 'roll' && shotAt(this.T).n === 13; this.bars = whole ? f.y : 0; this.cam.size(W, H, whole ? { x: 0, y: 0, w: W, h: H } : f, this.step);
+    const w = innerWidth, h = innerHeight, k = min(devicePixelRatio || 1, this.step > 1 ? 1.5 : 2), W = Math.round(w * k), H = Math.round(h * k), f = framed(W, H), whole = this.phase === 'roll' && shotAt(this.T).n === 13; this.bars = whole ? f.y : 0; this.aim(); this.cam.size(W, H, whole ? { x: 0, y: 0, w: W, h: H } : f, this.step);
     this.box.style.setProperty('--bar', Math.round(f.y / k) + 'px'); this.box.style.setProperty('--side', Math.round(f.x / k) + 'px');
   }
 
@@ -33,7 +35,7 @@ export class Player {
   // ask for the models again now and then (the store forgets old wishes) and count what each shot still waits for
   look() {
     if (this.age - this.looked < 0.25) return; this.looked = this.age; const n = this.phase === 'roll' ? shotAt(this.T).n : 0, asked = new Set();
-    CUTS.forEach((c, i) => { this.needs[i] = c.n < n ? 0 : this.cam.fetch(SHOTS[c.n], 9e4 - 1e3 * (c.n - n), asked); }); if (n < 13 && !boardReady(this.toy)) this.needs[9]++;
+    CUTS.forEach((c, i) => { this.needs[i] = c.n < n ? 0 : this.cam.fetch(SHOTS[c.n], 9e4 - 1e3 * (c.n - n), asked); }); if (n < 13 && !boardReady(this.toy)) this.needs[9]++; if (n < 9 && !this.ready) this.ready = askTitle(this.toy, this.game.state);
     const made = (this.toy.store.puts || 0) - this.made0; this.each = made > 3 ? this.age / made : 0.4;
   }
   // one job for this picture: finish a program, or play a shot once where nobody sees it, which also tells how fast this machine is
@@ -86,7 +88,7 @@ export class Player {
     if (this.phase !== 'load' && !toy.lost) { last = document.createElement('canvas'); last.className = 'film-last'; last.width = view.width; last.height = view.height; last.getContext('2d').drawImage(view, 0, 0); body.append(last); }
     window.removeEventListener('keydown', this.key, true); document.removeEventListener('visibilitychange', this.hidden); this.box.remove(); body.classList.remove('film', 'film-on'); setTimeout(() => body.classList.remove('film-title'), 2500);
     if (this.score) this.score.stop(this.titled ? 6 : 0.4); game.film = null; if (!toy.lost) { this.cam.end(); toy.store.forget('film.'); } toy.size = '';
-    if (game.drift) { game.drift = { x: origin[0], y: -origin[1], t: 9000 }; game.renderer.centerOn(origin[0], -origin[1]); } if (game.running) app.audio.music('title', this.titled ? 1.2 : 0.1);
+    if (game.drift && !toy.lost) { this.aim(); toy.fade = 1; game.drift = { x: toy.cam.x, y: toy.cam.y, t: 9000 }; } if (game.running) app.audio.music('title', this.titled ? 1.2 : 0.1);
     if (last) { last.style.transitionDuration = fade + 's'; requestAnimationFrame(() => requestAnimationFrame(() => { last.style.opacity = 0; })); setTimeout(() => last.remove(), fade * 1000 + 400); }
   }
 }

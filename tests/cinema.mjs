@@ -5,7 +5,8 @@ import { cooked, recipe } from '../src/render3d/recipes.js';
 import { ACTS, BEAT, CUTS, HITS, LAMP_ON, LENGTH, STEPS, canRejoin, canStart, framed, follow, haveSeen, markSeen, pace, shotAt, wantsFilm } from '../src/cinema/cuts.js';
 import { Store } from '../src/render3d/store.js';
 import { TOYS, WAR, score, tune } from '../src/cinema/score.js';
-import { SHOTS, lean } from '../src/cinema/shots.js';
+import { SHOTS, lean, title } from '../src/cinema/shots.js';
+import { lensOf } from '../src/cinema/film.js';
 import { height as clayHeight } from '../src/cinema/clay.js';
 
 export async function cinemaChecks(check, assert) {
@@ -115,8 +116,28 @@ export async function cinemaChecks(check, assert) {
 
   await check('every blow in the picture is heard when it is seen', () => {
     const L = score(), when = w => L.filter(e => e[1] === w).map(e => e[0]), on = (w, times) => { const have = when(w); for (const t of [times].flat()) assert(have.some(h => Math.abs(h - t) < 1e-6), `no ${w} at ${t}, only at ${have.slice(0, 5)}`); };
-    on('flare', HITS.flare); on('whistle', HITS.whistle); on('burst', HITS.burst); on('slam', HITS.slam); on('tank gun', HITS.tankGun); on('gun', HITS.guns); on('shell', HITS.shell); on('footstep', HITS.steps); on('lamp', HITS.lamp); on('it all drops', HITS.drop); on('wobble', HITS.wobble); on('tik', HITS.tik); on('title', HITS.title);
+    on('flare', HITS.flare); on('whistle', HITS.whistle); on('burst', HITS.burst); on('slam', HITS.slam); on('tank gun', HITS.tankGun); on('gun', HITS.guns); on('shell', HITS.shell); on('footstep', HITS.steps); on('lamp', HITS.lamp); on('it all drops', HITS.drop); on('wobble', HITS.wobble); on('tik', HITS.tik); on('title', HITS.title); on('bomb falls', HITS.bomb); on('thunder', HITS.thunder);
     assert(L.every((e, i) => e[0] >= 0 && e[0] < LENGTH && (!i || e[0] >= L[i - 1][0])), 'out of order or outside the film'); assert(!L.some(e => e[0] > HITS.slow && e[0] < HITS.lamp - 0.5 && !['footstep', 'debris slows'].includes(e[1])), 'something breaks the silence before the lamp'); return `${L.length} sounds`;
+  });
+
+  await check('the bomb is heard falling until the first gun, and thunder follows its lightning', () => {
+    assert(HITS.bomb > HITS.planes[2] - 0.5 && HITS.bomb < HITS.guns[0] - 1, 'the whistle does not lead into the first gun'); assert(shotAt(HITS.bomb).n === 7, 'the bomb falls in another shot'); assert(HITS.lightning > LAMP_ON && HITS.thunder > HITS.lightning && HITS.thunder - HITS.lightning < 2, 'thunder without its lightning');
+  });
+
+  await check('the last picture of the film is the title screen seen by its own camera', () => {
+    const SE = Math.sin(47 * Math.PI / 180), was = { ...title }, s = SHOTS[13]; let worst = 0;
+    try { for (const [vw, vh] of [[46, 26], [18, 39], [60, 25]]) {
+      Object.assign(title, { x: 2.5, y: -1.2, wide: vw }); const L = lensOf(s.frame(s.d, vw / vh), vw / vh);
+      for (const [a, b] of [[0, 0], [0.9, 0.9], [-0.9, 0.9], [-0.9, -0.9], [0.9, -0.9]]) { const p = [title.x + a * vw / 2, title.y + b * vh / 2 / SE, 0], q = [0, 1, 3].map(r => L.VP[r] * p[0] + L.VP[4 + r] * p[1] + L.VP[8 + r] * p[2] + L.VP[12 + r]); worst = Math.max(worst, Math.abs(q[0] / q[2] - a), Math.abs(q[1] / q[2] - b)); }
+    } } finally { Object.assign(title, was); }
+    assert(worst < 0.03, `the board jumps by ${(worst * 50).toFixed(1)}% of the screen when the game takes over`); return `within ${(worst * 50).toFixed(1)}% of the screen`;
+  });
+
+  await check('the name under the soldier fits the picture, wide and upright', () => {
+    const s = SHOTS[13], O = [0, 0, 0], RIM = 11.6 / 40; for (const asp of [2.39, 1.78, 1.33, 0.75, 0.46]) for (let u = 2.1; u < 3; u += 0.2) {
+      let M = null; const put = () => 0; put.on = () => 0; s.live(Object.assign((k, at, o) => { if (k === 'film.under') M = { at, o }; }, { on: () => 0 }), u, 50 + u); const L = lensOf(s.frame(u, asp), asp, O);
+      for (const a of [-1, 1]) for (const b of [-1, 1]) { const y = M.o.yaw, p = [M.at[0] - Math.sin(y) * a * RIM * 0.95, M.at[1] + Math.cos(y) * a * RIM * 0.95, M.at[2] + b * RIM * 0.95], q = [0, 1, 3].map(r => L.VP[r] * p[0] + L.VP[4 + r] * p[1] + L.VP[8 + r] * p[2] + L.VP[12 + r]); assert(Math.abs(q[0] / q[2]) < 0.98 && Math.abs(q[1] / q[2]) < 0.98, `cut off at ${asp} to 1 after ${u.toFixed(1)} s`); }
+    }
   });
 
   await check('the war and the toys play one tune, in the minor and then the major', () => {

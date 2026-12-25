@@ -62,7 +62,7 @@ vec3 roomLight(vec3 n) {   // light from everywhere else, for matte surfaces
 }
 struct Surface { vec3 base; float rough, metal, open, coat, wrap, shine; vec3 glow; };
 vec3 lit(Surface s, vec3 p, vec3 n, vec3 flatN, vec3 v, float sh) {
-  float nv = max(dot(n, v), 0.02), nl = dot(n, uSun); vec3 r = reflect(-v, n);
+  float nv = clamp(dot(n, v), 0.02, 1.0), nl = dot(n, uSun); vec3 r = reflect(-v, n);
   vec3 f0 = mix(vec3(0.045), s.base, s.metal), F = f0 + (max(vec3(1.0 - s.rough), f0) - f0) * pow(1.0 - nv, 5.0);
   float soft = max(0.0, (nl + s.wrap) / (1.0 + s.wrap)), wide = smoothstep(-0.25, 0.35, nl) * 0.10;     // a wide light wraps round edges a little
   vec3 diffuse = s.base * (1.0 - s.metal) * (KEY * (soft + wide) * mix(vec3(sh), pow(vec3(sh), vec3(0.72, 0.9, 1.0)), 0.6) * 0.86 + roomLight(n) * 1.02 * s.open) * 0.52;

@@ -10,13 +10,15 @@ export const LAMPS = `
 uniform int uLamps; uniform vec4 uLampAt[LAMPS], uLampCol[LAMPS], uLampAim[LAMPS];   // place and reach, colour and size, direction and cosine of the cone (-2: all round)
 vec3 lampAt(int i, vec3 p, out vec3 L) { vec3 q = uLampAt[i].xyz - p; float d2 = dot(q, q), d = sqrt(d2); L = q / d; float f = smoothstep(1.0, 0.2, d / uLampAt[i].w) / (d2 + uLampCol[i].w); float c = dot(-L, uLampAim[i].xyz); if (uLampAim[i].w > -1.5) f *= smoothstep(uLampAim[i].w, mix(uLampAim[i].w, 1.0, 0.45), c); return uLampCol[i].rgb * f; }
 `;
+// the lamp over the table: light only under its shade, weaker the farther it has to go. w: cosine of the edge, 0 when there is no lamp
+const CONE = `uniform vec4 uCone; float pool(vec3 p) { if (uCone.w <= 0.0) return 1.0; vec3 q = uCone.xyz - p; float l = length(q); return smoothstep(uCone.w - 0.035, uCone.w + 0.055, q.z / l) * min(1.0, uCone.z / l * 1.12); }`;
 export const STUDIO = `
 uniform vec3 uSun, uSunX, uSunY; uniform mat4 uShade; uniform sampler2DShadow uShadow; uniform sampler2D uShadowDepth; uniform vec4 uShadeSize; uniform vec2 uBias;
-uniform vec4 uPool; uniform vec3 uKey, uUp, uSide, uDown; uniform vec3 uDisc;   // the main light, light from everywhere, size and strength of the main light in reflections; z: how much the room shows
+uniform vec3 uKey, uUp, uSide, uDown; uniform vec3 uDisc;   // the main light, light from everywhere, size and strength of the main light in reflections; z: how much the room shows
 ${LAMPS}
 #define KEY uKey
 uniform float uTick; float hash(vec2 p) { return fract(52.9829189 * fract(dot(p + uTick * 5.588238, vec2(0.06711056, 0.00583715)))); }
-float pool(vec3 p) { return uPool.w <= 0.0 ? 1.0 : mix(uPool.z, 1.0, smoothstep(uPool.w, uPool.w * 0.35, length(p.xy - uPool.xy))); }
+${CONE}
 float shadow0(vec3 p, vec3 n) {
   vec3 q = (uShade * vec4(p + n * uBias.x, 1.0)).xyz; if (any(lessThan(q, vec3(0.0))) || any(greaterThan(q, vec3(1.0)))) return 1.0;
   float a = hash(gl_FragCoord.xy) * 6.2832; mat2 R = mat2(cos(a), sin(a), -sin(a), cos(a)); float found = 0.0, sum = 0.0, reach = uShadeSize.y * 1.3;
@@ -40,7 +42,7 @@ vec3 roomLight(vec3 n) { return (n.z > 0.0 ? mix(uSide, uUp, n.z) : mix(uSide, u
 struct Surface { vec3 base; float rough, metal, open, coat, wrap, shine; vec3 glow; };
 float ggx(float nh, float r) { float a = max(r * r, 0.004), d = nh * nh * (a * a - 1.0) + 1.0; return a * a / (3.1416 * d * d); }
 vec3 lit(Surface s, vec3 p, vec3 n, vec3 flatN, vec3 v, float sh) {
-  float nv = max(dot(n, v), 0.02), nl = dot(n, uSun); vec3 r = reflect(-v, n);
+  float nv = clamp(dot(n, v), 0.02, 1.0), nl = dot(n, uSun); vec3 r = reflect(-v, n);
   vec3 f0 = mix(vec3(0.045), s.base, s.metal), F = f0 + (max(vec3(1.0 - s.rough), f0) - f0) * pow(1.0 - nv, 5.0);
   float soft = max(0.0, (nl + s.wrap) / (1.0 + s.wrap)), wide = smoothstep(-0.25, 0.35, nl) * 0.10;
   vec3 diffuse = s.base * (1.0 - s.metal) * (KEY * (soft + wide) * mix(vec3(sh), pow(vec3(sh), vec3(0.72, 0.9, 1.0)), 0.6) * 0.86 + roomLight(n) * 1.02 * s.open) * 0.52;
@@ -48,10 +50,10 @@ vec3 lit(Surface s, vec3 p, vec3 n, vec3 flatN, vec3 v, float sh) {
   vec3 spec = (windowSeen(r, s.rough) * seen * s.shine + roomSeen(r, s.rough) * 0.75) * F * hidden;
   if (s.coat > 0.0) spec += (windowSeen(reflect(-v, flatN), 0.09) * seen + roomSeen(r, 0.1) * 0.6) * (0.04 + 0.6 * pow(1.0 - nv, 5.0)) * s.coat * hidden;
   vec3 more = vec3(0.0); for (int i = 0; i < LAMPS; i++) { if (i >= uLamps) break;
-    vec3 L; vec3 c = lampAt(i, p, L); if (max(c.r, max(c.g, c.b)) < 1e-4) continue; float ln = dot(n, L), w = max(0.0, (ln + s.wrap) / (1.0 + s.wrap)); vec3 h = normalize(L + v); float nh = max(dot(n, h), 0.0), vh = max(dot(v, h), 0.0); vec3 Fl = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
+    vec3 L; vec3 c = lampAt(i, p, L); if (max(c.r, max(c.g, c.b)) < 1e-4) continue; float ln = dot(n, L), w = max(0.0, (ln + s.wrap) / (1.0 + s.wrap)); vec3 h = normalize(L + v); float nh = clamp(dot(n, h), 0.0, 1.0), vh = clamp(dot(v, h), 0.0, 1.0); vec3 Fl = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
     more += c * (s.base * (1.0 - s.metal) * w * 0.32 * mix(0.5, 1.0, s.open) + (Fl * ggx(nh, max(s.rough, 0.16)) + s.coat * 0.05 * ggx(max(dot(flatN, h), 0.0), 0.20)) * max(ln, 0.0) * 0.30 * hidden);
   }
-  return diffuse + spec + more + s.glow * (sh * 0.8 + 0.2) * s.open * min(1.0, (KEY.r + KEY.g) * 0.12 + 0.03);
+  vec3 sum = diffuse + spec + more + s.glow * (sh * 0.8 + 0.2) * s.open * min(1.0, (KEY.r + KEY.g) * 0.12 + 0.03); return min(max(sum, vec3(0.0)), vec3(240.0));   // brighter than this and the picture's own numbers run out
 }
 vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
 `;
@@ -77,7 +79,7 @@ vec3 bumped(vec3 n, float h) { vec3 dx = dFdx(vP), dy = dFdy(vP), r1 = cross(dy,
 void main() {
   vec3 n = normalize(vN), g = n, v = toEye(vP); Surface s; s.glow = vec3(0.0); s.metal = 0.0; s.shine = 1.0;
   vec2 m = vQ.xy + vec2(vQ.z * 0.7, vQ.z * 0.4); vec4 a = texture(uWear, m * 0.23), b = texture(uWear, m * 0.71 + 0.3), c = texture(uCard, m * 0.9), d = texture(uWear, m * 0.06 + 0.6);
-  float px = length(fwidth(vP)), near = smoothstep(0.030, 0.006, px), ridge = sin(vMud.z) * vMud.w;
+  float px = length(fwidth(vP)), near = smoothstep(0.013, 0.004, px), ridge = sin(vMud.z) * vMud.w;
   float h = (a.a - 0.5) * 0.030 + (b.a - 0.5) * 0.012 - a.g * 0.004 + ridge * 0.0052 * near + (c.b - 0.5) * 0.0022 * near; n = bumped(n, h);
   float wet = vMud.y; s.base = uClay * (0.80 + 0.30 * d.a + 0.16 * (b.a - 0.5) + 0.10 * ridge * near) * mix(1.0, 0.62, smoothstep(0.45, 0.9, a.g)); s.base = mix(s.base, uClay * vec3(1.55, 1.45, 1.35), smoothstep(0.60, 0.95, d.g) * 0.25);   // marbled where two colours were kneaded together
   s.rough = mix(0.46 + 0.22 * b.r, 0.40, vMud.w * 0.5); s.coat = 0.22; s.wrap = 0.14; s.open = vMud.x;
@@ -108,7 +110,7 @@ uniform float uTick; float hash(vec2 p) { return fract(52.9829189 * fract(dot(p 
 `;
 // light caught by smoke and mist: walks along each ray and asks the shadow picture whether the main light gets there
 export const AIR_FS = `
-in vec2 uv; uniform sampler2D uDepth, uWear; uniform sampler2DShadow uShadow; uniform mat4 uShade; ${WORLD} ${LAMPS}
+in vec2 uv; uniform sampler2D uDepth, uWear; uniform sampler2DShadow uShadow; uniform mat4 uShade; ${WORLD} ${LAMPS} ${CONE}
 uniform vec4 uAir, uPuff[8], uPuffCol; uniform int uPuffs; uniform vec4 uMist; uniform vec3 uAirCol, uKey, uSun; uniform float uSteps, uFar, uClock; out vec4 color;   // uAir: thickness, thinning per tile of height, ground height, how much light goes on forwards; uMist: strength of the beams, patchiness, lamp glow, size of patches
 float phase(float c, float g) { return (1.0 - g * g) / (12.566 * pow(1.0 + g * g - 2.0 * g * c, 1.5)); }
 float thick(vec3 p) { float n = texture(uWear, p.xy * uMist.w + vec2(p.z * 0.05 + uClock * 0.01, uClock * 0.006)).a * 0.65 + texture(uWear, p.xy * uMist.w * 2.7 + vec2(0.4 + uClock * 0.013, p.z * 0.11)).a * 0.35; float k = uAir.x * exp(-max(p.z - uAir.z, 0.0) * uAir.y) * mix(1.0, smoothstep(0.30, 0.72, n) * 2.0, uMist.y);
@@ -119,7 +121,7 @@ float thick(vec3 p) { float n = texture(uWear, p.xy * uMist.w + vec2(p.z * 0.05 
 void main() {
   float d = texture(uDepth, uv).r; vec3 p = worldAt(uv, d), r = p - uEye; float L = length(r); r /= L; L = d >= 0.99999 ? uFar : min(L, uFar); vec3 S = vec3(0.0); float T = 1.0, j = hash(gl_FragCoord.xy), N = uSteps, was = 0.0, ph = phase(dot(r, uSun), uAir.w) + 0.02;
   for (float i = 0.0; i < N; i++) {
-    float u = (i + 1.0) / N, to = L * u * mix(u, 1.0, 0.25), dt = to - was, t = was + dt * j; was = to; vec3 q = uEye + r * t; float k = thick(q) * dt; if (k < 1e-6) continue; vec3 c = uAirCol; vec3 s = (uShade * vec4(q, 1.0)).xyz; float sh = any(lessThan(s, vec3(0.0))) || any(greaterThan(s, vec3(1.0))) ? 1.0 : texture(uShadow, vec3(s.xy, s.z - 0.0004)); c += uKey * uMist.x * ph * sh;
+    float u = (i + 1.0) / N, to = L * u * mix(u, 1.0, 0.25), dt = to - was, t = was + dt * j; was = to; vec3 q = uEye + r * t; float k = thick(q) * dt; if (k < 1e-6) continue; vec3 c = uAirCol; vec3 s = (uShade * vec4(q, 1.0)).xyz; float sh = any(lessThan(s, vec3(0.0))) || any(greaterThan(s, vec3(1.0))) ? 1.0 : texture(uShadow, vec3(s.xy, s.z - 0.0004)); c += uKey * uMist.x * ph * sh * pool(q);
     for (int l = 0; l < LAMPS; l++) { if (l >= uLamps) break; vec3 D; vec3 e = lampAt(l, q, D); c += min(e, vec3(60.0)) * uMist.z * (phase(-dot(r, -D), 0.45) + 0.03); }
     float a = 1.0 - exp(-k); S += T * a * c; T *= 1.0 - a; if (T < 0.004) break;
   }
