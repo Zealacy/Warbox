@@ -29,6 +29,7 @@ const inside = (L, x, y, z, r) => { const p = [x - L.eye[0], y - L.eye[1], z - L
 const SCREEN = { ao: AO_FS, aoBlur: AO_BLUR_FS, mix: MIX_FS, move: MOVE_FS, focus: FOCUS_FS, blur: BLUR_FS, fill: FILL_FS, down: DOWN_FS, up: UP_FS, streak: STREAK_FS, print: PRINT_FS };
 const HDR = gl => ({ internal: gl.RGBA16F, type: gl.HALF_FLOAT }), DEPTH = gl => ({ internal: gl.DEPTH_COMPONENT24, format: gl.DEPTH_COMPONENT, type: gl.UNSIGNED_INT, min: gl.NEAREST, mag: gl.NEAREST });
 const KINDS = ['KIT', 'PLASTIC', 'THING', 'COTTON', 'SPARK', 'WOOD', 'BRUSH', 'FOAM', 'PAPER', 'YARN'];
+const ALL = [...Object.keys(SCREEN), 'air', 'puffs', 'CLAY', 'shade', 'shadeClay', 'shadeGround', 'LAND', 'WALL', 'SEA', ...KINDS];
 const BIG = /^film\.(room|clay)/;
 
 export class Film {
@@ -37,16 +38,17 @@ export class Film {
   }
 
   // ------------------------------------------------------------------ programs: one set for each amount of light and shade
-  sort(k) { const Q = this.Q; return `#define LAMPS ${Q.lamps}\n#define LOOK ${Q.look}\n#define ${k}`; }
-  recipeFor(k) {
-    if (SCREEN[k]) return [SCREEN_VS, SCREEN[k], '']; if (k === 'air') return [SCREEN_VS, AIR_FS, this.sort('PLAIN')]; if (k === 'puffs') return [SCREEN_VS, AIR_FS, this.sort('PUFFS')];
-    if (k === 'CLAY') return [CLAY_VS, CLAY_FS, this.sort(k)]; if (k === 'shade') return [OBJECT_VS, SHADOW_FS, '#define SHADOW']; if (k === 'shadeClay') return [CLAY_VS, SHADOW_FS, '#define SHADOW']; if (k === 'shadeGround') return [GROUND_VS, SHADOW_FS, '#define SHADOW'];
-    if (k === 'SPARK') return [FILM_OBJECT_VS, SPARK_FS, '#define THING']; if (['LAND', 'WALL', 'SEA'].includes(k)) return [filmed(GROUND_VS), filmed(GROUND_FS), this.sort(k)]; return [FILM_OBJECT_VS, FILM_OBJECT_FS, this.sort(k)];
+  sort(k, Q = this.Q) { return `#define LAMPS ${Q.lamps}\n#define LOOK ${Q.look}\n#define ${k}`; }
+  recipeFor(k, Q) {
+    if (SCREEN[k]) return [SCREEN_VS, SCREEN[k], '']; if (k === 'air') return [SCREEN_VS, AIR_FS, this.sort('PLAIN', Q)]; if (k === 'puffs') return [SCREEN_VS, AIR_FS, this.sort('PUFFS', Q)];
+    if (k === 'CLAY') return [CLAY_VS, CLAY_FS, this.sort(k, Q)]; if (k === 'shade') return [OBJECT_VS, SHADOW_FS, '#define SHADOW']; if (k === 'shadeClay') return [CLAY_VS, SHADOW_FS, '#define SHADOW']; if (k === 'shadeGround') return [GROUND_VS, SHADOW_FS, '#define SHADOW'];
+    if (k === 'SPARK') return [FILM_OBJECT_VS, SPARK_FS, '#define THING']; if (['LAND', 'WALL', 'SEA'].includes(k)) return [filmed(GROUND_VS), filmed(GROUND_FS), this.sort(k, Q)]; return [FILM_OBJECT_VS, FILM_OBJECT_FS, this.sort(k, Q)];
   }
-  begin(k) { const [v, f, d] = this.recipeFor(k), id = k + d; if (!this.progs.has(id)) this.progs.set(id, { half: startProgram(this.gl, k, v, f, d) }); return this.progs.get(id); }
+  begin(k, Q) { const [v, f, d] = this.recipeFor(k, Q), id = k + d; if (!this.progs.has(id)) this.progs.set(id, { half: startProgram(this.gl, k, v, f, d) }); return this.progs.get(id); }
   prog(k) { const e = this.begin(k); if (!e.done) { e.done = finishProgram(this.gl, e.half); e.half = null; } return e.done; }
-  // start building everything the film needs, and say whether these are ready
-  warm(names = [...Object.keys(SCREEN), 'air', 'puffs', 'CLAY', 'shade', 'shadeClay', 'shadeGround', 'LAND', 'WALL', 'SEA', ...KINDS]) { const all = names.map(k => this.begin(k)); return all.every(e => e.done || built(this.gl, e.half)); }
+  // start building these programs (for another amount of light, if Q is given), and say whether they are ready to be finished
+  warm(names = ALL, Q) { return names.map(k => this.begin(k, Q)).every(e => e.done || built(this.gl, e.half)); }
+  unfinished(names = ALL) { return names.find(k => !this.begin(k).done); }
 
   // ------------------------------------------------------------------ sizes
   // frame: where the picture sits on the canvas, in canvas pixels
@@ -99,9 +101,9 @@ export class Film {
     }
     return out.sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
   }
-  // Ask for every model a shot needs. True when all of them are there.
-  fetch(shot, rank) {
-    let missing = 0; const S = this.still(shot), want = map => { for (const p of map.values()) { const have = this.store.have.get(p.key); if (!have || !have[p.l]) { missing++; this.store.want(p.key, p.l, rank); } } }; want(S.sorted.show); want(S.sorted.cast);
+  // Ask for every model a shot needs, and return how many are still to come. `asked` leaves out those an earlier shot is already waiting for.
+  fetch(shot, rank, asked = new Set()) {
+    let missing = 0; const S = this.still(shot), want = map => { for (const p of map.values()) { const have = this.store.have.get(p.key), id = p.key + '/' + p.l; if ((!have || !have[p.l]) && !asked.has(id)) { asked.add(id); missing++; this.store.want(p.key, p.l, rank); } } }; want(S.sorted.show); want(S.sorted.cast);
     if (!S.moving) { S.moving = { show: new Map(), cast: new Map() }; for (let i = 0; i <= 12; i++) { const u = shot.d * i / 12, c = this.collector(S.O); if (shot.live) shot.live(c.put, u, u); this.sorted(c.list, [lensOf(shot.frame(u, this.asp), this.asp, S.O)], S.shade, S.moving); } for (const m of [S.moving.show, S.moving.cast]) for (const p of m.values()) p.items = []; }
     want(S.moving.show); want(S.moving.cast); return missing;
   }
@@ -155,7 +157,7 @@ export class Film {
     const G = s.film || {}, Z = m[3]; if (G.flare) { pass('streak', Z.fb, Z.w, Z.h, { uSrc: [0, m[1].a], uStep: 1.2 / Z.w, uCut: G.cut ?? 2.2 }); pass('streak', Z.fa, Z.w, Z.h, { uSrc: [0, Z.b], uStep: 5 / Z.w, uCut: 0 }); pass('streak', Z.fb, Z.w, Z.h, { uSrc: [0, Z.a], uStep: 13 / Z.w, uCut: 0 }); }
     if (o.show !== false) {
       const cv = gl.canvas, f = this.frame; if (cv.width !== this.CW || cv.height !== this.CH) { cv.width = this.CW; cv.height = this.CH; } gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.CW, this.CH); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
-      const r = this.prog('print'), hot = s.white || 0; gl.viewport(f.x, this.CH - f.y - f.h, f.w, f.h); gl.useProgram(r.p); uniforms(gl, r, { uSrc: [0, p[at]], uGlow: [1, m[0].b], uStreak: [2, G.flare ? Z.b : m[0].b], uSize: [f.w, f.h], uTime: (tick * 0.618) % 1, uGrain: G.grain ?? 0.05, uBloom: G.bloom ?? 0.05, uFlare: G.flare ?? 0, uLight: G.light ?? 1, uVig: G.vig ?? 0.45, uSat: G.sat ?? 0.9, uContrast: G.contrast ?? 0.35, uFade: (s.fade ?? 1) * (o.fade ?? 1), uNight: G.night ?? 0, uSplit: G.split ?? 0.0025, uShadeTint: G.shade || [0.93, 1.0, 1.09], uLightTint: G.high || [1.03, 1.0, 0.95], uWhite: [hot, hot * 0.92, hot * 0.8] }); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const r = this.prog('print'), hot = s.white || 0; gl.viewport(f.x, this.CH - f.y - f.h, f.w, f.h); if (o.bars) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, round(o.bars), this.CW, this.CH - 2 * round(o.bars)); } gl.useProgram(r.p); uniforms(gl, r, { uSrc: [0, p[at]], uGlow: [1, m[0].b], uStreak: [2, G.flare ? Z.b : m[0].b], uSize: [f.w, f.h], uTime: (tick * 0.618) % 1, uGrain: G.grain ?? 0.05, uBloom: G.bloom ?? 0.05, uFlare: G.flare ?? 0, uLight: G.light ?? 1, uVig: G.vig ?? 0.45, uSat: G.sat ?? 0.9, uContrast: G.contrast ?? 0.35, uFade: (s.fade ?? 1) * (o.fade ?? 1), uNight: G.night ?? 0, uSplit: G.split ?? 0.0025, uShadeTint: G.shade || [0.93, 1.0, 1.09], uLightTint: G.high || [1.03, 1.0, 0.95], uWhite: [hot, hot * 0.92, hot * 0.8] }); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.SCISSOR_TEST);
     } else { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.flush(); }
     gl.bindVertexArray(null);
   }

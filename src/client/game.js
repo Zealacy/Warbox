@@ -46,9 +46,10 @@ export class Game {
     };
     requestAnimationFrame(loop);
   }
-  stop() { this.running = false; window.removeEventListener('resize', this.onResize); this.hud.destroy(); if (this.input) this.input.detach(); }
+  stop() { this.running = false; if (this.film) this.film.close(); window.removeEventListener('resize', this.onResize); this.hud.destroy(); if (this.input) this.input.detach(); }
 
   frame(dt) {
+    if (this.film) { this.film.frame(dt); return; }   // the opening film: the battle behind it stands still
     if (this.renderer.hopeless) { tooSlow(); this.setBoard(this.options.graphics); } else if (this.renderer.lost) this.setBoard(this.options.graphics);
     if (this.input) this.input.tick(dt / 1000);
     if (this.drift) this.driftCamera(dt);

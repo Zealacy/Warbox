@@ -100,6 +100,7 @@ export class Screens {
           <button class="btn" data-go="tutorial">Tutorial <small>5 min</small></button>
           <button class="btn" data-go="load" ${hasSave ? '' : 'aria-disabled="true"'}>Load game${hasSave ? '' : ' <small>No saves yet</small>'}</button>
           <button class="btn" data-go="settings">Settings</button>
+          ${this.app.game && this.app.game.renderer.store ? '<button class="replay" data-go="film">Watch the intro</button>' : ''}
         </div>
         <div class="rank-wrap"><div class="card rank" data-title="Commander rank" data-tip="Every match earns rank, a win more. Unlocks never make an army stronger.">
           <b>${icon('crown', 18)} Rank ${rank.level}</b><span class="xpbar"><i style="width:${rank.frac * 100}%"></i></span>

@@ -2,7 +2,9 @@
 import { FILM } from '../src/cinema/cast.js';
 import { STANCE, STRIDE, footAt, legs } from '../src/cinema/walk.js';
 import { cooked, recipe } from '../src/render3d/recipes.js';
-import { ACTS, BEAT, CUTS, HITS, LAMP_ON, LENGTH, STEPS, framed, haveSeen, markSeen, pace, shotAt, wantsFilm } from '../src/cinema/cuts.js';
+import { ACTS, BEAT, CUTS, HITS, LAMP_ON, LENGTH, STEPS, canRejoin, canStart, framed, follow, haveSeen, markSeen, pace, shotAt, wantsFilm } from '../src/cinema/cuts.js';
+import { Store } from '../src/render3d/store.js';
+import { TOYS, WAR, score, tune } from '../src/cinema/score.js';
 import { SHOTS, lean } from '../src/cinema/shots.js';
 import { height as clayHeight } from '../src/cinema/clay.js';
 
@@ -27,6 +29,11 @@ export async function cinemaChecks(check, assert) {
       globalThis.localStorage = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
       markSeen(); assert(haveSeen(), 'with storage blocked it would play again after every match');
     } finally { globalThis.localStorage = real; }
+  });
+
+  await check('a player who dropped out of a match a moment ago gets the title, not the film', () => {
+    const real = globalThis.localStorage; let text = null; globalThis.localStorage = { getItem: k => (k === 'warbox2-rejoin' ? text : null) };
+    try { assert(!canRejoin(1e9), 'nothing to rejoin'); text = JSON.stringify({ code: 'ABCD', at: 1e9 - 6e4 }); assert(canRejoin(1e9), 'a match a minute old was forgotten'); assert(!canRejoin(1e9 + 6e5), 'an old match still blocks the film'); text = '{'; assert(!canRejoin(1e9), 'a broken note blocks the film'); } finally { globalThis.localStorage = real; }
   });
 
   await check('the cut: thirteen shots, under a minute, every cut on the beat', () => {
@@ -83,5 +90,37 @@ export async function cinemaChecks(check, assert) {
   await check('the soldier who falls over lands on the beat and stays down', () => {
     const at = t => lean(t - CUTS[12].at), flat = at(HITS.tik + 1.5); assert(at(CUTS[12].at) === 0 && at(HITS.wobble - 0.01) === 0, 'he starts to fall too early'); assert(at(HITS.tip) < 0.3, 'he is over before he tips'); assert(flat > 1.3, 'he never lies down');
     for (let t = HITS.tip; t < HITS.tik - 0.02; t += 0.01) assert(at(t + 0.01) >= at(t) - 1e-9 && at(t) < flat, 'he does not fall in one go'); assert(Math.abs(at(HITS.tik) - flat) < 0.02, 'he does not land on the beat'); for (let t = HITS.tik; t < 56; t += 0.01) assert(at(t) <= flat + 1e-4, 'he falls through the table');
+  });
+
+  await check('a phone held to 30 pictures a second to save power keeps its quality', () => {
+    assert(pace(1, 34, 33.3) === 1, 'a steady 30 was taken for a slow phone'); assert(pace(1, 60, 33.3) > 1, 'a phone that misses its own rate was left alone'); assert(pace(1, 34) > 1, 'a 60 a second screen at 30 was left alone');
+  });
+
+  await check('the film starts when each shot will have its models in time', () => {
+    const none = CUTS.map(() => 0); assert(canStart(none, 1), 'all there, and it waits'); const late = [...none]; late[9] = 20; assert(canStart(late, 0.5), 'it waits for models that are 36 seconds away'); assert(!canStart(late, 5), 'it starts although shot 10 cannot be ready');
+    const now = [...none]; now[0] = 1; assert(!canStart(now, 0.01), 'it starts without the first shot'); const soon = [...none]; soon[1] = 40; assert(!canStart(soon, 0.5), 'it starts although shot 2 cannot be ready');
+  });
+
+  await check('the picture follows the sound without jumping back', () => {
+    let t = 0, a = 0; for (let i = 0; i < 600; i++) { a += 1 / 60; const n = follow(t, 1 / 60 * (1 + 0.4 * Math.sin(i)), a + 0.012 * Math.sin(i * 1.7)); assert(n >= t, 'time ran backwards'); assert(n - t < 0.05, 'the picture jumped'); t = n; } assert(Math.abs(t - a) < 0.03, `${(t - a).toFixed(3)} s apart after ten seconds`);
+    assert(Math.abs(follow(4, 0.016, 6) - 6) < 0.02, 'it did not catch up after a stall'); assert(follow(6, 0.016, 5.95) >= 6, 'it went back'); assert(Math.abs(follow(3, 0.02, null) - 3.02) < 1e-9, 'without sound it stands still');
+  });
+
+  await check('the film gives its models back when it is over', () => {
+    const freed = [], S = Object.create(Store.prototype); Object.assign(S, { have: new Map(), wants: new Map(), failed: new Set(), gl: { deleteVertexArray: v => freed.push(v), deleteBuffer: b => freed.push(b) } }); const geo = (n, parts = []) => ({ vao: 'v' + n, bufs: ['b' + n], parts });
+    S.have.set('film.hero', [geo(1), undefined, geo(2, [{ geo: geo(3) }])]); S.have.set('car.shock.3', [geo(4)]); S.want('film.arm', 0, 5); S.want('tree', 0, 5); S.forget('film.');
+    assert([...S.have.keys()].join() === 'car.shock.3', 'the wrong models were kept'); assert(freed.sort().join() === 'b1,b2,b3,v1,v2,v3', 'freed ' + freed); assert([...S.wants.keys()].join() === 'tree/0', 'it still asks for film models');
+    S.sent = new Map([['film.base/0', {}], ['tree/1', {}]]); S.gl.isContextLost = () => { throw new Error('kept a model that came too late'); }; S.forget('film.'); S.put('film.base', 0, {}); assert(S.sent.has('tree/1'), 'it forgot a model the board is waiting for');
+  });
+
+  await check('every blow in the picture is heard when it is seen', () => {
+    const L = score(), when = w => L.filter(e => e[1] === w).map(e => e[0]), on = (w, times) => { const have = when(w); for (const t of [times].flat()) assert(have.some(h => Math.abs(h - t) < 1e-6), `no ${w} at ${t}, only at ${have.slice(0, 5)}`); };
+    on('flare', HITS.flare); on('whistle', HITS.whistle); on('burst', HITS.burst); on('slam', HITS.slam); on('tank gun', HITS.tankGun); on('gun', HITS.guns); on('shell', HITS.shell); on('footstep', HITS.steps); on('lamp', HITS.lamp); on('it all drops', HITS.drop); on('wobble', HITS.wobble); on('tik', HITS.tik); on('title', HITS.title);
+    assert(L.every((e, i) => e[0] >= 0 && e[0] < LENGTH && (!i || e[0] >= L[i - 1][0])), 'out of order or outside the film'); assert(!L.some(e => e[0] > HITS.slow && e[0] < HITS.lamp - 0.5 && !['footstep', 'debris slows'].includes(e[1])), 'something breaks the silence before the lamp'); return `${L.length} sounds`;
+  });
+
+  await check('the war and the toys play one tune, in the minor and then the major', () => {
+    const a = tune(WAR.root, [0, 2, 3, 5, 7, 8, 10], 0, 0.5), b = tune(TOYS.root, [0, 2, 4, 5, 7, 9, 11], 0, 0.5); assert(a.length === b.length && a.every((n, i) => n.t === b[i].t && n.d === b[i].d), 'the rhythm changed'); for (let i = 1; i < a.length; i++) assert(Math.sign(a[i].n - a[i - 1].n) === Math.sign(b[i].n - b[i - 1].n), 'the shape changed');
+    assert(b[2].n - b[0].n === 7 && b[1].n - b[0].n === 4 && a[1].n - a[0].n === 3, 'not minor and major'); assert(a.at(-1).t + a.at(-1).d === 8, 'not four bars');
   });
 }

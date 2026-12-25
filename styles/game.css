@@ -318,6 +318,7 @@ kbd { display: inline-block; min-width: 20px; text-align: center; font: 700 12px
 .menu .btn[aria-disabled="true"], .top-btns .btn[aria-disabled="true"], .ed-group .btn[aria-disabled="true"] { background: var(--kraft); background-size: 240px; box-shadow: var(--thin); }
 .menu .btn.gold { font-size: 25px; padding: 17px 22px 18px; }
 .menu .btn small { margin-left: auto; }
+.replay { align-self: flex-start; padding: 6px 2px; border: 0; background: none; cursor: pointer; font: 600 17px/1.2 var(--font); color: #fff; text-decoration: underline; text-underline-offset: 4px; text-shadow: 0 1px 3px rgba(20, 9, 2, .9), 0 0 9px rgba(20, 9, 2, .7); }
 .rank { margin-top: auto; padding: 11px 15px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--text-2); width: min(340px, 100%); }
 .rank-wrap { margin-top: auto; padding-top: 26px; }
 .rank b { font: 400 18px/1 var(--head); color: var(--text); display: inline-flex; align-items: center; gap: 7px; }
@@ -494,7 +495,27 @@ input[type=range]:focus-visible { outline: 3px solid var(--sky); outline-offset:
 .muster .stepper { gap: 7px; } .muster .stepper button { width: 34px; height: 34px; } .muster .stepper b { font-size: 21px; }
 .picked { margin-top: 18px; } .picked b { font: 400 21px/1.1 var(--head); overflow-wrap: anywhere; } .picked p { margin: 5px 0 0; color: var(--text-2); overflow-wrap: anywhere; }
 
+/* the opening film: the page goes dark, and only the film's own two buttons are left */
+body.film { background: #000; }
+body.film #board, body.film #hud, body.film #screens, body.film .tip { visibility: hidden; }
+body.film #view { opacity: 0; background: #000; } body.film.film-on #view { opacity: 1; }
+body.film.film-title #screens { visibility: visible; } body.film.film-title .film-ui { display: none; }
+.film-ui { position: fixed; inset: 0; z-index: 45; cursor: default; }
+.film-go { position: absolute; right: calc(var(--side, 0px) + 11vw); top: 50%; font-size: 24px; padding: 16px 28px 17px; animation: film-in .6s .5s both; }
+.film-go[hidden] { display: none; }
+.film-skip { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); min-width: 68px; min-height: 46px; padding: 0 16px; border: 0; background: none; cursor: pointer; font: 600 17px/1 var(--font); color: #fff; opacity: .62; text-shadow: 0 1px 4px #000, 0 0 12px rgba(0, 0, 0, .8); }
+.film-skip:hover, .film-skip:focus-visible { opacity: 1; } .film-go:focus-visible, .film-skip:focus-visible, .replay:focus-visible { outline: 3px solid var(--sky); outline-offset: 3px; } .film-go:focus:not(:focus-visible) { outline: 1.5px solid rgba(42, 33, 26, .26); outline-offset: -5px; }
+.film-last { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 30; pointer-events: none; transition: opacity .5s ease-in; }
+@keyframes film-in { from { opacity: 0; } }
+/* and the title comes down onto the table in its last seconds */
+@keyframes film-drop { 0% { transform: translateY(-60vh) rotate(calc(var(--tilt) * -4)); } 70% { transform: translateY(calc(var(--lift) + 5px)) rotate(var(--tilt)); } 85% { transform: translateY(calc(var(--lift) - 5px)) rotate(var(--tilt)); } 100% { transform: translateY(var(--lift)) rotate(var(--tilt)); } }
+.film-title .logo .blk { animation: film-drop .42s cubic-bezier(.5, 0, .9, .6) both; }
+.film-title .logo .blk:nth-child(2) { animation-delay: .07s; } .film-title .logo .blk:nth-child(3) { animation-delay: .14s; } .film-title .logo .blk:nth-child(4) { animation-delay: .21s; } .film-title .logo .blk:nth-child(5) { animation-delay: .28s; } .film-title .logo .blk:nth-child(6) { animation-delay: .35s; }
+.film-title .splash, .film-title .menu, .film-title .rank-wrap { animation: film-in .8s 1s both; }
+@media (max-aspect-ratio: 1/1) { .film-go { right: auto; top: auto; left: 50%; bottom: max(15vh, calc(env(safe-area-inset-bottom) + 90px)); transform: translateX(-50%); } .film-go:hover { transform: translateX(-50%) translateY(-1px); } }
+
 @media (prefers-reduced-motion: reduce) {
+  .film-title .logo .blk { animation: film-in .4s both; }
   .splash span, .splash.fresh span, .banner .big, .ctx.on, .dlg, .toast, .offer { animation: none; }
   .btn, .logo .blk, .mapcard, .seg button { transition: none; }
 }

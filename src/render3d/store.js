@@ -38,7 +38,7 @@ export class Store {
     }
   }
   put(key, level, m) {
-    const gl = this.gl; if (this.sent) this.sent.delete(key + '/' + level); if (gl.isContextLost()) return;
+    const gl = this.gl; if (this.sent && !this.sent.delete(key + '/' + level)) return; if (gl.isContextLost()) return;
     if (key[0] === '~') { gl.deleteTexture(this.surf[key.slice(1)]); this.surf[key.slice(1)] = texture(gl, m.size, m.size, { data: m.data, wrap: gl.REPEAT, mips: true, aniso: 8 }); this.count = (this.count || 0) + 1; if (this.count === 5) this.surfaced = true; return; }
     const geo = sculpted(gl, m); geo.parts = (m.parts || []).map(p => ({ ...p, mesh: null, geo: sculpted(gl, p.mesh) }));
     let S = this.have.get(key); if (!S) this.have.set(key, S = []); S[level] = geo; this.puts = (this.puts || 0) + 1;
@@ -48,6 +48,11 @@ export class Store {
     const n = recipe(key).levels, l = Math.min(level, n - 1), S = this.have.get(key); if (S && S[l]) return S[l];
     if (!S) { const first = Math.max(l, n - 2); this.want(key, first, 1e3); if (l < first) this.want(key, l, 1); return null; }   // the last copy is only for views of the whole board
     this.want(key, l, 10 - l); for (let d = 1; d < n; d++) { if (S[l + d]) return S[l + d]; if (l - d >= 0 && S[l - d]) return S[l - d]; } return null;
+  }
+  // give back every model whose name starts like this
+  forget(start) {
+    const gl = this.gl, free = g => { if (!g) return; gl.deleteVertexArray(g.vao); for (const b of g.bufs) gl.deleteBuffer(b); for (const p of g.parts || []) free(p.geo); };
+    for (const [key, S] of this.have) if (key.startsWith(start)) { S.forEach(free); this.have.delete(key); } for (const [id, w] of this.wants) if (w.key.startsWith(start)) this.wants.delete(id); for (const id of [...(this.sent || new Map()).keys()]) if (id.startsWith(start)) this.sent.delete(id);   // still being made: not kept when it comes
   }
   kind(key) { return recipe(key).kind; }
 }

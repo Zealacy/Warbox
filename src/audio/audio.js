@@ -154,10 +154,11 @@ export class Audio {
   }
 
   // ------------------------------------------------------------ music
-  music(name) {
+  hush() { this.want = null; this.track = null; }   // no music until music() is called again
+  music(name, wait = 0.1) {
     this.want = name;
     if (!this.ctx) return;
-    this.track = { name, start: this.ctx.currentTime + 0.1 };
+    this.track = { name, start: this.ctx.currentTime + wait };
     this.nextT = this.track.start; this.step = 0; this.melody = 4; this.motif = null;
     if (name === 'match') { this.arr = this.wantArr = 0; this.pressure = 0; }
   }

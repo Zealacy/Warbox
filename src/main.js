@@ -13,6 +13,7 @@ import { PERSONALITIES, TICK_RATE } from './config.js';
 import { decodeMap } from './sim/mapcode.js';
 import { makePaper } from './ui/paper.js';
 import { loadMap } from './client/maps.js';
+import { FILM_BOARD, canRejoin, haveSeen, wantsFilm } from './cinema/cuts.js';
 
 
 class App {
@@ -27,14 +28,15 @@ class App {
     this.autosaveAt = 0;
     window.addEventListener('pointerdown', () => this.audio.unlock(), { once: false });
     window.addEventListener('keydown', () => this.audio.unlock());
-    this.showTitle();
+    const first = wantsFilm({ hash: location.hash, search: location.search, seen: haveSeen(), rejoin: canRejoin(), toys: true });
+    this.showTitle(first ? FILM_BOARD.seed : undefined); if (first) this.openFilm();
     window.addEventListener('hashchange', () => this.openLink()); this.openLink();
   }
 
   // A shared map arrives in the address (#map=…). During a match or in the editor it waits for the title screen.
   openLink() {
     if (location.hash.startsWith('#map=')) { this.linked = location.hash.slice(5); history.replaceState(null, '', location.pathname + location.search); }
-    if (!this.linked || !this.game || !this.game.attract) return;
+    if (!this.linked || !this.game || !this.game.attract) return; if (this.game.film) this.game.film.close();
     const text = this.linked; this.linked = ''; import('./ui/share.js').then(m => m.openImport(this, text));
   }
 
@@ -78,17 +80,24 @@ class App {
   showWholeBox() { const g = this.game; if (g && g.attract) { g.drift = null; g.renderer.fitCamera(); } }
 
   // The battle behind the menus, unless it is already going.
-  showBattle() {
+  showBattle(seed) {
     if (this.game && this.game.attract) return;
     this.stopGame(); this.editor = null;
-    this.run(attractWorld(), -1, { attract: true });
+    this.run(attractWorld(seed), -1, { attract: true });
     this.audio.music('title');
   }
-  showTitle() { this.stopGame(); this.showBattle(); this.screens.title(); this.openLink(); }
+  showTitle(seed) { this.stopGame(); this.showBattle(seed); this.screens.title(); this.openLink(); }
+
+  // The opening film plays on the title screen's own board, so it needs the toy board. The page stays dark until it is ready.
+  openFilm(replay = false) {
+    if (replay) this.showTitle(FILM_BOARD.seed); const game = this.game, page = document.body.classList; if (!game.renderer.store) return; page.add('film');
+    import('./cinema/play.js').then(m => { if (this.game === game) new m.Player(this, { replay }); else page.remove('film'); }).catch(e => { console.error(e); page.remove('film'); });
+  }
 
   go(action, data = {}) {
     switch (action) {
       case 'title': this.showTitle(); break;
+      case 'film': this.openFilm(true); break;
       case 'setup': this.screens.setup.back = 'title'; this.screens.renderSetup(); break;
       case 'start': { const s = this.screens.setup; if (s.type.startsWith(OWN)) this.startCustom(loadMap(s.type.slice(OWN.length)).code, s.seat); else this.startSingle(s); break; }
       case 'tutorial': import('./ui/tutorial.js').then(m => m.startTutorial(this)); break;
