@@ -5,7 +5,7 @@ import { GROUND_FS, GROUND_VS, OBJECT_VS, SHADOW_FS } from '../render3d/shaders.
 import { hung, placed } from '../render3d/toyrenderer.js';
 import { recipe } from '../render3d/recipes.js';
 import { FILM, SHEER } from './cast.js';
-import { STEPS } from './cuts.js';
+import { CUTS, HITS, STEPS } from './cuts.js';
 import { AIR_FS, AO_BLUR_FS, AO_FS, BLUR_FS, CLAY_FS, CLAY_VS, DOWN_FS, FILL_FS, FILM_OBJECT_FS, FILM_OBJECT_VS, FOCUS_FS, MIX_FS, MOVE_FS, PRINT_FS, SCREEN_VS, SPARK_FS, STREAK_FS, UP_FS, filmed } from './glsl.js';
 
 const { sin, cos, tan, max, min, hypot, ceil, round, sqrt, PI } = Math, SE = sin(47 * PI / 180);
@@ -32,6 +32,8 @@ const KINDS = ['KIT', 'PLASTIC', 'THING', 'COTTON', 'SPARK', 'WOOD', 'BRUSH', 'F
 const ALL = [...Object.keys(SCREEN), 'air', 'puffs', 'CLAY', 'shade', 'shadeClay', 'shadeGround', 'LAND', 'WALL', 'SEA', ...KINDS];
 const BIG = /^film\.(room|clay)/;
 
+// the moments of a shot that are looked at beforehand to learn which models it needs: spread evenly, and just after every blow
+export const moments = shot => { const at = shot.n ? CUTS[shot.n - 1].at : 0; return [...Array.from({ length: 13 }, (_, i) => shot.d * i / 12), ...Object.values(HITS).flat().map(t => t - at + 0.06).filter(u => u > 0 && u < shot.d)]; };
 export class Film {
   constructor(toy) {
     this.toy = toy; this.gl = toy.gl; this.store = toy.store; this.white = toy.white; this.progs = new Map(); this.twins = new Map(); this.stills = new Map(); this.tick = 0; this.step = -1; this.M = new Float32Array(16);
@@ -104,7 +106,7 @@ export class Film {
   // Ask for every model a shot needs, and return how many are still to come. `asked` leaves out those an earlier shot is already waiting for.
   fetch(shot, rank, asked = new Set()) {
     let missing = 0; const S = this.still(shot), want = map => { for (const p of map.values()) { const have = this.store.have.get(p.key), id = p.key + '/' + p.l; if ((!have || !have[p.l]) && !asked.has(id)) { asked.add(id); missing++; this.store.want(p.key, p.l, rank); } } }; want(S.sorted.show); want(S.sorted.cast);
-    if (!S.moving) { S.moving = { show: new Map(), cast: new Map() }; for (let i = 0; i <= 12; i++) { const u = shot.d * i / 12, c = this.collector(S.O); if (shot.live) shot.live(c.put, u, u); this.sorted(c.list, [lensOf(shot.frame(u, this.asp), this.asp, S.O)], S.shade, S.moving); } for (const m of [S.moving.show, S.moving.cast]) for (const p of m.values()) p.items = []; }
+    if (!S.moving) { S.moving = { show: new Map(), cast: new Map() }; for (const u of moments(shot)) { const c = this.collector(S.O); if (shot.live) shot.live(c.put, u, u); this.sorted(c.list, [lensOf(shot.frame(u, this.asp), this.asp, S.O)], S.shade, S.moving); } for (const m of [S.moving.show, S.moving.cast]) for (const p of m.values()) p.items = []; }
     want(S.moving.show); want(S.moving.cast); return missing;
   }
 
@@ -123,7 +125,7 @@ export class Film {
   picture(shot, u, dt, o = {}) {
     const gl = this.gl, Q = this.Q, p = this.pix, s = shot.frame(u, this.asp, o.time ?? u), S = this.still(shot), O = S.O, X = this.store.surf, { W, H } = this, cut = this.now !== shot; this.tick = (this.tick + 1) % 64;
     if (cut || S.fresh !== this.store.puts) { S.shown = this.lay(S.sorted.show, 's:'); S.castBy = this.lay(S.sorted.cast, 'c:'); S.fresh = this.store.puts; this.now = shot; S.shaded = false; if (cut) this.was = null; }
-    const board = shot.origin && this.board ? this.board(shot, cut) : null, lens = lensOf(s, this.asp, O), c = this.collector(O); if (shot.live) shot.live(c.put, u, o.time ?? u);
+    const board = shot.origin && this.board ? this.board(shot, cut) : null, lens = lensOf(s, this.asp, O), c = this.collector(O); if (shot.live) shot.live(c.put, u, o.time ?? u, s);
     const moving = shot.moving || (shot.sways && this.step < 2), cone = s.cone ? [...plus(s.cone, O), s.cone[3]] : [0, 0, 0, 0], shade = moving ? this.shadeOf(s.light, O, s.aim) : S.shade, L = s.light, live = this.sorted(c.list, [lens], shade), shown = this.lay(live.show, 'l:'), casting = this.lay(live.cast, 'm:');
     // ---- shadows: what stands still is drawn once a shot
     const plain = (tint = [1, 1, 1]) => { gl.vertexAttrib4f(8, 1, 0, 0, 0); gl.vertexAttrib4f(9, 0, 1, 0, 0); gl.vertexAttrib4f(10, 0, 0, 1, 0); gl.vertexAttrib4f(11, ...tint, 0.3); };

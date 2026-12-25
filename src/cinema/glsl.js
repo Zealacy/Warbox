@@ -115,7 +115,7 @@ uniform vec4 uAir, uPuff[8], uPuffCol; uniform int uPuffs; uniform vec4 uMist; u
 float phase(float c, float g) { return (1.0 - g * g) / (12.566 * pow(1.0 + g * g - 2.0 * g * c, 1.5)); }
 float thick(vec3 p) { float n = texture(uWear, p.xy * uMist.w + vec2(p.z * 0.05 + uClock * 0.01, uClock * 0.006)).a * 0.65 + texture(uWear, p.xy * uMist.w * 2.7 + vec2(0.4 + uClock * 0.013, p.z * 0.11)).a * 0.35; float k = uAir.x * exp(-max(p.z - uAir.z, 0.0) * uAir.y) * mix(1.0, smoothstep(0.30, 0.72, n) * 2.0, uMist.y);
 #ifdef PUFFS
-  for (int i = 0; i < 8; i++) { if (i >= uPuffs) break; vec3 q = (p - uPuff[i].xyz) / uPuff[i].w; float d = dot(q, q); if (d < 1.0) k += uPuffCol.w * (1.0 - d) * (1.0 - d) * smoothstep(0.15, 0.75, n + 0.35 * (1.0 - d)); }
+  for (int i = 0; i < 8; i++) { if (i >= uPuffs) break; vec3 q = (p - uPuff[i].xyz) / uPuff[i].w; float d = dot(q, q); if (d < 1.0) { float o = float(i) * 0.37, m = textureLod(uWear, q.xz * 0.16 + vec2(o, uClock * 0.012), 0.0).a * 0.62 + textureLod(uWear, q.yz * 0.41 + vec2(o + 0.2, o), 0.0).a * 0.38; k += uPuffCol.w * smoothstep(0.42, 0.72, m + 0.42 * (1.0 - d) - 0.10) * min(1.0, (1.0 - d) * 2.5); } }
 #endif
   return k; }
 void main() {

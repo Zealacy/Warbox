@@ -6,7 +6,7 @@ import { ACTS, BEAT, CUTS, HITS, LAMP_ON, LENGTH, STEPS, canRejoin, canStart, fr
 import { Store } from '../src/render3d/store.js';
 import { TOYS, WAR, score, tune } from '../src/cinema/score.js';
 import { SHOTS, lean, title } from '../src/cinema/shots.js';
-import { lensOf } from '../src/cinema/film.js';
+import { lensOf, moments } from '../src/cinema/film.js';
 import { height as clayHeight } from '../src/cinema/clay.js';
 
 export async function cinemaChecks(check, assert) {
@@ -137,6 +137,27 @@ export async function cinemaChecks(check, assert) {
     const s = SHOTS[13], O = [0, 0, 0], RIM = 11.6 / 40; for (const asp of [2.39, 1.78, 1.33, 0.75, 0.46]) for (let u = 2.1; u < 3; u += 0.2) {
       let M = null; const put = () => 0; put.on = () => 0; s.live(Object.assign((k, at, o) => { if (k === 'film.under') M = { at, o }; }, { on: () => 0 }), u, 50 + u); const L = lensOf(s.frame(u, asp), asp, O);
       for (const a of [-1, 1]) for (const b of [-1, 1]) { const y = M.o.yaw, p = [M.at[0] - Math.sin(y) * a * RIM * 0.95, M.at[1] + Math.cos(y) * a * RIM * 0.95, M.at[2] + b * RIM * 0.95], q = [0, 1, 3].map(r => L.VP[r] * p[0] + L.VP[4 + r] * p[1] + L.VP[8 + r] * p[2] + L.VP[12 + r]); assert(Math.abs(q[0] / q[2]) < 0.98 && Math.abs(q[1] / q[2]) < 0.98, `cut off at ${asp} to 1 after ${u.toFixed(1)} s`); }
+    }
+  });
+
+  await check('no ember floats between the lens and what it is looking at', () => {
+    for (let n = 1; n <= 9; n++) for (let u = 0; u < CUTS[n - 1].d; u += 0.15) {
+      const s = SHOTS[n], f = s.frame(u, 2.39, CUTS[n - 1].at + u), far = Math.hypot(...f.focus.at.map((q, i) => q - f.eye[i])), put = (k, at, o) => { if (k !== 'film.spark.dot' || Math.max(...o.tint) < 0.4) return; const d = Math.hypot(...at.map((q, i) => q - f.eye[i])); assert(d > far * 0.5, `shot ${n} after ${u.toFixed(2)} s: a coal ${(d / far).toFixed(2)} of the way`); };
+      if (n === 1) continue; put.on = () => 0; s.live(put, u, CUTS[n - 1].at + u, f);   // the star shell in shot 1 drips its own sparks
+    }
+  });
+
+  await check('every model a shot shows, however briefly, was asked for before the shot', () => {
+    for (let n = 1; n <= 13; n++) {
+      const s = SHOTS[n], seen = us => { const K = new Set(), put = k => { K.add(k); }; put.on = k => K.add(k); for (const u of us) s.live(put, u, CUTS[n - 1].at + u, s.frame(u, 1.78, CUTS[n - 1].at + u)); return K; }, fine = []; for (let u = 0; u < s.d; u += 1 / 60) fine.push(u);
+      const asked = seen(moments(s)), missed = [...seen(fine)].filter(k => !asked.has(k)); assert(!missed.length, `shot ${n} never asked for ${missed.join(', ')}`);
+    }
+  });
+
+  await check('the bomb arrives nose first in the middle of the picture', () => {
+    const s = SHOTS[7], O = [0, 0, 0]; for (const asp of [2.39, 1.78, 0.46]) for (const u of [3.5, 3.7, 3.95]) {
+      let B = null; const put = (k, at, o) => { if (k === 'film.bomb') B = { at, o }; }; put.on = () => 0; const f = s.frame(u, asp, 24 + u); s.live(put, u, 24 + u, f); const L = lensOf(f, asp, O), q = [0, 1, 3].map(r => L.VP[r] * B.at[0] + L.VP[4 + r] * B.at[1] + L.VP[8 + r] * B.at[2] + L.VP[12 + r]);
+      assert(Math.abs(q[0] / q[2]) < 0.4 && Math.abs(q[1] / q[2]) < 0.45, `off to one side at ${asp} to 1 after ${u} s: ${(q[0] / q[2]).toFixed(2)}, ${(q[1] / q[2]).toFixed(2)}`);
     }
   });
 

@@ -122,8 +122,8 @@ const thread = k => k.rod([0, 0, 0], [0, 1000, 0], 0.22, print('#efe8d8'), { n: 
 // points of light: a tracer drawn out along its path, and a spark
 const tracer = k => k.rod([0, 0, -30], [0, 0, 30], 0.12, print('#ffffff'), { n: 6, r1: 0.5, bevel: 0 }), spark = k => k.ball([0, 0, 0], 0.6, print('#ffffff'), { n: 5 }), pane = k => k.box([0, 0, -18.6], [1490, 1290, 0.4], print('#ffffff'), { bevel: 0 });
 // the bomb that falls at the camera, turned on a lathe: brass fuse, red nose, yellow band, four fins in a ring
-const bomb = k => { const S = metal('#3d4245', { rough: 0.34 }), Y = painted('#d0a43a', { rough: 0.3 }), F = metal('#8a8d90', { rough: 0.32 }), o = { n: 56, bevel: 0.1 }; k.at([0, 0, 0], [90, 0, 0], k => {
-  k.lathe([0, 0, 0], [[0.01, -9.5], [1.1, -9.5], [1.5, -7.5], [2.7, -3.6], [3.8, 0], [4.2, 3], [4.1, 5.8]], S, o).lathe([0, 5.8, 0], [[4.1, 0], [3.7, 2.2], [2.9, 4.1], [1.5, 5.6], [0.01, 5.9]], painted('#b5301f', { rough: 0.22 }), o).lathe([0, 2.6, 0], [[4.0, 0], [4.36, 0], [4.36, 1.3], [4.0, 1.3]], Y, o);
+const bomb = k => { const S = metal('#3d4245', { rough: 0.34 }), Y = painted('#8f2a1b', { rough: 0.42 }), F = metal('#8a8d90', { rough: 0.32 }), o = { n: 56, bevel: 0.1 }; k.at([0, 0, 0], [90, 0, 0], k => {
+  k.lathe([0, 0, 0], [[0.01, -9.5], [1.1, -9.5], [1.5, -7.5], [2.7, -3.6], [3.8, 0], [4.2, 3], [4.1, 5.8]], S, o).lathe([0, 5.8, 0], [[4.1, 0], [3.7, 2.2], [2.9, 4.1], [1.5, 5.6], [0.01, 5.9]], metal('#33393c', { rough: 0.30 }), o).lathe([0, 2.6, 0], [[4.0, 0], [4.36, 0], [4.36, 1.3], [4.0, 1.3]], Y, o);
   k.lathe([0, 11.1, 0], [[0, 0], [1.25, 0], [1.25, 0.9], [0.8, 1.2], [0.7, 2.0], [0.01, 2.2]], metal('#c79a4a', { rough: 0.25 }), { n: 32 }).lathe([0, -12.4, 0], [[4.0, 0], [4.3, 0], [4.3, 3.4], [4.0, 3.4]], F, o); });
   for (let i = 0; i < 4; i++) k.at([0, 0, 0], [0, 0, i * 90 + 45], k => k.box([0, 1.0, -9.2], [0.42, 3.2, 6.2], F, { bevel: 0.1 })); };
 
