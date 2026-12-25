@@ -1,0 +1,115 @@
+// The opening film's own models. Every prop in its war is a household thing: sandbags are dried beans, tank traps are jacks,
+// shattered trees are burnt matches, dead ones are twigs from the garden, the town is building blocks.
+// Soldiers come two ways: whole castings on their stands, and the same men in pieces (body, thigh, shin, boot), who can run.
+import { Rig, PAINT as F, add, folds, gunAt, stand, unit } from '../render3d/figures.js';
+import { Model, ball, band, brick, egg, less, limb, meshing, plus, skirt, turn } from '../render3d/sculpt.js';
+import { Kit, metal, own, painted, plastic, print, wood } from '../render3d/kit.js';
+import { random } from '../render3d/scenery.js';
+import { clay } from './clay.js';
+import { ROOM } from './room.js';
+import { LETTER } from './letters.js';
+
+const { sin, cos, abs, hypot, PI, exp } = Math, UP = [0, 1, 0], FRONT = [0, 0, 1];
+
+// ------------------------------------------------------------------ soldiers: greatcoats, tin helmets, long bayonets
+function tin(r) {   // a shallow dish of a helmet with a rolled rim and a chin strap
+  const tilt = f => turn(f, [0, 5.6, 0], 5);
+  r.head(tilt(less(egg([0, 5.6, 0], [4.55, 4.35, 4.85]), brick([0, 1.2, 0], [9, 4.1, 9], 0.1), 0.2)), null, 0.1).head(tilt(skirt([0, 4.85, 0], 1.1, [7.15, 7.55], [4.5, 4.75], 0.3)), null, 0.9).head(tilt((x, y, z) => { const a = hypot(x / 7.15, z / 7.55), k = (a - 1) * 7.3; return hypot(k, y - 4.95) - 0.34; }), null, 0.15).head(tilt(ball([0, 9.75, 0], 0.42)), null, 0.2);
+  for (const s of [-1, 1]) r.head(limb([s * 3.5, 4.8, 0.5], [s * 2.5, 0.6, 2.4], 0.36), F.hide, 0.1); r.head(limb([-2.5, 0.6, 2.4], [2.5, 0.6, 2.4], 0.36), F.hide, 0.2);
+}
+function features(r) {   // brow, cheeks, jaw, a shut mouth
+  r.chest(limb([0, 14, 0], [0, 18.6, 0.3], 2.1), F.flesh, 0.3).head(egg([0, 3.9, 0.3], [3.0, 4.0, 3.4]), F.flesh, 0.4).head(egg([0, 1.2, 1.5], [1.85, 1.35, 1.9]), F.flesh, 0.7).head(limb([0, 4.9, 3.35], [0, 3.2, 4.45], 0.38, 0.62), F.flesh, 0.45).head(limb([-1.75, 5.15, 3.0], [1.75, 5.15, 3.0], 0.55), F.flesh, 0.5);
+  for (const s of [-1, 1]) r.head(egg([s * 1.7, 3.2, 2.7], [0.95, 0.75, 0.7]), F.flesh, 0.5).head(egg([s * 3.05, 3.8, 0], [0.5, 1.1, 0.75]), F.flesh, 0.25).head(ball([s * 1.25, 4.2, 3.12], 0.5), { col: '#e9e2d2', rough: 0.2 }, 0.05).head(ball([s * 1.22, 4.2, 3.42], 0.27), { col: '#17120f', rough: 0.12 }, 0.03);
+  r.head(limb([-0.85, 1.95, 3.35], [0.85, 1.95, 3.35], 0.24), { col: '#9a5c46', rough: 0.5 }, 0.1).head(egg([0, 4, -0.9], [3.15, 3.3, 3.1]), F.hair, 0.2);
+}
+const SKIN = { col: '#d39c76', rough: 0.42 }, LIP = { col: '#b87f64', rough: 0.45 }, LID = { col: '#c48c69', rough: 0.40 };
+function young(r) {   // the hero's face, for close-ups: a straight nose, cheekbones, a set jaw, deep eyes with a wet shine
+  const S = SKIN, h = (f, p, k) => r.head(f, p, k);
+  r.chest(limb([0, 14, 0], [0, 18.6, 0.3], 1.95), S, 0.3); h(egg([0, 4.2, 0], [2.85, 3.9, 3.3]), S, 0.4); h(egg([0, 2.0, 1.1], [2.15, 2.0, 2.2]), S, 0.9); h(egg([0, 0.55, 2.45], [1.05, 0.72, 0.85]), S, 0.8);
+  h(limb([0, 5.0, 3.05], [0, 3.35, 4.25], 0.36, 0.5), S, 0.5); h(ball([0, 3.22, 4.12], 0.40), S, 0.35);
+  for (const s of [-1, 1]) { h(ball([s * 0.42, 3.06, 3.72], 0.27), S, 0.22); h(egg([s * 1.75, 3.15, 2.35], [0.85, 0.7, 0.9]), S, 0.8); h(limb([s * 0.5, 5.35, 3.1], [s * 1.95, 5.2, 2.45], 0.42), S, 0.5); h(limb([s * 0.6, 5.42, 3.36], [s * 1.95, 5.32, 2.72], 0.2), F.hair, 0.1); h(egg([s * 2.85, 3.7, -0.2], [0.42, 1.15, 0.8]), S, 0.25); }
+  for (const s of [-1, 1]) { h(ball([s * 1.15, 4.42, 2.72], 0.55), { col: '#efe8da', rough: 0.12 }, 0.06); h(ball([s * 1.12, 4.42, 3.05], 0.3), { col: '#120d0a', rough: 0.08 }, 0.02); h(limb([s * 0.6, 4.86, 3.12], [s * 1.75, 4.8, 2.75], 0.2), S, 0.12); }
+  h(limb([-0.75, 1.75, 3.05], [0.75, 1.75, 3.05], 0.28), LIP, 0.12); h(limb([-0.6, 1.35, 3.0], [0.6, 1.35, 3.0], 0.27), LIP, 0.15); h(egg([0, 4.2, -0.9], [2.98, 3.3, 2.9]), F.hair, 0.2);
+}
+function lids(r) { for (const s of [-1, 1]) r.head(egg([s * 1.13, 4.42, 2.84], [0.64, 0.56, 0.60]), LID, 0).head(limb([s * 0.66, 4.12, 3.36], [s * 1.62, 4.12, 3.02], 0.11), F.hair, 0.05); }
+function coat(r, wide, blow, hero) {
+  const h = r.hip, f = folds(0.30, 0.22, 1.25);
+  const c = less(plus(skirt([h[0], h[1] - 9.4, h[2] - 0.3 - blow], 12.2, [6.9 * wide, 6.4 * wide], [4.9, 3.9], 0.5), f), limb([h[0] + 0.4, h[1] - 13, h[2] + 10.4], [h[0], h[1], h[2] + 5.2], 4.4, 0.6), 0.6); r.add(less(c, skirt([h[0], h[1] - 11, h[2] - 0.3 - blow], 9, [6 * wide, 5.5 * wide], [3.4, 2.6], 0.3), 0.3), null, 0.5);
+  r.torso(null).chest(band([0, hero ? 15.5 : 16.7, 0], 2.9, hero ? 1.9 : 2.8, 1.25, 0.42), null, 0.35).chest(limb([0.9, 3.4, 4.45], [0.6, 14.2, 4.3], 0.28), null, 0.35); for (let k = 0; k < 4; k++) r.chest(ball([-0.9, 5.4 + k * 2.6, 4.75], 0.5), F.brass, 0.12);
+  r.strap(UP, 2.7, 0.8, 0.5, F.hide).chest(brick([0, 2.7, 4.9], [0.95, 0.75, 0.3], 0.2), F.brass, 0.12); for (const s of [-1, 1]) { r.strap([1, 0, 0], s * 2.9, 0.52, 0.42, F.strap, (x, y) => 2.4 - y); for (const u of [2.4, 4.4]) r.chest(turn(brick([s * u, 3.6 + (u > 3 ? -0.2 : 0), 4.5 - u * 0.12], [0.85, 1.5, 0.85], 0.3), [s * u, 3.6, 4.4], 0, s * u * 7), F.strap, 0.15); }
+  r.chest(brick([0, 9.2, -6], [4.3, 4.7, 2], 0.7), F.gear, 0.3).chest(brick([0, 10.8, -7.9], [3.7, 2.7, 0.35], 0.3), F.gear, 0.15).chest(plus(limb([-5.4, 15.3, -5.9], [5.4, 15.3, -5.9], 2.05), x => 0.1 * sin(x * 1.7)), F.strap, 0.25).chest(limb([-6, -0.6, -3.2], [-6.9, -0.6, -3.6], 2.1), F.strap, 0.25); for (const s of [-2.7, 2.7]) r.chest(limb([s, 13.6, -8.05], [s, 5, -8.1], 0.38), F.hide, 0.1);
+}
+const RIFLE = { stock: 9, barrel: 27, bayonet: 10 };
+const rifle = (r, d, g, back, fore) => { d = unit(d); const at = gunAt(r, g, d, RIFLE); r.arm(-1, g, d, back); r.arm(1, at(12, -0.2), d, fore); };
+// Everyone the film needs: how he leans, where his feet are, what his arms do. legs: [side, ankle height, forward, turn] for left and right
+export const MEN = {
+  run: { hip: [0, 26.2, 0], lean: 21, twist: -20, look: [-6, 4], legs: [[2.8, 5.2, 11, 2], [-2.8, 13.4, -12.6, -6]], coat: [1.12, 2.2], arms: r => rifle(r, [0.42, 0.20, 1], [-6.6, 30.4, 4.4], [-0.9, 0.0, -1], [0.9, -0.8, 0.1]) },
+  run2: { hip: [0, 25.8, 0], lean: 25, twist: 14, look: [-10, -6], legs: [[2.8, 12.6, -12, 6], [-2.9, 5.2, 10.4, -2]], coat: [1.12, 2.2], arms: r => rifle(r, [0.86, 0.5, 0.52], [-5.4, 29, 9.4], [-1, -0.5, -0.5], [0.6, -1, 0.1]) },
+  climb: { hip: [0, 25, 0], lean: 34, twist: 10, look: [-22, 0], legs: [[3.4, 14.4, 9.4, 4, [4.4, 24.6, 9.6]], [-2.8, 5.8, -9, -4]], coat: [1.12, 1.8], arms: r => { const d = unit([0.5, 0.75, 0.55]), g = [-8.4, 31, 9]; gunAt(r, g, d, RIFLE); r.arm(-1, g, d, [-1, 0, -0.6]); r.arm(1, [7.4, 26, 18], [1, 0.1, 0.1], [0.9, -0.2, -0.4]); } },
+  aim: { hip: [0, 26, -2.6], lean: 15, twist: -44, look: [2, 2, 9], legs: [[3, 5.2, 4.6, -6], [-3, 5.2, -6.4, -50]], coat: [1.04, 0], arms: r => rifle(r, [0.08, 0.0, 1], [-3.4, 38.6, 7.8], [-1, 0.05, -0.2], [0.7, -0.9, 0.1]) },
+  wait: { hip: [0, 26.6, 0], lean: 9, twist: -6, look: [-7, 10], legs: [[3, 5.2, 3.4, 10], [-3, 5.2, -2.6, -18]], coat: [1.02, 0], arms: r => { const d = unit([0.05, 1, 0.05]), g = [-3.4, 33.4, 10.6], at = gunAt(r, g, d, { stock: 21, barrel: 21, bayonet: 10 }); r.arm(-1, g, d, [-0.9, -0.7, -0.1]); r.arm(1, at(6.6, 0), d, [0.9, -0.8, -0.1]); } },
+  call: { hip: [0, 26.4, 0], lean: 8, twist: 26, look: [-4, -30], legs: [[3, 5.2, 7.4, 8], [-3, 6.4, -7, -20]], coat: [1.05, 1], arms: r => { r.head(limb([0, 2.1, 3.6], [0, 2.0, 5.6], 0.5), F.brass, 0.05); r.arm(1, [9.6, 27, 5], FRONT, [0.8, -0.8, -0.2]); } },
+};
+const rigOf = m => new Rig({ hip: m.hip, lean: m.lean, twist: m.twist, look: m.look });
+const body = (name, face = features) => () => { const m = MEN[name], r = rigOf(m); coat(r, m.coat[0], m.coat[1], face === young); face(r); tin(r); m.arms(r); return r.m; };
+// The officer's right arm with his pistol. It turns at the shoulder, so it is made apart; the shoulder is where the body has it.
+export const SHOULDER = rigOf(MEN.call).at([-6, 13.9, 0]);
+function pistol() {
+  const r = rigOf(MEN.call), g = r.at([-10.4, 29, 5]), d = unit([0, 0.86, 0.5]); r.arm(-1, g, d, [-1, 0.2, -0.3]);
+  return r.thin(limb(add(g, d, 0.6), add(add(g, d, 1.6), [0, 0.9, 1.6]), 0.9), F.gun).thin(limb(add(add(g, d, 1.6), [0, 0.6, 0.6]), add(add(g, d, 3.2), [0, 3.4, 5.6]), 0.62), F.gun).m;
+}
+const casting = () => { const m = MEN.run, r = rigOf(m); stand(r.m, 11.6, 11.6); r.legs(...m.legs, { cuff: true }); coat(r, m.coat[0], m.coat[1], true); young(r); tin(r); m.arms(r); return r.m; };
+// Legs in pieces. Each hangs from its joint at y = 20: hip to knee 12.2 mm, knee to ankle 11.2 mm.
+export const JOINT = 20, THIGH = 12.2, SHIN = 11.2;
+const thigh = () => new Model().add(plus(limb([0, 20, 0], [0, 7.8, 0], 3.5, 2.75), folds(0.14, 1.5, 0.55)), F.cloth, 0.5);
+const shin = () => new Model().add(plus(limb([0, 20, 0], [0, 8.8, 0], 2.7, 1.95), folds(0.12, 1.5, 1)), F.boot, 0.35).add(limb([0, 18.6, 0], [0, 17.6, 0], 2.95), F.boot, 0.2);
+const boot = () => new Model().add(limb([0, 18.5, -0.7], [0, 18, 4.4], 1.75, 1.45), F.boot, 0.7).add(brick([0, 17.4, 1.6], [1.5, 0.55, 3.9], 0.4), F.boot, 0.3).add(limb([0, 20.6, 0], [0, 19, 0], 1.95), F.boot, 0.5);
+const base = () => { const m = new Model(); stand(m, 11.6, 11.6); return m; };
+
+// ------------------------------------------------------------------ props
+function bean(seed) { const R = random(seed), m = new Model([-20, 20], 20), a = 9 + R() * 1.6, b = 4.5 + R() * 0.6, c = 3.5 + R() * 0.5, bent = 0.030 + R() * 0.018; return m.add((x, y, z) => (egg([0, 4, 0], [a, c, b])(x, y, z - bent * x * x + 0.8) + (abs(x) < 3 ? 0.35 * (1 - (x / 3) ** 2) * exp(-(((z + b * 0.9) / 1.6) ** 2)) : 0)) * 0.85, { col: ['#a5825a', '#8a6a48', '#77563a'][seed % 3], rough: 0.42 }, 0); }
+const clod = seed => { const R = random(seed), m = new Model([-14, 14], 14), a = [0, 1, 2].map(() => 3 + R() * 2.4), n = [R() * 6, R() * 6]; return m.add(plus(egg([0, 0, 0], a), (x, y, z) => 0.7 * sin(x * 0.9 + n[0]) * sin(y * 1.1 + n[1]) * sin(z * 0.8 + n[0])), { col: '#6d5140', rough: 0.5 }, 0); };
+const jack = k => { const M = metal('#a9adb2', { rough: 0.32 }), arms = [[0.78, 0.62, 0.05], [-0.62, 0.62, 0.48], [-0.16, 0.62, -0.77]].map(unit); arms.forEach((d, i) => { for (const s of [1, -1]) { const e = d.map(v => v * 19 * s); k.rod([0, 13.2, 0], [e[0], 13.2 + e[1], e[2]], 2.1, M, { r1: 1.3, n: 14 }); if (i < 2) k.ball([e[0], 13.2 + e[1], e[2]], 3.1, M); else k.rod([e[0] * 0.98, 13.2 + e[1] * 0.98, e[2] * 0.98], [e[0] * 1.12, 13.2 + e[1] * 1.12, e[2] * 1.12], 1.3, M, { r1: 0.2, n: 12 }); } }); k.ball([0, 13.2, 0], 3, M); };
+const match = (seed, L, burnt) => k => {   // a used match: pale below, charred and curling above
+  const R = random(seed), n = 11; let p = [0, -6, 0], d = unit([(R() - 0.5) * 0.12, 1, (R() - 0.5) * 0.12]);
+  for (let i = 0; i < n; i++) { const u = i / n, b = u > 1 - burnt, col = b ? (u > 0.9 ? '#0d0b0b' : '#1a1614') : u > 1 - burnt - 0.12 ? '#5a3b22' : '#dcc096', q = add(p, d, L / n), thin = b ? 1.32 - (u - 1 + burnt) * 0.5 : 1.42; k.rod(p, add(q, d, 0.25), thin, wood(col, { rough: b ? 0.85 : 0.6 }), { n: 4, r1: b ? thin - 0.04 : thin }); p = q; if (b) d = unit(add(d, [(R() - 0.4) * 0.35, 0, (R() - 0.5) * 0.35])); }
+  k.ball(p, 1.9, wood('#0c0a0a', { rough: 0.95 }), { tall: 1.35 });
+};
+const twig = (seed, L) => k => {
+  const R = random(seed), bark = u => wood(u > 0.6 ? '#6a4d33' : '#4b3525', { rough: 0.8 });
+  const grow = (p, d, len, r, dep) => { const n = dep === 0 ? 9 : 5; for (let i = 0; i < n; i++) { const q = add(p, d, len / n), r1 = r * (1 - 0.72 / n); k.rod(p, add(q, d, 0.4), r, bark(dep / 3), { r1, n: dep > 1 ? 5 : 9 }); if (dep < 3 && i > (dep ? 0 : 2) && R() < 0.8) { const a = R() * 6.28, side = unit([cos(a), 0.55 + R() * 0.5, sin(a)]); grow(q, unit(add(d, side, 1.1)), len * (0.34 + R() * 0.26) * (1 - i / n * 0.4), r1 * 0.62, dep + 1); } p = q; r = r1; d = unit(add(d, [(R() - 0.5) * 0.45, 0.06, (R() - 0.5) * 0.45])); } };
+  grow([0, -8, 0], [0.04, 1, 0.02], L, 5.2, 0);
+};
+const wire = seed => k => { const R = random(seed), M = metal('#7d8186', { rough: 0.4 }), L = 96, n = [150, 100, 64][k.fine]; let last = null; for (let i = 0; i <= n; i++) { const u = i / n, a = u * PI * 2 * 7.3 + seed, rr = 8.4 + sin(u * 46.5 + seed) * 1.6, p = [(u - 0.5) * L + sin(a * 0.5) * 1.5, 8.6 + sin(a) * rr, cos(a) * rr * 0.95]; if (last) k.rod(last, p, 0.36, M, { n: k.fine ? 3 : 5, bevel: 0 }); if (i % 5 === 2 && k.fine < 2) { const q = [R() - 0.5, R() - 0.5, R() - 0.5].map(v => v * 3.4); k.rod(add(p, q, -0.6), add(p, q, 0.6), 0.24, M, { n: 4, r1: 0.06, bevel: 0 }); } last = p; } };
+const lolly = k => { const o = []; for (let i = 0; i <= 12; i++) { const a = -PI / 2 + PI * i / 12; o.push([50 + cos(a) * 5, sin(a) * 5]); } for (let i = 0; i <= 12; i++) { const a = PI / 2 + PI * i / 12; o.push([-50 + cos(a) * 5, sin(a) * 5]); } k.at([0, 1, 0], [90, 0, 0], q => q.prism(o, -1, 1, wood('#d9ba88'), { bevel: 0.45 })); k.at([0, 1, 0], [90, 0, 0], q => q.prism(o.filter(p => p[0] > 26).concat([[26, -5], [26, 5]]).map(([x, y]) => [x * 1.002, y * 1.01]), -1.03, 1.03, wood('#c96a5a'), { bevel: 0.4 })); };
+const PLAIN = own(painted('#ffffff'));
+const BLOCK = {
+  box: k => k.box([0, 0, 0], [38, 38, 38], PLAIN, { bevel: 1.4 }), tall: k => k.box([0, 0, 0], [30, 76, 30], PLAIN, { bevel: 1.4 }), plank: k => k.box([0, 0, 0], [114, 18, 34], own(wood('#ffffff')), { bevel: 1.2 }), roof: k => k.roof([0, 0, 0], [40, 26, 40], PLAIN, { bevel: 1.4 }), drum: k => k.cyl([0, 0, 0], 16, 76, PLAIN, { bevel: 1.4 }),
+  arch: k => { const o = [[-38, 0], [-20, 0]]; for (let i = 0; i <= 14; i++) { const a = PI - PI * i / 14; o.push([cos(a) * 20, 14 + sin(a) * 20]); } o.push([20, 0], [38, 0], [38, 50], [-38, 50]); k.prism(o, -15, 15, PLAIN, { bevel: 1.2 }); },
+};
+function under(k) {   // the hero's stand seen from below: a rim, and the maker's name standing up out of the plastic
+  const P = own(plastic('#ffffff', { rough: 0.3 })), edge = (r, i, n) => { const a = i / n * PI * 2, c = cos(a), s = sin(a), e = 2 / 2.6; return [Math.sign(c) * abs(c) ** e * r, Math.sign(s) * abs(s) ** e * r]; };
+  k.at([0, 0, 0], [90, 0, 0], q => q.prism(Array.from({ length: 48 }, (_, i) => edge(11.5, i, 48)), -0.55, 0.2, P, { bevel: 0.25 }));
+  const w = 2.62, gap = 0.64, T = 6 * w + 5 * gap, s = w / 5; [...'WARBOX'].forEach((ch, n) => { const x0 = -T / 2 + n * (w + gap); for (const [a, b, c, d] of LETTER[ch]) { const p = [x0 + a * s, -0.75, (b - 3.5) * s * 1.35], q = [x0 + c * s, -0.75, (d - 3.5) * s * 1.35]; k.rod(p, q, 0.44, P, { n: 10 }).ball(p, 0.44, P).ball(q, 0.44, P); } });
+  for (let i = 0; i < 60; i++) { const a = edge(10.9, i, 60), b = edge(10.9, i + 1, 60); k.rod([a[0], -0.75, a[1]], [b[0], -0.75, b[1]], 0.42, P, { n: 7, bevel: 0 }); }
+  k.lathe([0, -0.95, -5.6], [[0, 0], [1.7, 0], [1.7, 0.6], [0, 0.6]], P, { n: 40, bevel: 0.2 }).lathe([0, -0.95, 5.8], [[1.4, 0], [1.9, 0], [1.9, 0.6], [1.4, 0.6]], P, { n: 40, bevel: 0.2 });
+}
+const thread = k => k.rod([0, 0, 0], [0, 1000, 0], 0.22, print('#efe8d8'), { n: 5, bevel: 0 });
+// points of light: a tracer drawn out along its path, and a spark
+const tracer = k => k.rod([0, 0, -30], [0, 0, 30], 0.12, print('#ffffff'), { n: 6, r1: 0.5, bevel: 0 }), spark = k => k.ball([0, 0, 0], 0.6, print('#ffffff'), { n: 5 });
+
+// ------------------------------------------------------------------ the list
+const sculpt = (kind, model, ...grains) => ({ kind, grains, levels: grains.length, make: l => meshing(model(), grains[l]) }), kit = f => ({ kind: 'KIT', levels: 3, make: l => { const k = new Kit(l); f(k); return k.done(); } });
+export const FILM = {
+  hero: sculpt('PLASTIC', casting, 0.34, 0.55, 1, 2), face: sculpt('PLASTIC', body('wait', young), 0.28, 0.42, 0.7, 1.4), lids: sculpt('PLASTIC', () => { const r = rigOf(MEN.wait); lids(r); return r.m; }, 0.2, 0.28, 0.4),
+  arm: sculpt('PLASTIC', pistol, 0.45, 0.8, 1.5), thigh: sculpt('PLASTIC', thigh, 0.55, 0.9, 1.8), shin: sculpt('PLASTIC', shin, 0.55, 0.9, 1.8), boot: sculpt('PLASTIC', boot, 0.55, 0.9, 1.8), base: sculpt('PLASTIC', base, 0.55, 0.95, 1.9),
+  'body.hero': sculpt('PLASTIC', body('run', young), 0.42, 0.7, 1.3, 2.4), under: kit(under), thread: kit(thread), 'spark.line': kit(tracer), 'spark.dot': kit(spark), jack: kit(jack), lolly: kit(lolly), clay: { kind: 'CLAY', levels: 3, make: l => clay([0.05, 0.075, 0.12][l]) },
+};
+for (const name in MEN) FILM['body.' + name] = sculpt('PLASTIC', body(name), 0.5, 0.8, 1.4, 2.4);
+for (let i = 0; i < 3; i++) { FILM['bean.' + i] = sculpt('THING', () => bean(i), 0.6, 1.1, 2); FILM['clod.' + i] = sculpt('THING', () => clod(i + 5), 0.6, 1.1, 2); FILM['wire.' + i] = kit(wire(i + 1)); FILM['twig.' + i] = { kind: 'KIT', levels: 2, make: l => { const k = new Kit(l + 1); twig(i * 7 + 3, 130 + i * 30)(k); return k.done(); } }; }
+for (let i = 0; i < 4; i++) FILM['match.' + i] = kit(match(i + 2, 40 + i * 5, 0.35 + i * 0.1));
+for (const b in BLOCK) FILM['block.' + b] = kit(BLOCK[b]);
+for (const r in ROOM) FILM['room.' + r] = kit(ROOM[r]);
+// clear plastic, wire and thread let the light through
+export const SHEER = new Set(['bit.flash', 'bit.blast', 'bit.flame', 'film.thread', 'film.spark.line', 'film.spark.dot', 'film.room.jar', 'film.room.lamp']);
+export const GREEN = [0.055, 0.150, 0.045], TAN = [0.40, 0.255, 0.105];

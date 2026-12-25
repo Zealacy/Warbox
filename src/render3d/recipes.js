@@ -11,6 +11,7 @@ import { isBuilt, vehicle } from './vehicles.js';
 import { LOOSE, bit } from './bits.js';
 import { sailor, ship, wake } from './ships.js';
 import { aircraft } from './aircraft.js';
+import { FILM } from '../cinema/cast.js';
 
 export const GRAIN = [0.5, 0.95, 1.7, 3, 4.6];   // figures: size of the sculpting grid in mm, near to far
 const sculpt = (kind, model, ...grains) => ({ kind, levels: grains.length, make: l => meshing(model(), grains[l]) });
@@ -40,13 +41,13 @@ function melt(m, kind) {
   if (m.loc) out.loc = new Float32Array(L); return out;
 }
 const made = new Map();
-// { kind: which shader draws it, levels, make(level) }; the last level is always the melted copy
+// { kind: which shader draws it, levels, make(level) }; the last level is the melted copy (mud has none)
 export function recipe(key) {
   let r = made.get(key); if (r) return r;
-  r = plan(key); r = { kind: r.kind, levels: r.levels + 1, make: r.make }; made.set(key, r); return r;
+  r = plan(key); if (r.kind !== 'CLAY') r = { ...r, levels: r.levels + 1, far: r.levels }; made.set(key, r); return r;
 }
 function plan(key) {
-  if (FIXED[key]) return FIXED[key]; let r;
+  if (FIXED[key]) return FIXED[key]; if (key.startsWith('film.')) return FILM[key.slice(5)]; let r;
   const [name, a, b, c] = key.split('.');
   if (name === 'man') r = { kind: 'PLASTIC', levels: GRAIN.length, make: l => meshing(figure(a, +b, +c), GRAIN[l]) };
   else if (name === 'drop') r = { kind: 'PLASTIC', levels: 3, make: l => meshing(debris(a, +b, +c), [0.55, 1, 1.8][l]) };
@@ -63,7 +64,7 @@ function plan(key) {
 // Makes a model, or a surface picture ('~felt'), a step at a time: a generator that returns the finished data.
 export function* cook(key, level) {
   if (key[0] === '~') return SURFACES[key.slice(1)]();
-  const R = recipe(key), far = level === R.levels - 1, m = R.make(far ? level - 1 : level), whole = typeof m.next === 'function' ? yield* m : m; return far ? melt(whole, R.kind) : whole;
+  const R = recipe(key), far = level === R.far, m = R.make(far ? level - 1 : level), whole = typeof m.next === 'function' ? yield* m : m; return far ? melt(whole, R.kind) : whole;
 }
 export const cooked = (key, level) => finished(cook(key, level));
 // the name of every model, for the test that builds them all

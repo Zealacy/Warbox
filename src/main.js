@@ -1,8 +1,8 @@
 // The app: title screen with a live AI battle behind it, setup, matches, saves, settings.
-import { createMatch, step } from './sim/sim.js';
-import { setWar } from './sim/world.js';
-import { spawnSquad, rebuildIndex } from './sim/units.js';
+import { createMatch } from './sim/sim.js';
 import { LocalSession } from './client/session.js';
+import { attractWorld } from './client/attract.js';
+import { NAMES } from './client/names.js';
 import { Game } from './client/game.js';
 import { Audio } from './audio/audio.js';
 import { Screens, OWN, rivalColors } from './ui/screens.js';
@@ -14,7 +14,6 @@ import { decodeMap } from './sim/mapcode.js';
 import { makePaper } from './ui/paper.js';
 import { loadMap } from './client/maps.js';
 
-const NAMES = ['Valdoria', 'Kesh', 'Orrin', 'Talmark', 'Brenna', 'Ulvan', 'Corvane', 'Dresh', 'Hallow', 'Mirren', 'Sarn', 'Tovak', 'Esk', 'Lornhold'];
 
 class App {
   constructor() {
@@ -151,23 +150,6 @@ function setupOf(st, me) {
   const o = st.mapOpts, rivals = st.nations.filter(N => N.id > 0 && N.id !== me);
   if (o.custom) return { custom: o.custom, seat: me };
   return { size: o.size, type: o.type, rivals: rivals.length, personalities: rivals.map(N => N.ai ? N.ai.personality : 'random'), difficulty: rivals[0]?.ai?.difficulty || 'normal', victory: st.settings.victory, color: st.nations[me].color, seed: '' };
-}
-
-// A small four-nation war for the title screen: everyone already at war, armies on the march.
-function attractWorld() {
-  const pers = ['warlord', 'opportunist', 'architect', 'merchant'];
-  const st = createMatch({ seed: 'title-' + Math.floor(Math.random() * 1e6), mode: 'sp', size: 'small', type: 'continent',
-    players: pers.map((p, i) => ({ name: NAMES[i], color: i + 1, team: i + 1, ai: { personality: p, difficulty: 'hard' } })), victory: 'endless', totalWar: false });
-  for (const A of st.nations) for (const B of st.nations) if (A.id > 0 && B.id > A.id) { setWar(st, A.id, B.id, true); A.rel[B.id] = B.rel[A.id] = 'war'; }
-  for (const N of st.nations) {
-    if (N.id === 0) continue;
-    N.res.gold += 600; N.res.wood += 300; N.res.food += 300;
-    const M = st.map.regions[N.capital];
-    ['line', 'shock', 'ranged', 'line'].forEach((r, k) => spawnSquad(st, N.id, r, M.cx + (k - 1.5) * 2, M.cy + 2.5, { home: N.capital }));
-  }
-  rebuildIndex(st);
-  for (let i = 0; i < 40 * TICK_RATE; i++) step(st, null);
-  return st;
 }
 
 function loadSettings() {

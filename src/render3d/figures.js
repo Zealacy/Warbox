@@ -13,17 +13,17 @@ export const PAINT = {
 const F = PAINT;
 
 // ------------------------------------------------------------------ small sums
-const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = a => sqrt(dot(a, a)), unit = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, mix = (a, b, u) => add(a, add(b, a, -1), u);
+export const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = a => sqrt(dot(a, a)), unit = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, mix = (a, b, u) => add(a, add(b, a, -1), u);
 // where the elbow or knee goes: two bones from a to b, bent towards `way`
-function bend(a, b, l1, l2, way) {
+export function bend(a, b, l1, l2, way) {
   const d = add(b, a, -1), L = min(len(d), (l1 + l2) * 0.995), u = unit(d), c = (l1 * l1 + L * L - l2 * l2) / (2 * L), h = sqrt(max(0, l1 * l1 - c * c)); return add(add(a, u, c), unit(add(way, u, -dot(way, u))), h);
 }
 // folds in cloth: shallow waves that run round a limb or hang down a coat
-const folds = (a, f, g) => (x, y, z) => a * sin(y * f + x * g + z * 0.7) * sin(x * 0.9 - z * 1.1 + y * 0.3);
+export const folds = (a, f, g) => (x, y, z) => a * sin(y * f + x * g + z * 0.7) * sin(x * 0.9 - z * 1.1 + y * 0.3);
 const disc = (c, n, R, t, dome = 0) => { n = unit(n); return (x, y, z) => { const p = [x - c[0], y - c[1], z - c[2]], h = dot(p, n), r = sqrt(max(0, dot(p, p) - h * h)), a = r - R + 0.35, b = abs(h + dome * r * r) - t + 0.35; return min(max(a, b), 0) + sqrt(max(a, 0) ** 2 + max(b, 0) ** 2) - 0.35; }; };
 
 // The stand: a slab with a soft rim and the stub where it was snapped off its frame.
-function stand(m, rx, rz) {
+export function stand(m, rx, rz) {
   m.add((x, y, z) => {
     const k = pow(pow(abs(x / rx), 2.6) + pow(abs(z / rz), 2.6), 1 / 2.6), a = (k - 1) * min(rx, rz) + max(0, y - 1.1) * 0.55 + 0.45, b = abs(y - 1.1) - 0.65;
     return min(max(a, b), 0) + sqrt(max(a, 0) ** 2 + max(b, 0) ** 2) - 0.45;
@@ -32,7 +32,7 @@ function stand(m, rx, rz) {
 }
 
 // ------------------------------------------------------------------ a jointed body
-class Rig {
+export class Rig {
   // hip: middle of the hips. lean, twist, tilt: degrees the chest is turned from there. look: nod and turn of the head on top
   constructor({ hip = [0, 27, 0], lean = 0, twist = 0, tilt = 0, look = [0, 0, 0], span, deep }) {
     this.m = new Model(span, deep); this.hip = hip; this.R = matrix(lean, twist, tilt); this.neck = this.at([0, 18, 0.2]); this.H = matrix(look[0], look[1], look[2] || 0);
@@ -156,7 +156,7 @@ function pikeman(pose) {
   return r.thin(bar(g, d, t0, t1, 0.78, 0.68), F.pale).thin(bar(g, d, t1 - 3, t1 + 0.6, 0.95), F.steel).thin(bar(g, d, t1 + 0.4, t1 + 5, 1.45, 0.25), F.steel, 0.2).m;
 }
 
-function gunAt(r, g, d, o) {   // a long gun with its trigger at g: stock, barrel, bands
+export function gunAt(r, g, d, o) {   // a long gun with its trigger at g: stock, barrel, bands
   const { stock = 10, barrel = 30, fat = 1, wood = F.wood, metal = F.gun, bayonet = 0 } = o, up = unit(add(UP, d, -d[1])); const at = (t, u = 0) => add(add(g, d, t), up, u);
   r.thin(limb(at(-stock, -1.6), at(-3.4, -0.4), 1.8 * fat, 1.15 * fat, 1), wood).thin(limb(at(-3.8, -0.4), at(3, 0.3), 1.1 * fat), wood, 0.4).thin(limb(at(2.6, 0.3), at(barrel * 0.66, 0.35), 1.12 * fat, 0.9 * fat), wood, 0.4).thin(limb(at(1.6, 1), at(barrel, 0.95), 0.66 * fat, 0.55 * fat), metal, 0.12).thin(limb(at(1, 1.3), at(2.2, 2), 0.55), F.steel);
   for (const t of [barrel * 0.36, barrel * 0.63]) r.thin(limb(at(t - 0.35, 0.5), at(t + 0.35, 0.5), 1.3 * fat), F.brass); if (bayonet) r.thin(limb(at(barrel - 1.2, 0.3), at(barrel + bayonet, 0.3), 0.62, 0.2), F.steel, 0.2); return at;

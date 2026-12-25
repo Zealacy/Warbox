@@ -1,7 +1,7 @@
 // Shaders for the toy renderer. Lengths are in tiles; one tile is 40 mm of tabletop. World axes: x to the right,
 // y away from the viewer, z up. The ground at z = 0 lands on exactly the screen position the game's 2D camera gives it.
 
-const CAMERA = `
+export const CAMERA = `
 uniform vec4 uCam;      // centre of the view (tiles), clip units per tile across and up
 uniform vec4 uLens;     // sine and cosine of the camera's height above the horizon, 1 / camera distance, depth range
 vec4 project(vec3 p) {
@@ -12,7 +12,7 @@ vec4 project(vec3 p) {
 vec3 toEye(vec3 p) { return normalize(vec3((uCam.x - p.x) * uLens.z, -uLens.y + (-uCam.y / uLens.x - p.y) * uLens.z, uLens.x)); }
 `;
 
-const STUDIO = `
+export const STUDIO = `
 uniform vec3 uSun, uSunX, uSunY;          // towards the middle of the window, and the window's own axes
 uniform mat4 uShade;                      // world to shadow map
 uniform sampler2DShadow uShadow; uniform sampler2D uShadowDepth;

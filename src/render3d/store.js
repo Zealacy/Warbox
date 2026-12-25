@@ -16,8 +16,10 @@ export class Store {
     const w = own ? new Worker(URL.createObjectURL(new Blob([own.textContent], { type: 'text/javascript' }))) : new Worker(new URL('src/render3d/worker.js', document.baseURI), { type: 'module' });
     w.onmessage = e => { const { key, level, model, error } = e.data; this.busy--; if (error) { console.error(error); this.failed.add(key + '/' + level); } else this.put(key, level, model); if (this.idle) { this.idle.push(w); this.next(); } };
     w.onerror = e => { e.preventDefault(); this.idle = null; this.busy = 0; for (const [k, v] of this.sent || []) this.wants.set(k, v); };
-    this.idle.push(w);
+    this.idle.push(w); this.hands = (this.hands || 0) + 1;
   }
+  // more hands for a big job, as many as the machine has to spare
+  crowd(n) { if (this.idle) while (this.hands < Math.min(n, (navigator.hardwareConcurrency || 2) - 1)) this.hire(); this.next(); }
   get ready() { return !!this.surfaced; }
   want(key, level, rank = 0) {
     const id = key + '/' + level; if (this.failed.has(id) || (this.sent && this.sent.has(id))) return; const w = this.wants.get(id); if (w) { w.rank = Math.max(rank, w.rank); w.at = this.now || 0; return; }
@@ -39,7 +41,7 @@ export class Store {
     const gl = this.gl; if (this.sent) this.sent.delete(key + '/' + level); if (gl.isContextLost()) return;
     if (key[0] === '~') { gl.deleteTexture(this.surf[key.slice(1)]); this.surf[key.slice(1)] = texture(gl, m.size, m.size, { data: m.data, wrap: gl.REPEAT, mips: true, aniso: 8 }); this.count = (this.count || 0) + 1; if (this.count === 5) this.surfaced = true; return; }
     const geo = sculpted(gl, m); geo.parts = (m.parts || []).map(p => ({ ...p, mesh: null, geo: sculpted(gl, p.mesh) }));
-    let S = this.have.get(key); if (!S) this.have.set(key, S = []); S[level] = geo;
+    let S = this.have.get(key); if (!S) this.have.set(key, S = []); S[level] = geo; this.puts = (this.puts || 0) + 1;
   }
   // the nearest copy that is ready, or null
   get(key, level) {

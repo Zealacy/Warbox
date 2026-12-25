@@ -1,17 +1,19 @@
 // The few WebGL 2 helpers the toy renderer needs.
-export function program(gl, name, vs, fs, defines = '') {
+// Building a program is slow, but the browser can work on several at once: start them all, then finish each.
+const failed = (gl, name, log) => { if (!gl.isContextLost()) throw new Error(`${name}: ${log}`); };
+export function startProgram(gl, name, vs, fs, defines = '') {
   const head = `#version 300 es\nprecision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DShadow;\n${defines}\n`;
-  const make = (type, src) => {
-    const s = gl.createShader(type); gl.shaderSource(s, head + src); gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`${name}: ${gl.getShaderInfoLog(s)}`);
-    return s;
-  };
-  const p = gl.createProgram(); gl.attachShader(p, make(gl.VERTEX_SHADER, vs)); gl.attachShader(p, make(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`${name}: ${gl.getProgramInfoLog(p)}`);
+  const make = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, head + src); gl.compileShader(s); return s; }, v = make(gl.VERTEX_SHADER, vs), f = make(gl.FRAGMENT_SHADER, fs);
+  const p = gl.createProgram(); gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p); return { p, v, f, name };
+}
+export function built(gl, q) { const x = gl.getExtension('KHR_parallel_shader_compile'); return !x || gl.isContextLost() || gl.getProgramParameter(q.p, x.COMPLETION_STATUS_KHR); }
+export function finishProgram(gl, { p, v, f, name }) {
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { for (const s of [v, f]) if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) failed(gl, name, gl.getShaderInfoLog(s)); failed(gl, name, gl.getProgramInfoLog(p)); }
   const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0;
   for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i), k = a.name.replace(/\[0\]$/, ''); u[k] = { at: gl.getUniformLocation(p, a.name), type: a.type, size: a.size }; }
-  return { p, u, name };
+  gl.deleteShader(v); gl.deleteShader(f); return { p, u, name };
 }
+export const program = (gl, name, vs, fs, defines) => finishProgram(gl, startProgram(gl, name, vs, fs, defines));
 
 // Set uniforms by name; names a program does not use are skipped. Textures are given as [unit, texture].
 export function uniforms(gl, prog, vals) {
@@ -54,21 +56,24 @@ const F = 5126, UB = 5121;   // gl.FLOAT, gl.UNSIGNED_BYTE
 // A mesh, drawn once or many times. attrs: [slot, data, size, type, normalised]. Every copy takes 16 floats: a 3 x 4
 // placement (slots 8, 9, 10) and a tint with a random number (slot 11).
 export function geometry(gl, attrs, idx, instanced) {
-  const vao = gl.createVertexArray(), bufs = []; gl.bindVertexArray(vao);
-  for (const [slot, data, size, type = F, norm = false] of attrs) {
-    const b = gl.createBuffer(); bufs.push(b); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(slot); gl.vertexAttribPointer(slot, size, type, norm, 0, 0);
-  }
+  const bufs = [], keep = (kind, data) => { const b = gl.createBuffer(); bufs.push(b); gl.bindBuffer(kind, b); gl.bufferData(kind, data, gl.STATIC_DRAW); return b; }; gl.bindVertexArray(null);
+  const slots = attrs.map(([slot, data, size, type = F, norm = false]) => ({ slot, size, type, norm, buf: keep(gl.ARRAY_BUFFER, data) })), index = keep(gl.ELEMENT_ARRAY_BUFFER, idx);
+  return wired(gl, { slots, index, bufs, count: idx.length, type: idx instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT }, instanced);
+}
+function wired(gl, { slots, index, bufs, count, type }, instanced) {
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  for (const s of slots) { gl.bindBuffer(gl.ARRAY_BUFFER, s.buf); gl.enableVertexAttribArray(s.slot); gl.vertexAttribPointer(s.slot, s.size, s.type, s.norm, 0, 0); }
   let inst = null;
   if (instanced) {
     inst = gl.createBuffer(); bufs.push(inst); gl.bindBuffer(gl.ARRAY_BUFFER, inst);
     for (let k = 0; k < 4; k++) { gl.enableVertexAttribArray(8 + k); gl.vertexAttribPointer(8 + k, 4, F, false, 64, k * 16); gl.vertexAttribDivisor(8 + k, 1); }
   }
-  const e = gl.createBuffer(); bufs.push(e); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, e); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
-  gl.bindVertexArray(null);
-  return { vao, inst, bufs, count: idx.length, type: idx instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, room: 0, n: 0 };
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index); gl.bindVertexArray(null);
+  return { vao, inst, bufs, slots, index, count, type, room: 0, n: 0 };
 }
-export const sculpted = (gl, M) => geometry(gl, [[0, M.pos, 3], [1, M.nor, 3], [2, M.col, 4, UB, true], [3, M.srf, 4, UB, true], ...(M.loc ? [[5, M.loc, 4]] : [])], M.idx, true);
+// The same mesh with a list of copies of its own. Its buffers list holds only what is its own to delete.
+export const twin = (gl, geo) => wired(gl, { ...geo, bufs: [] }, true);
+export const sculpted = (gl, M) => geometry(gl, [[0, M.pos, 3], [1, M.nor, 3], [2, M.col, 4, UB, true], [3, M.srf, 4, UB, true], [5, M.loc, 4]].filter(a => a[1]), M.idx, true);
 
 export function place(gl, geo, data, n) {   // the copies to draw
   geo.n = n; if (!n) return;
