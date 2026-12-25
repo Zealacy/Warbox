@@ -70,7 +70,7 @@ export class Film {
   // which copy of a model is fine enough when a millimetre takes `px` pixels
   level(key, px) {
     const F = key.startsWith('film.') && FILM[key.slice(5)], n = recipe(key).levels, last = recipe(key).far ?? n; if (F && F.kind === 'CLAY') return min(2, 2 - (this.step < 2) - (this.step < 1)); if (px < 0.28 && last < n) return last;
-    if (F && F.grains) { for (let l = F.grains.length - 1; l > 0; l--) if (F.grains[l] * px <= 1.7) return l; return 0; } const kind = recipe(key).kind; return min(last - 1, kind === 'KIT' ? (px > 2.6 ? 0 : px > 1 ? 1 : 2) : px > 1.5 ? 0 : px > 0.85 ? 1 : px > 0.42 ? 2 : 3);
+    if (F && F.grains) { const least = this.step > 1 && F.grains.length > 2 ? 1 : 0; for (let l = F.grains.length - 1; l > least; l--) if (F.grains[l] * px <= 1.7) return l; return least; } const kind = recipe(key).kind; return min(last - 1, kind === 'KIT' ? (px > 2.6 ? 0 : px > 1 ? 1 : 2) : px > 1.5 ? 0 : px > 0.85 ? 1 : px > 0.42 ? 2 : 3);
   }
   // a collector: put(key, [x, y, z], how it is turned) in tiles, or put.on(key, matrix) for parts already placed
   collector(O) {

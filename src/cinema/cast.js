@@ -130,7 +130,7 @@ const bomb = k => { const S = metal('#3d4245', { rough: 0.34 }), Y = painted('#8
 // ------------------------------------------------------------------ the list
 const sculpt = (kind, model, ...grains) => ({ kind, grains, levels: grains.length, make: l => meshing(model(), grains[l]) }), kit = f => ({ kind: 'KIT', levels: 3, make: l => { const k = new Kit(l); f(k); return k.done(); } });
 export const FILM = {
-  hero: sculpt('PLASTIC', casting, 0.34, 0.55, 1, 2), face: sculpt('PLASTIC', body('wait', null, beside), 0.45, 0.7, 1.2, 2), head: sculpt('PLASTIC', head, 0.17, 0.24, 0.4, 0.8), eye: kit(eye), lids: sculpt('PLASTIC', () => { const r = rigOf(MEN.wait); lids(r); return r.m; }, 0.2, 0.28, 0.4),
+  hero: sculpt('PLASTIC', casting, 0.34, 0.55, 1, 2), face: sculpt('PLASTIC', body('wait', null, beside), 0.45, 0.5, 1.2, 2), head: sculpt('PLASTIC', head, 0.17, 0.24, 0.4, 0.8), eye: kit(eye), lids: sculpt('PLASTIC', () => { const r = rigOf(MEN.wait); lids(r); return r.m; }, 0.2, 0.28, 0.4),
   arm: sculpt('PLASTIC', pistol, 0.45, 0.8, 1.5), thigh: sculpt('PLASTIC', thigh, 0.55, 0.9, 1.8), shin: sculpt('PLASTIC', shin, 0.55, 0.9, 1.8), boot: sculpt('PLASTIC', boot, 0.55, 0.9, 1.8), base: sculpt('PLASTIC', base, 0.55, 0.95, 1.9),
   'body.hero': sculpt('PLASTIC', body('run', young), 0.42, 0.7, 1.3, 2.4), under: kit(under), belly: kit(belly), thread: kit(thread), 'spark.line': kit(tracer), 'spark.dot': kit(spark), 'spark.pane': kit(pane), bomb: kit(bomb), flood: kit(k => k.lathe([0, 0, 0], [[0, 0], [170, 0], [170, 0.2], [0, 0.2]], plastic('#060a0f', { rough: 0.05, coat: 1 }), { n: 64, bevel: 0 })), jack: kit(jack), lolly: kit(lolly), clay: { kind: 'CLAY', levels: 3, make: l => clay([0.05, 0.075, 0.12][l]) },
 };

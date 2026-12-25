@@ -6,7 +6,7 @@ import { ACTS, BEAT, CUTS, HITS, LAMP_ON, LENGTH, STEPS, canRejoin, canStart, fr
 import { Store } from '../src/render3d/store.js';
 import { TOYS, WAR, score, tune } from '../src/cinema/score.js';
 import { SHOTS, lean, title } from '../src/cinema/shots.js';
-import { lensOf, moments } from '../src/cinema/film.js';
+import { Film, lensOf, moments } from '../src/cinema/film.js';
 import { height as clayHeight } from '../src/cinema/clay.js';
 
 export async function cinemaChecks(check, assert) {
@@ -152,6 +152,11 @@ export async function cinemaChecks(check, assert) {
       const s = SHOTS[n], seen = us => { const K = new Set(), put = k => { K.add(k); }; put.on = k => K.add(k); for (const u of us) s.live(put, u, CUTS[n - 1].at + u, s.frame(u, 1.78, CUTS[n - 1].at + u)); return K; }, fine = []; for (let u = 0; u < s.d; u += 1 / 60) fine.push(u);
       const asked = seen(moments(s)), missed = [...seen(fine)].filter(k => !asked.has(k)); assert(!missed.length, `shot ${n} never asked for ${missed.join(', ')}`);
     }
+  });
+
+  await check('the lighter settings never wait for the finest figures', () => {
+    const finest = step => { const f = Object.create(Film.prototype); f.step = step; return ['film.hero', 'film.head', 'film.face', 'film.body.run'].map(k => f.level(k, 40)); };
+    assert(finest(0).every(l => l === 0), 'full gets them'); for (const step of [2, 3]) assert(finest(step).every(l => l > 0), `step ${step} asks for levels ${finest(step)}`);
   });
 
   await check('the bomb arrives nose first in the middle of the picture', () => {

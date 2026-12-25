@@ -2,6 +2,18 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.19: lights out (December 2026)
+
+The first time you open Warbox, a 56-second film plays before the title screen. It starts in the middle of a night battle and ends on the title, with the map in the same place when the game takes over. Nothing in it is a video: the game's own toy board draws it live, with its own cameras, lighting, slow motion and models, so it is as sharp as your screen.
+
+A click on the light switch starts it, which is also what lets a browser play its sound. The score was written for the film and is played live, in time with the cuts. Skip, Esc, Space or Enter ends it at any moment, and "Watch the intro" on the title screen plays it again.
+
+It fills an upright phone as well as a wide screen, and draws a lighter picture when a device can't keep up. A device too slow for even the lightest one goes straight to the title. Shared map links and custom server addresses skip the film, and so does the Classic board, which can't draw it. The screen shake setting and your device's reduced motion setting calm the camera and the flashes.
+
+Matches, saves and rivals are the same as in 2.18.
+
+In the one-file offline version, any soldier who had walked near a hill became invisible for the rest of the match. That fault came with the toy board in 2.17 and is fixed. The website never had it.
+
 ## Warbox 2.18: planes on wires (December 2026)
 
 From the Industrial Age a region can hold an Airfield, which builds two kinds of plane and has room for three. They start as biplanes and become jets in the Modern Age. A plane flies out, attacks once and comes home to rearm. It can only be sent so far, which a dashed ring on the map shows, and it can't take or hold land.

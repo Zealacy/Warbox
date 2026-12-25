@@ -129,6 +129,18 @@ The owner's brief for 2.17: a war being fought with real, physical toys, filmed 
 - **Classic** (`src/render/`) is the painted, outlined board of 2.8 to 2.16. It stays as a choice in Settings and as the fallback.
 - **Sound** is all procedural: wooden clacks, musket pops and cannon booms, and music that changes band with your age (since 2.12): a pipe and hand drum in the Medieval Age, a fife and snare march in the Gunpowder Age, a brass band in the Industrial Age, a driving bass with timpani and brass in the Modern Age. It swells when battles start and speeds up at Total War and the Last Stand.
 
+## The opening film (since 2.19): "Lights Out"
+
+The owner's brief: it starts so close and dramatic that it feels like a real war, and ends by revealing that it's all toys on a table. Three concepts were considered and this one was chosen because the reveal comes from one ordinary action, a lamp being switched on.
+
+- **Story.** You turn off a light. A flare climbs over no man's land; the officer raises his arm; one frightened soldier goes over the top with the rest. The charge, the tank, the planes, the guns, then the shell that hits right behind him, in slow motion. Footsteps on the stairs, a click, and the lamp comes on: he is a green toy on a moulded stand, and the war is on a table in a child's bedroom while a storm passes outside. He wobbles and falls over, the maker's stamp under his feet says WARBOX, and the camera rises to the title screen's own view of the map.
+- **Playing fair.** Everything seen in the dark is what it turns out to be: burnt matches for posts, dried beans for sandbags, lolly sticks in the trench, jacks for tank traps, building blocks for the ruined town. Nothing is swapped when the lamp comes on except the light.
+- **Camera.** Low and close for the war, at a toy's eye level, on long lenses with a shallow focus. Nothing moves like the game's camera until the last two seconds, which turn into it.
+- **Cuts** (`src/cinema/cuts.js`) fall on the beat at 120 a minute: 13 shots in 56 seconds, after the light switch. One tune runs through the score, in the minor for the war and in the major on a music box once the lamp is on.
+- **When it plays** (`wantsFilm`): once, on the first visit, on the toy board only. Shared maps, custom servers, a match waiting to be rejoined and returning players skip it. It pauses the title's battle and touches no save.
+- **Slower devices.** Four settings share the same shots (`STEPS`): fewer pixels, lamps, shadow and mist steps and simpler figures. The film measures the machine while the light switch is on screen, starts on a setting it can hold, and steps down at a cut if it has to.
+- **Comfort.** No gore. Turning off screen shake, or asking the device for reduced motion, calms the camera and dims the white flashes.
+
 ## Interface (since 2.17): the packaging
 
 The interface is what the toys came in. The owner's brief for 2.8 still holds: friendly and toy-like, and not serious.

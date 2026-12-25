@@ -13,8 +13,8 @@ export const WAR = { root: 57, at: 14 }, TOYS = { root: 72, at: 38 };
 export class Band {
   constructor(c, out, music = 1, sound = 1) {
     this.c = c; this.live = new Set(); const end = c.createDynamicsCompressor(); end.threshold.value = -9; end.knee.value = 6; end.ratio.value = 12; end.attack.value = 0.002; end.release.value = 0.18; const soft = c.createWaveShaper(), curve = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = i / 512 - 1; curve[i] = Math.tanh(x * 1.25) / Math.tanh(1.25); } soft.curve = curve;
-    this.all = this.gain(0.6, end);   // the limiter adds its own five decibels
-     end.connect(soft).connect(out); this.mus = this.gain(music, this.all); this.snd = this.gain(sound, this.all);
+    this.swell = this.gain(1, end); this.all = this.gain(0.6, this.swell);   // the limiter adds its own five decibels
+    end.connect(soft).connect(out); this.mus = this.gain(music, this.all); this.snd = this.gain(sound, this.all);
     const len = c.sampleRate * 2, N = this.noise = c.createBuffer(2, len, c.sampleRate); for (let k = 0; k < 2; k++) { const d = N.getChannelData(k); for (let i = 0; i < len; i++) d[i] = random() * 2 - 1; }
     this.hall = this.verb(2.9, 1500, 0.02); this.room = this.verb(0.75, 4200, 0.004);
   }
@@ -72,6 +72,8 @@ export class Band {
 // ------------------------------------------------------------------ the score: [when, what, play]
 export function score() {
   const L = [], at = (t, what, play) => L.push([t, what, play]), H = HITS, S = CUTS.map(c => c.at); let seed = 7; const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  // everything before the attack is held back, so that the whistle and what follows it land harder
+  at(0, 'held back', (b, t) => b.swell.gain.setValueAtTime(0.6, t)); at(H.whistle - 0.12, 'let go', (b, t) => { b.swell.gain.setValueAtTime(0.6, t); b.swell.gain.linearRampToValueAtTime(1, t + 0.12); });
   // ---- 1. the flare. Wind, guns a long way off, two low notes
   at(0, 'wind', (b, t) => { b.air(t, 17, 420, 300, 0.075, { a: 2, r: 3, q: 0.7, beat: 0.23, deep: 0.5, wet: 0.1 }); b.air(t, 14.5, 1500, 900, 0.022, { a: 3, r: 2, q: 3, beat: 0.17, deep: 0.6, wet: 0.2, pan: -0.4 }); });
   at(0, 'drone', (b, t) => { b.strings([33], t, 10, 0.055, { a: 1.6, r: 0.3, cut: 260, cut1: 420 }); b.strings([40], t + 2, 8, 0.028, { a: 2, r: 0.3, cut: 320 }); });

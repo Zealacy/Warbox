@@ -1110,7 +1110,7 @@ await check('a faded message does not catch clicks, one that shows does', () => 
 });
 
 // In one file every module runs once, in order, so two that import each other would leave a blank page.
-await check('the one-file game builds, and no module in it is used before it has run', () => {
+await check('the one-file game builds, no module in it is used before it has run, and every name arrives', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'warbox-build-'));
   try {
     const put = (name, text) => fs.writeFileSync(path.join(dir, name), text);
@@ -1123,6 +1123,13 @@ await check('the one-file game builds, and no module in it is used before it has
       if (m[1]) { uses++; assert(ran.has(m[1]), `${m[1]} is used before it has run`); } else if (m[2]) ran.add(m[2]); else ran.clear();
     }
     assert(uses > 100, `only ${uses} imports found in the built file`);
+    // a name that one module asks for and the other never hands over would arrive as undefined
+    const gives = {}, asks = []; let at = null;
+    for (const m of text.matchAll(/^__m\["([^"]+)"\] = |^return \{ ([^}]*) \};$|^const \{ ([^}]*) \} = __m\["([^"]+)"\];/gm)) {
+      if (m[1]) at = m[1]; else if (m[2] !== undefined) gives[at] = new Set(m[2].split(', ')); else if (m[4]) for (const n of m[3].split(', ')) asks.push([at, n.split(':')[0], m[4]]);
+    }
+    const lost = [...new Set(asks.filter(([, n, from]) => !gives[from].has(n)).map(([to, n, from]) => `${n} from ${from} in ${to}`))];
+    assert(asks.length > 300 && !lost.length, `the built file loses ${lost.length} of ${asks.length} names: ${lost.join('; ')}`);
     return `${uses} imports in order`;
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

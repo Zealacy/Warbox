@@ -14,6 +14,10 @@ Warbox runs in the browser. Single player needs nothing installed.
 - **Offline, one file:** run `npm run build`, then open `dist/Warbox.html` straight from disk. It holds the whole game.
 - **From this folder:** run `npm start` (Node 18 or newer) and open <http://localhost:8080>. Opening `index.html` directly from disk does not work, because browsers do not load ES modules from `file://` addresses. Use the one-file build for that.
 
+The first visit opens with a 56-second film, drawn live by the game itself. Skip it whenever you like; **Watch the intro** on the title screen plays it again.
+
+![A soldier runs at the camera through a night battle, with a shell bursting behind him](docs/screenshots/film.jpg)
+
 New players should start with **Tutorial** on the title screen. It is a short guided match that teaches by playing.
 
 ## How to play
@@ -133,7 +137,7 @@ A map's code holds what its maker chose: the terrain, the towns, the nations and
 | Command | What it does |
 | --- | --- |
 | `npm start` | Serves the game on port 8080, with rooms for local network play |
-| `npm test` | Determinism, map symmetry, save/load in mid-battle, eight nations on Large and Huge maps, AI-vs-AI, warships (sailing, blockades, shelling, forts, repairs, saves, AIs at sea), aircraft (sorties, anti-aircraft fire, dogfights, bombs, saves, AIs with planes), custom maps (export and import, hostile codes, mirror mode, saves, online play), network playout, online rooms (against a stand-in for Supabase) and server checks, and the one-file build |
+| `npm test` | Determinism, map symmetry, save/load in mid-battle, eight nations on Large and Huge maps, AI-vs-AI, warships (sailing, blockades, shelling, forts, repairs, saves, AIs at sea), aircraft (sorties, anti-aircraft fire, dogfights, bombs, saves, AIs with planes), custom maps (export and import, hostile codes, mirror mode, saves, online play), the opening film (when it plays, its cuts, sounds and framing), network playout, online rooms (against a stand-in for Supabase) and server checks, and the one-file build (its order, and that every name arrives) |
 | `npm run build` | One-file offline build in `dist/Warbox.html` (no dependencies) |
 | `node tests/ai_match.mjs <seed> <size> <minutes>` | One headless four-AI match with a timeline |
 | `node tests/mp_fairness.mjs <games> <1v1/2v2> <personality>` | Mirrored AI duels: win rates per side and match lengths |
@@ -145,6 +149,7 @@ Every balance number lives in `src/config.js`.
 | --- | --- |
 | `src/sim/` | The deterministic simulation: map generation, units, world rules, commands, AI. No DOM, so it runs in Node for tests and AI balancing |
 | `src/render3d/` | The toy board: WebGL 2 renderer, shaders, and the code that sculpts every model |
+| `src/cinema/` | The opening film: its cut list, shots, models, lighting and score |
 | `src/render/` | The Classic board (flat canvas) and what both boards share: the camera, terrain layout, nation colours |
 | `src/ui/` | HUD, title and setup screens, icons, tutorial |
 | `src/editor/` | The map maker: the draft with its brushes and undo (`draft.js`), and the screen (`editor.js`) |

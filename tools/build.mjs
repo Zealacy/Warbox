@@ -32,6 +32,37 @@ export function needs(entry, root = ROOT) {
   visit(path.resolve(root, entry)); return order;
 }
 
+// The names in one declaration: `a = f(1, 2), b = 3;` gives a and b. Commas inside brackets, text, patterns and comments don't count.
+export function declared(src, from) {
+  const names = [], word = /[\w$]+/y; let depth = 0, last = ',';
+  for (let i = from; i < src.length; i++) {
+    const c = src[i], two = src.substr(i, 2);
+    if (/\s/.test(c)) continue;
+    if (two === '//') { i = src.indexOf('\n', i); if (i < 0) break; continue; }
+    if (two === '/*') { i = src.indexOf('*/', i) + 1; continue; }
+    if (c === '"' || c === "'" || c === '`' || (c === '/' && /[=(,:[!&|?{};>]/.test(last))) { i = past(src, i, c); last = c; continue; }
+    word.lastIndex = i; const w = word.exec(src);
+    if (w) { if (!depth && last === ',') names.push(w[0]); i += w[0].length - 1; last = 'a'; continue; }
+    if ('([{'.includes(c)) depth++; else if (')]}'.includes(c)) depth--; else if (c === ';' && !depth) break;
+    last = c;
+  }
+  return names;
+}
+
+// where a piece of text or a pattern that starts at i ends
+function past(src, i, q) {
+  let set = false;
+  for (i++; i < src.length; i++) {
+    const c = src[i];
+    if (c === '\\') i++;
+    else if (q === '/' && c === '[') set = true;
+    else if (q === '/' && c === ']') set = false;
+    else if (q === '`' && c === '$' && src[i + 1] === '{') { let depth = 1; for (i += 2; depth && i < src.length; i++) { const d = src[i]; if (d === '"' || d === "'" || d === '`') i = past(src, i, d); else if (d === '{') depth++; else if (d === '}') depth--; } i--; }
+    else if (c === q && !set) return i;
+  }
+  return i;
+}
+
 function transform(file) {
   const dir = path.dirname(file), id = f => JSON.stringify(rel(path.resolve(dir, f)));
   const names = [];
@@ -39,7 +70,7 @@ function transform(file) {
   src = src.replace(IMPORT_RE, (all, list, from) => list === undefined ? ''
     : `const { ${list.split(',').map(s => s.trim()).filter(Boolean).map(s => s.replace(/\s+as\s+/, ': ')).join(', ')} } = __m[${id(from)}];`);
   src = src.replace(DYNAMIC_RE, (all, from) => `Promise.resolve(__m[${id(from)}])`);
-  src = src.replace(/^export\s+(async\s+function|function\*?|class|const|let)\s+([A-Za-z_$][\w$]*)/gm, (all, kind, name) => { names.push(name); return `${kind} ${name}`; });
+  src = src.replace(/^export\s+(async\s+function|function\*?|class|const|let)\s+([A-Za-z_$][\w$]*)/gm, (all, kind, name, at, whole) => { names.push(...(/^(const|let)$/.test(kind) ? declared(whole, at + all.length - name.length) : [name])); return `${kind} ${name}`; });
   src = src.replace(/^export\s*\{([^}]*)\};?/gm, (all, list) => { names.push(...list.split(',').map(s => s.trim()).filter(Boolean)); return ''; });
   if (/^\s*(import|export)\s/m.test(src)) throw new Error(`${rel(file)}: an import or export form the bundler does not handle`);
   return `__m[${JSON.stringify(rel(file))}] = (() => {\n${src}\nreturn { ${names.join(', ')} };\n})();\n`;

@@ -292,6 +292,18 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - [x] Browser (Chromium via Playwright): planes picked, sent, brought home and built with a real mouse and with fingers on a phone size; four AI air wars drawn from start to finish on Classic, Low, Medium and High without an error; the one-file build (1,556 KB) from `file://`
 - [ ] Frame rate with planes on a real graphics card or phone: not tested, since the test machine draws WebGL in software
 
+## Warbox 2.19 (the opening film)
+- [x] Three concepts, a storyboard with a rendered picture for each shot, the owner's go-ahead, then the film: `src/cinema/`
+- [x] A film lens and renderer on the toy board's own models and materials: focus, motion blur, lit mist and smoke, shadows, lamps, flares, film grain (`film.js`, `glsl.js`)
+- [x] A cast sculpted for the film: a soldier with a face, eyes and eyelids, running legs, bomb, wire, burnt matches, beans, jacks, building blocks, a bedroom at night
+- [x] Score and sound made in code and timed to the cuts; about 8 dB between the last breath and the attack; no clipping
+- [x] Three critic rounds on frames from every shot, with before and after pictures for the owner
+- [x] Gate, skip, replay, hand-over to the title, upright phones, four quality settings, reduced motion
+- [x] Models for the film: about 22 s of sculpting on the full setting and 13 s on the lighter ones, spread over worker threads while the film loads and plays
+- [x] The one-file build passes on every name of an `export const A = 1, B = 2` line. It used to pass on only the first, which broke the film there; since 2.17 it had also lost the height of the hills, so soldiers who passed one turned invisible (105 of 132 on screen in a 2.18 file after half a minute, 0 now). A new check compares every name asked for with every name given
+- [x] `npm test` passes (101 checks), 23 of them new since 2.18; the one-file build (1,783 KB) plays the film from `file://`
+- [ ] Frame rate on a real graphics card and a real phone: not tested, since the test machine draws WebGL in software
+
 ## Verification log
 - `npm test`: determinism, save/load continuation, mirror symmetry (18 maps), command validation (including trade), a four-AI match, an AI duel, the playout buffer under network jitter, and the server's turn and sanitizing logic.
 - Fairness, mirrored AI duels: 80 1v1 games before the economy changes (slot 1 won 41, slot 2 won 39; east side 43, west 37). After the trade and economy changes: 1v1 11 to 9 (median 12.3 min), 2v2 9 to 7 (median 9.7 min).
