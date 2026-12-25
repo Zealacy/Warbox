@@ -286,8 +286,9 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - [x] Saves are version 7; version 6 and older ones load. Matches play out move for move as in 2.17 until the first Airfield goes up (eight AI matches on four map types)
 - [x] Balance against 2.17: see DESIGN.md, Aircraft
 - [x] Speed: eight Hard AIs on Huge take 4.07 ms a tick on average (4.02 in 2.17) with up to 43 planes; Large 2.04 (2.04)
-- [x] `npm test` adds 17 checks, 77 in all: 14 for aircraft, one of them an online match with a rejoin while planes are in the air, and one each for rooms with mixed versions, the version number and the one-file build
+- [x] `npm test` adds 18 checks, 78 in all: 14 for aircraft, one of them an online match with a rejoin while planes are in the air, and one each for rooms with mixed versions, the version number, the one-file build and faded messages
 - [x] The one-file build stops with a message when two files import each other. The first plane code did, and its one-file game opened as a blank page; with the files untangled, eight whole matches replay exactly as before
+- [x] Two older faults with clicks: a faded message no longer catches taps meant for the board, and a press on a panel button counts even if the panel redraws under it (75 of 75 presses while planes rearm)
 - [x] Browser (Chromium via Playwright): planes picked, sent, brought home and built with a real mouse and with fingers on a phone size; four AI air wars drawn from start to finish on Classic, Low, Medium and High without an error; the one-file build (1,556 KB) from `file://`
 - [ ] Frame rate with planes on a real graphics card or phone: not tested, since the test machine draws WebGL in software
 

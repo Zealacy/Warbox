@@ -1092,6 +1092,21 @@ await check('the version is the same in the game, package.json and the changelog
   return pkg;
 });
 
+// A message that has faded out is still there, over the board: a click has to go through it.
+await check('a faded message does not catch clicks, one that shows does', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'styles/game.css'), 'utf8');
+  const catches = on => {   // the pointer-events that wins for an element with these classes: the most classes, then the last rule
+    let best = [-1, null];
+    for (const [, sel, body] of css.matchAll(/^((?:\.[\w-]+)+(?::not\(\.[\w-]+\))?) \{([^}]*)\}/gm)) {
+      const not = (sel.match(/:not\(\.([\w-]+)\)/) || [])[1], has = sel.replace(/:not.*/, '').split('.').slice(1), v = (body.match(/pointer-events: (\w+)/) || [])[1], n = has.length + (not ? 1 : 0);
+      if (v && has.every(c => on.includes(c)) && !on.includes(not) && n >= best[0]) best = [n, v];
+    }
+    return best[1];
+  };
+  assert(catches(['fi', 'go']) === 'auto', 'a message cannot be clicked');
+  assert(catches(['fi', 'go', 'old']) === 'none', 'a faded message still catches clicks');
+});
+
 // In one file every module runs once, in order, so two that import each other would leave a blank page.
 await check('the one-file game builds, and no module in it is used before it has run', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'warbox-build-'));

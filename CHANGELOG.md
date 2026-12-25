@@ -16,7 +16,7 @@ Rivals build planes on every difficulty and answer yours with Fighters and Range
 
 Players in an online room must now have the same version of Warbox. Until now an old tab could join a newer game and fall out of step; now it is asked to reload the page. Saves from earlier versions still load.
 
-Pressing a button in a panel no longer fails now and then because the panel redrew under your finger.
+Two older faults with clicks and taps are fixed. A message that had faded out could still catch a tap meant for the board and move the view somewhere else, and a button in a panel sometimes ignored a press because the panel redrew under your finger.
 
 ## Warbox 2.17: real toys on a real table (December 2026)
 
