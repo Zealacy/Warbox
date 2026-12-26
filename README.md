@@ -18,7 +18,7 @@ The first visit opens with a 56-second film, drawn live by the game itself. Skip
 
 ![A soldier runs at the camera through a night battle, with a shell bursting behind him](docs/screenshots/film.jpg)
 
-New players should start with **Tutorial** on the title screen. It is a short guided match that teaches by playing.
+New players should start with **Tutorial** on the title screen. It has three lessons that teach by playing: **First steps** (5 minutes), **Ships** and **Planes** (3 minutes each).
 
 ## How to play
 
@@ -151,7 +151,7 @@ Every balance number lives in `src/config.js`.
 | `src/render3d/` | The toy board: WebGL 2 renderer, shaders, and the code that sculpts every model |
 | `src/cinema/` | The opening film: its cut list, shots, models, lighting and score |
 | `src/render/` | The Classic board (flat canvas) and what both boards share: the camera, terrain layout, nation colours |
-| `src/ui/` | HUD, title and setup screens, icons, tutorial |
+| `src/ui/` | HUD, title and setup screens, icons, tutorial (`lessons.js` holds the lessons, `tutorial.js` shows them) |
 | `src/editor/` | The map maker: the draft with its brushes and undo (`draft.js`), and the screen (`editor.js`) |
 | `src/client/` | Game loop, input, local session, saves, your maps, profile and unlocks |
 | `src/net/` | Multiplayer: the room (`relay.js`), the Supabase connection (`cloud.js`), the lockstep session and the lobby |

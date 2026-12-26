@@ -2,6 +2,14 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.20: ships and planes in the tutorial (December 2026)
+
+The tutorial now has three lessons: First steps, Ships and Planes. First steps is the match you know. Each lesson takes a few minutes, can be played on its own, and offers the next one when you finish.
+
+In Ships you build a Harbour, close the enemy's with a patrol ship, shell the town with a gunship and land your army on the island. In Planes you start in the Industrial Age, build an Airfield, bomb a battery, watch your fighter meet an enemy bomber and take the enemy's Airfield.
+
+On a phone, the Claim land step now tells you to close your squads' card first. Before, tapping the land sent them marching there.
+
 ## Warbox 2.19.2: no more chirping (December 2026)
 
 The high, chirpy noises are gone from the opening film: the bullets that zipped past, the trilling whistle before the attack, the squeaking tank tracks, the ticking clock and the ringing after the big shell. The attack now starts on a roll of drums. The bombs come down as a rush of air, and the toys land on the table with a dull knock.

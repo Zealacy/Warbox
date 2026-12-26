@@ -24,6 +24,7 @@ import { mapChecks } from './maps.mjs';
 import { shipChecks } from './ships.mjs';
 import { planeChecks, airfields } from './planes.mjs';
 import { cinemaChecks } from './cinema.mjs';
+import { lessonChecks } from './lessons.mjs';
 import { build, needs } from '../tools/build.mjs';
 import { generateMap } from '../src/sim/mapgen.js';
 import { Draft } from '../src/editor/draft.js';
@@ -933,6 +934,7 @@ await check('AIs take to the sea on an archipelago', () => {
 await shipChecks(check, assert);
 await planeChecks((n, f) => check('(air) ' + n, f), assert);
 await cinemaChecks((n, f) => check('(film) ' + n, f), assert);
+await lessonChecks((n, f) => check('(lesson) ' + n, f), assert);
 
 await check('multiplayer playout absorbs network jitter', () => {
   // Turns leave the server every 50 ms and reach the player 80-120 ms later, in order as over TCP, with a 200 ms

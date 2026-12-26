@@ -304,6 +304,14 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - [x] `npm test` passes (101 checks), 23 of them new since 2.18; the one-file build (1,783 KB) plays the film from `file://`
 - [ ] Frame rate on a real graphics card and a real phone: not tested, since the test machine draws WebGL in software
 
+## Warbox 2.20 (ships and planes in the tutorial)
+- [x] The owner picked the tutorial: it never mentioned ships or planes. Two new lessons of their own, Ships and Planes, beside the old one, now First steps (`src/ui/lessons.js`)
+- [x] A check plays every lesson by doing only what its steps say: 80 s of waiting in Ships, 64 s in Planes, never more than 24 s at a time
+- [x] Played with real clicks and keys at desktop size and real taps on an iPhone-sized screen, all three lessons. That found four faults the first draft had: Kesh's guns shelled the player's capital until there was no money for the Fighter, phones hid the ship to tap behind the card, the enemy bomber was shot down in under a second, and the clock named the wrong goal
+- [x] In First steps on a phone, claiming land needs the squads' card closed first; the step now says so
+- [x] `npm test` adds 9 checks, 114 in all
+- [ ] Watched by a new player: not tested
+
 ## Warbox 2.19.2 (no chirps in the film)
 - [x] The owner heard "weird chirpy sound effects". Each of the film's 52 kinds of sound was recorded alone and measured: 15 were high notes, most of them sliding or trilling. They are gone or remade as noise and low taps, and the tune is untouched
 - [x] Compared before and after on a spectrogram of the whole film, and in loudness shot by shot (within 1 dB, apart from the drum roll that replaces the whistle)

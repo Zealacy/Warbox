@@ -183,6 +183,7 @@ export class Hud {
     else if (st.settings.totalWarAt && !st.totalWar) goal = `<span data-title="Total War" data-tip="Incomes will rise by half and every wall will weaken.">Total War in ${fmtTime(Math.max(0, st.settings.totalWarAt - st.tick), TICK_RATE)}</span>`;
     else if (st.lastStand) goal = `<span class="warn" data-title="Last Stand" data-tip="Walls cannot be repaired, and holding ${Math.round(dominationShare(st) * 100)}% of the map for ${dominationHold(st)} s wins.">Last Stand${st.settings.limitAt ? ': ends in ' + fmtTime(Math.max(0, st.settings.limitAt - st.tick), TICK_RATE) : ''}</span>`;
     else if (st.totalWar) goal = `<span class="warn" data-title="Total War" data-tip="Incomes are up by half and walls are weaker. Next: the Last Stand, when walls crumble for good.">Total War: Last Stand in ${fmtTime(Math.max(0, lastStandAt - st.tick), TICK_RATE)}</span>`;
+    else if (st.tutorial && st.tutorial.target >= 0) goal = `Take ${esc(st.map.regions[st.tutorial.target].name)}`;
     else goal = mode === 'endless' ? 'Endless' : mode === 'domination' ? `Hold ${Math.round(DOMINATION.share * 100)}% of the map` : 'Take every rival capital';
     this.set('hClock', `${icon('timer', 18)}<b>${fmtTime(st.tick, TICK_RATE)}</b><small>${goal}</small>`);
   }

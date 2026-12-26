@@ -413,6 +413,8 @@ input[type=range]:focus-visible { outline: 3px solid var(--sky); outline-offset:
 .srv { margin-top: 14px; } .srv summary { cursor: pointer; font-weight: 800; color: var(--text-2); }
 
 /* ---------------------------------------------------------------- tutorial coach */
+.setup.lessons { width: min(400px, calc(100vw - 24px)); height: auto; max-height: calc(100% - 28px); margin: auto; }
+.lessons .btn small { margin-left: auto; }
 .coach { position: fixed; right: 12px; top: 80px; width: 310px; padding: 11px 14px 15px; z-index: 6; transition: background .2s; }
 .coach.good { background: #e4f8e9; }
 .coach-h { display: flex; align-items: center; justify-content: space-between; }

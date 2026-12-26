@@ -116,6 +116,23 @@ Planes give the late ages something new without giving the match to whoever gets
 | Four AIs on Medium: wins of the first nation in the Industrial Age | 37% (43% in 2.17) |
 | Median length, four AIs: Normal, Hard, Easy, Archipelago | 8.2 → 8.3, 7.4 → 7.3, 10.6 → 10.4 and 10.4 → 10.7 minutes |
 
+## The tutorial (three lessons since 2.20)
+
+First steps is a match against a slowed-down rival. Ships and planes did not go into it: its map has no sea, planes come two ages later, and it would have become twice as long. They have a lesson each, on a map picked for it, with the war already on and a rival that never moves, so there is time to read.
+
+| Lesson | Set-up | Steps |
+|---|---|---|
+| Ships | A coast town of yours, one of Kesh's with a Harbour on the next island | Harbour, patrol ship, close their Harbour, gunship, shell the town, cross, take it |
+| Planes | Industrial Age, an enemy Airfield with a battery behind it | Airfield, bomber, bomb the battery, fighter, meet a bomber, take the Airfield |
+
+Rules the checks hold every lesson to:
+
+- Doing what each step asks, and nothing else, finishes the lesson.
+- Waiting costs nothing: no soldiers lost, no money lost. A step pays for what it asks for as long as it lasts.
+- Skipping steps never leaves a player stuck, and taking the town early ends the lesson.
+- A step that finishes by itself lasts long enough to be read.
+- On a phone, ships, planes and soldiers are picked with the counts at the top, since they can be off screen.
+
 ## Art direction (since 2.17): real toys, photographed
 
 The owner's brief for 2.17: a war being fought with real, physical toys, filmed by a great miniature photographer. The toy part is obvious and the rendering is realistic, not cartoony. One tile is 40 mm of tabletop and a soldier stands about 55 mm tall; everything else on the board is sized to match.

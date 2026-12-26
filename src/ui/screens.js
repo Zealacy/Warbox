@@ -10,6 +10,7 @@ import { LOOKS } from '../render/palette.js';
 import { listMaps, badMap } from '../client/maps.js';
 import { mapThumb, mapSample } from '../render/thumb.js';
 import { cannot } from '../render3d/look.js';
+import { LESSONS } from './lessons.js';
 
 export const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 // The colours rivals get, in order: every nation colour but the player's.
@@ -97,7 +98,7 @@ export class Screens {
           <button class="btn gold" data-go="setup">Single player</button>
           <button class="btn" data-go="mp">Multiplayer</button>
           <button class="btn" data-go="maps">Map maker</button>
-          <button class="btn" data-go="tutorial">Tutorial <small>5 min</small></button>
+          <button class="btn" data-go="tutorial">Tutorial</button>
           <button class="btn" data-go="load" ${hasSave ? '' : 'aria-disabled="true"'}>Load game${hasSave ? '' : ' <small>No saves yet</small>'}</button>
           <button class="btn" data-go="settings">Settings</button>
           ${this.app.game && this.app.game.renderer.store ? '<button class="replay" data-go="film">Watch the intro</button>' : ''}
@@ -164,6 +165,12 @@ export class Screens {
       </div>`, 'dim');
     const seed = this.root.querySelector('#seed'); seed.oninput = () => { this.setup.seed = seed.value.replace(/[^\w -]/g, ''); };
     const more = this.root.querySelector('.more'); more.ontoggle = () => { this.moreOpen = more.open; };
+  }
+
+  lessons() {
+    this.show(`<div class="card setup lessons"><h2>Tutorial</h2>
+      <div class="col">${LESSONS.map((l, i) => `<button class="btn${i ? '' : ' gold'}" data-go="lesson" data-id="${l.id}">${l.name} <small>${l.time}</small></button>`).join('')}</div>
+      <div class="row end"><button class="btn" data-go="title">Back</button></div></div>`, 'dim');
   }
 
   load(inMatch = false) {

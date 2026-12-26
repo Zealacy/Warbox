@@ -99,7 +99,8 @@ class App {
       case 'film': this.openFilm(true); break;
       case 'setup': this.screens.setup.back = 'title'; this.screens.renderSetup(); break;
       case 'start': { const s = this.screens.setup; if (s.type.startsWith(OWN)) this.startCustom(loadMap(s.type.slice(OWN.length)).code, s.seat); else this.startSingle(s); break; }
-      case 'tutorial': import('./ui/tutorial.js').then(m => m.startTutorial(this)); break;
+      case 'tutorial': this.screens.lessons(); break;
+      case 'lesson': import('./ui/tutorial.js').then(m => m.startLesson(this, data.id)); break;
       case 'mp': import('./net/lobby.js').then(m => m.openLobby(this)); break;
       case 'maps': import('./ui/maps.js').then(m => m.openMaps(this)); break;
       case 'load': this.screens.load(false); break;
