@@ -40,7 +40,7 @@ export class Store {
   put(key, level, m) {
     const gl = this.gl; if (this.sent && !this.sent.delete(key + '/' + level)) return; if (gl.isContextLost()) return;
     if (key[0] === '~') { gl.deleteTexture(this.surf[key.slice(1)]); this.surf[key.slice(1)] = texture(gl, m.size, m.size, { data: m.data, wrap: gl.REPEAT, mips: true, aniso: 8 }); this.count = (this.count || 0) + 1; if (this.count === 5) this.surfaced = true; return; }
-    const geo = sculpted(gl, m); geo.parts = (m.parts || []).map(p => ({ ...p, mesh: null, geo: sculpted(gl, p.mesh) }));
+    const geo = sculpted(gl, m); geo.pieces = m.pieces; geo.span = m.span; geo.parts = (m.parts || []).map(p => ({ ...p, mesh: null, geo: sculpted(gl, p.mesh) }));
     let S = this.have.get(key); if (!S) this.have.set(key, S = []); S[level] = geo; this.puts = (this.puts || 0) + 1;
   }
   // the nearest copy that is ready, or null

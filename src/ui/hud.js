@@ -124,7 +124,7 @@ export class Hud {
     if (this.t - (this.lastKey.res || 0) > 200) { this.lastKey.res = this.t; this.renderTop(); this.renderTrade(); this.renderCtx(); this.renderHint(); this.refreshTip(); }
     if (this.t - (this.lastKey.watch || 0) > 500) { this.lastKey.watch = this.t; this.watchTowns(); }
     if (this.t - (this.lastKey.mini || 0) > (this.pings.length ? 60 : 250)) { this.lastKey.mini = this.t; this.drawMini(); }
-    if (st.over && !this.endShown) { this.endShown = true; this.later(1600, () => this.showEnd()); }
+    if (st.over && !this.endShown) { this.endShown = true; this.later(this.game.renderer.wait || 1600, () => this.showEnd()); }
     if (N.pending && !this.doctrineShown && !st.over) this.showDoctrine();
     this.feedTick();
   }

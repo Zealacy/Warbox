@@ -21,7 +21,7 @@ export function fleet(r, state, alpha, dt, seen, sel, rings) {
     return z;
   };
   for (const sq of state.squads) {
-    const N = state.nations[sq.n], age = N ? N.age : 0, S = sq.order.sea, tint = r.tintOf(sq.n);
+    if (r.packed.has(sq.n)) continue; const N = state.nations[sq.n], hand = r.handing(sq.n, sq.x, sq.y, sq.id), age = hand ? hand.age : N ? N.age : 0, S = sq.order.sea, tint = r.tintOf(sq.n);
     if (sq.st === 'board' && S && S.h < 0 && sq._m.length) {   // an empty boat coming in to fetch troops off a beach
       const w = r.map.w, bx = (S.dock % w) + 0.5, by = Math.floor(S.dock / w) + 0.5, ax = bx - sq.order.gx, ay = by - sq.order.gy, u = max(0, min(1, 1 - (sq.stT - alpha) / (BOATS.beach * perk(state, sq.n, 'boatLoad') * TICK_RATE))), e = (1 - u) * (1 - u) * 4, x = bx + ax * e, y = by + ay * e;
       if (seen(x, y, 2)) float(sq.id, 'ship.transport.' + age, SHIP.transport[age], x, y, heading(-ax, -ay), tint, 0.4, { moving: u < 0.9, z: max(0, 0.18 - u) * 600, wheel: -e * 40 });
@@ -32,8 +32,8 @@ export function fleet(r, state, alpha, dt, seen, sel, rings) {
     const far = sqrt((x - m.x) ** 2 + ((y - m.y) / SE) ** 2), moving = sq.ship ? sq.under : sq.st === 'sail' && (sq.x !== sq.px || sq.y !== sq.py); m.x = x; m.y = y; m.t = T; m.wheel += min(far, 1) * 40; const turn = near(want - m.yaw); m.yaw += turn * min(1, dt * 2.6); m.way += ((moving ? 1 : 0) - m.way) * min(1, dt * 2.5);
     const role = sq.ship ? sq.role : 'transport', look = SHIP[role][age], s = sq._m[0], hp = sq.ship ? s.hp / s.mhp : 1;
     if (sq.ship) { const t = s.tgt >= 0 && s.ms === 2 && r.live ? r.live.get(s.tgt) : null, aim = t ? near(atan2(-(t.y - s.y) / SE, t.x - s.x) - m.yaw) : 0; m.turret += near(aim - m.turret) * min(1, dt * 3); if (s.atk > 0 && s.atk > m.atk) { m.kick = 1; m.rv -= 1.5 * sin(aim || 1); } m.atk = s.atk; }
-    let hit = 0; for (const q of sq._m) hit = max(hit, q.hit); if (hit > m.hit) m.rv += (T * 7 | 0) % 2 ? 1.3 : -1.3; m.hit = hit; m.kick = max(0, m.kick - dt * (role === 'gunship' && age === 0 ? 0.55 : 2.4)); m.rv += turn * dt * 2.4; spring(m, dt, 60, 4, 70, 3.4);
-    const worn = sq.ship ? min(3, Math.floor((1 - hp) * 4)) : 0, z = float(sq.id, `ship.${role}.${age}`, look, x, y, m.yaw, tint, worn + (sq.id * 0.3719) % 1 * 0.99, { moving: m.way > 0.08, speed: m.way, roll: m.roll, pitch: m.pitch - (1 - hp) * 0.04, wheel: m.wheel, turret: m.turret, kick: m.kick });
+    let hit = 0; for (const q of sq._m) hit = max(hit, q.hit); if (hit > m.hit) m.rv += (T * 7 | 0) % 2 ? 1.3 : -1.3; m.hit = hit; if (hand && hand.away) continue; m.kick = max(0, m.kick - dt * (role === 'gunship' && age === 0 ? 0.55 : 2.4)); m.rv += turn * dt * 2.4; spring(m, dt, 60, 4, 70, 3.4);
+    const worn = sq.ship ? min(3, Math.floor((1 - hp) * 4)) : 0, z = float(sq.id, `ship.${role}.${age}`, look, x, y, m.yaw, tint, worn + (sq.id * 0.3719) % 1 * 0.99, { moving: m.way > 0.08, speed: m.way, roll: m.roll, pitch: m.pitch - (1 - hp) * 0.04, wheel: m.wheel, turret: m.turret, kick: m.kick, z: hand ? hand.up : 0 });
     if (!sq.ship) { const seats = SEATS[age], n = min(12, sq._m.length); for (let i = 0; i < n; i++) { const p = away(x, y, m.yaw, seats[i]); r.put('sailor.' + age, p[0], p[1], z + p[2], m.yaw + ((i * 0.618) % 1 - 0.5) * 0.7, 0, m.roll + sin(T * 1.5 + sq.id) * 0.05, 1, tint, (i * 0.37) % 1); } }
     else if (hp < 0.5) {
       const at = away(x, y, m.yaw, [0, 12, -look.len * 0.12]); if (Math.random() < dt * (hp < 0.25 ? 11 : 6)) puff(r, at[0], at[1], z + at[2], 0.28 + Math.random() * 0.2, 1.4 + Math.random() * 0.8, SOOT, -cos(m.yaw) * 0.2, sin(m.yaw) * 0.15, 34);

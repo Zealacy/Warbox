@@ -48,10 +48,10 @@ function flag(g, r, state, sq, x, y, sel, s) {
 export function flags(g, r, state, alpha, ui) {
   const ppt = r.ppt, s = max(0.42, min(1, ppt / 30)); r.banners = [];
   for (const sq of state.squads) {
-    if (!sq._m.length || sq.air) continue;
+    if (!sq._m.length || sq.air || r.packed.has(sq.n)) continue;
     const [sx, sy0] = r.toScreen(sq.px + (sq.x - sq.px) * alpha, sq.py + (sq.y - sq.py) * alpha); if (sx < -40 || sx > r.w + 40 || sy0 < -60 || sy0 > r.h + 60) continue;
     const R = ROLES[sq.role], rows = Math.ceil(sq.size / min(R.cols, sq.size)), tall = sq.ship ? r.tallOf(state, sq) : sq.ab ? 1.3 : rows * R.spacing / 2 + 1.1, sy = sy0 - max(30 * s, tall * ppt);
-    flag(g, r, state, sq, sx, sy, ui.selected && ui.selected.has(sq.id), s); r.banners.push({ id: sq.id, x: sx, y: sy, n: sq.n, s });
+    if (!r.boxed(sq.x, sq.y)) flag(g, r, state, sq, sx, sy, ui.selected && ui.selected.has(sq.id), s); r.banners.push({ id: sq.id, x: sx, y: sy, n: sq.n, s });
   }
 }
 
@@ -86,7 +86,7 @@ export function labels(g, r, state, ui) {
   const ppt = r.ppt; if (ppt < 16) return;
   const fs = Math.round(min(13, 9.5 + ppt * 0.09)), k = r.dpr, up = inTheAir(r, state);
   for (const R of state.regions) {
-    const M = r.map.regions[R.id], [sx, sy] = r.toScreen(M.cx, M.cy + 1.42); if (sx < -100 || sx > r.w + 100 || sy < -40 || sy > r.h + 40) continue;
+    const M = r.map.regions[R.id], [sx, sy] = r.toScreen(M.cx, M.cy + 1.42); if (sx < -100 || sx > r.w + 100 || sy < -40 || sy > r.h + 40 || r.boxed(M.cx, M.cy + 1.42)) continue;
     const own = R.owner > 0 ? colour(r, R.owner) : null, text = M.name.toUpperCase(), font = `800 ${fs}px "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif`;
     g.font = font; g.letterSpacing = '1px'; const tw = g.measureText(text).width; g.letterSpacing = '0px';
     const h = fs + 8, w = tw + h + 11 + (M.rich ? 14 : 0), tilt = (((M.id * 0.618) % 1) - 0.5) * 0.035, over = up.some(([x, y]) => abs(x - sx) < w / 2 + ppt * 0.5 && abs(y - sy) < h / 2 + ppt * 0.45);

@@ -20,15 +20,15 @@ function hang(r, key, look, x, y, z, yaw, pitch, roll, s, tint, seed, prop) {
 export function sky(r, state, alpha, dt, seen, sel, rings) {
   const T = r.time, minds = r.planes || (r.planes = new Map()); r.strings = [];
   for (const sq of state.squads) {
-    if (!sq.air || !sq._m.length) continue;
-    const x = sq.px + (sq.x - sq.px) * alpha, y = sq.py + (sq.y - sq.py) * alpha, s = sq._m[0], N = state.nations && state.nations[sq.n], age = max(2, N ? N.age : 2), look = WINGS[sq.role][age], down = sq.st === 'park';
+    if (!sq.air || !sq._m.length || r.packed.has(sq.n)) continue;
+    const x = sq.px + (sq.x - sq.px) * alpha, y = sq.py + (sq.y - sq.py) * alpha, s = sq._m[0], N = state.nations && state.nations[sq.n], hand = r.handing(sq.n, x, y, sq.id), age = max(2, hand ? hand.age : N ? N.age : 2), look = WINGS[sq.role][age], down = sq.st === 'park';
     const want = down ? FRONT + FAN[sq.slot % 3] : atan2(-sq.fy / SE, sq.fx); let m = minds.get(sq.id); if (!m) minds.set(sq.id, m = { yaw: want, roll: 0, rv: 0, pitch: 0, pv: 0, prop: sq.id, spin: 0, atk: 0, hit: 0, z: heightOf(state, sq, alpha) });
     const turn = near(want - m.yaw), high = heightOf(state, sq, alpha), was = m.z; m.yaw += turn * min(1, dt * (down ? 3 : 7)); m.z += (high - m.z) * min(1, dt * 12); m.x = x; m.y = y; m.t = T;
     m.spin += ((down ? 0 : 1) - m.spin) * min(1, dt * (down ? 1.2 : 5)); m.prop += m.spin * dt * 23;
     m.rv += near(turn) * dt * (down ? 0 : 62); if (dt > 0 && !down) m.pv -= max(-1.6, min(1.6, (m.z - was) / dt / 90)) * dt * 26;
     if (s.atk > m.atk) m.pv += sq.role === 'bomber' ? -2.6 : 1.5; if (s.hit > m.hit) { m.rv += (R() < 0.5 ? 1 : -1) * 3.2; m.pv += 1.2; } m.atk = s.atk; m.hit = s.hit; spring(m, dt, 34, 5, 38, 4.4);
-    if (!seen(x, y, 3)) continue;
-    const hp = s.hp / s.mhp, bob = m.z / CRUISE[sq.role] * sin(T * 2.3 + sq.id) * 1.6, size = sizeAt(sq, m.z), z = (down ? r.rise(x, y) : 0) + max(0, m.z + bob), roll = max(-0.75, min(0.75, m.roll)) + (z > 4 ? sin(T * 1.7 + sq.id * 2.1) * 0.035 : 0), tint = r.tintOf(sq.n), worn = min(3, Math.floor((1 - hp) * 4)) + (sq.id * 0.3719) % 1 * 0.99;
+    if (!seen(x, y, 3) || (hand && hand.away)) continue;
+    const hp = s.hp / s.mhp, bob = m.z / CRUISE[sq.role] * sin(T * 2.3 + sq.id) * 1.6, size = sizeAt(sq, m.z), z = (down ? r.rise(x, y) : 0) + max(0, m.z + bob) + (hand ? hand.up : 0), roll = max(-0.75, min(0.75, m.roll)) + (z > 4 ? sin(T * 1.7 + sq.id * 2.1) * 0.035 : 0), tint = r.tintOf(sq.n), worn = min(3, Math.floor((1 - hp) * 4)) + (sq.id * 0.3719) % 1 * 0.99;
     const ties = hang(r, `plane.${sq.role}.${age}`, look, x, y, z, m.yaw, m.pitch, roll, size, tint, worn, m.prop);
     if (m.z > 1.5) r.strings.push({ ties, lean: -m.roll * 0.5 - cos(m.yaw) * 0.05, on: min(1, m.z / 22) });
     if (hp < 0.6 && R() < dt * (hp < 0.3 ? 16 : 8)) puff(r, x, y, z + look.mid, 0.2 + R() * 0.16, 1.1 + R() * 0.7, hp < 0.3 ? SOOT : GREY, -cos(m.yaw) * 0.3, sin(m.yaw) * 0.22, 8);

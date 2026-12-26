@@ -11,6 +11,7 @@ import { isBuilt, vehicle } from './vehicles.js';
 import { LOOSE, bit } from './bits.js';
 import { sailor, ship, wake } from './ships.js';
 import { aircraft } from './aircraft.js';
+import { PROPS } from './props.js';
 import { FILM } from '../cinema/cast.js';
 
 export const GRAIN = [0.5, 0.95, 1.7, 3, 4.6];   // figures: size of the sculpting grid in mm, near to far
@@ -30,7 +31,7 @@ function melt(m, kind) {
   const n = m.verts, ids = new Map(), to = new Uint32Array(n), W = [], P = [], N = [], C = [], S = [], L = [];
   for (let i = 0; i < n; i++) {
     const a = i * 3, q = i * 4, nx = m.nor[a], ny = m.nor[a + 1], nz = m.nor[a + 2], size = SPECK[kind] || 4.2, X = Math.abs(nx), Y = Math.abs(ny), Z = Math.abs(nz), face = X > Y && X > Z ? (nx > 0 ? 0 : 1) : Y > Z ? (ny > 0 ? 2 : 3) : nz > 0 ? 4 : 5;
-    const id = [0, 1, 2].map(k => Math.floor(m.pos[a + k] / size)).join() + face; let j = ids.get(id);
+    const id = [0, 1, 2].map(k => Math.floor(m.pos[a + k] / size)).join() + face + (m.pieces ? '/' + m.srf[q + 1] : ''); let j = ids.get(id);
     if (j === undefined) { ids.set(id, j = W.length); W.push(0); P.push(0, 0, 0); N.push(0, 0, 0); C.push(0, 0, 0, 0); S.push(0, 0, 0, 0); if (m.loc) L.push(...m.loc.subarray(q, q + 4)); }
     to[i] = j; W[j]++; for (let k = 0; k < 3; k++) { P[j * 3 + k] += m.pos[a + k]; N[j * 3 + k] += m.nor[a + k]; } for (let k = 0; k < 4; k++) { C[j * 4 + k] += m.col[q + k]; S[j * 4 + k] += m.srf[q + k]; }
   }
@@ -55,6 +56,7 @@ function plan(key) {
   else if (name === 'plane') r = { kind: 'KIT', levels: 3, make: l => aircraft(new Kit(l), a, +b).done() };
   else if (name === 'sailor') r = { kind: 'KIT', levels: 3, make: l => sailor(new Kit(l), +a).done() };
   else if (name === 'wake') r = { kind: 'KIT', levels: 3, make: l => wake(new Kit(l)).done() };
+  else if (PROPS[name]) r = { kind: 'KIT', levels: 3, make: l => { const k = new Kit(l); PROPS[name](k); return k.done(); } };
   else if (name === 'bit') r = { kind: 'KIT', levels: 3, make: l => bit(new Kit(l), a).done() };
   else if (name === 'piece') { const [, , role, age, n] = key.split('.'); r = { kind: 'KIT', levels: 3, make: l => vehicle(new Kit(l), role, +age).done().parts[+n].mesh }; }
   else if (name === 'car') r = { kind: 'KIT', levels: 3, make: l => vehicle(new Kit(l), a, +b).done() };
@@ -69,7 +71,7 @@ export function* cook(key, level) {
 export const cooked = (key, level) => finished(cook(key, level));
 // the name of every model, for the test that builds them all
 export function everyModel() {
-  const out = [...Object.keys(FIXED), ...Object.keys(LOOSE).map(k => 'bit.' + k), 'wake', 'camp', 'scaffold', 'logs', 'ore'];
+  const out = [...Object.keys(FIXED), ...Object.keys(LOOSE).map(k => 'bit.' + k), 'wake', 'camp', 'scaffold', 'logs', 'ore', ...Object.keys(PROPS)];
   for (let v = 0; v < 3; v++) out.push('hill.' + v);
   for (let c = 0; c < 4; c++) out.push(`field.${c}.0`, `field.${c}.1`);
   for (let age = 0; age < 4; age++) {

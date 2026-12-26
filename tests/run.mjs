@@ -25,6 +25,7 @@ import { shipChecks } from './ships.mjs';
 import { planeChecks, airfields } from './planes.mjs';
 import { cinemaChecks } from './cinema.mjs';
 import { lessonChecks } from './lessons.mjs';
+import { toyChecks } from './toys.mjs';
 import { build, needs } from '../tools/build.mjs';
 import { generateMap } from '../src/sim/mapgen.js';
 import { Draft } from '../src/editor/draft.js';
@@ -1329,6 +1330,8 @@ await check('multiplayer server: rooms, lockstep turns, commands', async () => {
     return `room ${code}, turn ${turn.n}`;
   } finally { srv.kill(); }
 });
+
+await toyChecks(check, assert);
 
 await check('every toy on the board can be built', () => {
   const bad = [], keys = everyModel(); let points = 0;

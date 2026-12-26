@@ -63,6 +63,7 @@ export class Game {
     }
     if (this.ui.selected.size) for (const id of this.ui.selected) if (!st._sq || !st._sq.has(id)) this.ui.selected.delete(id);
     this.renderer.render(st, this.session.alpha(), this.ui, dt / 1000);
+    if (this.audio && this.renderer.sounds) { this.audio.toys(this.renderer.sounds, this); this.renderer.sounds.length = 0; }
     this.hud.update(dt);
     if (this.audio) this.audio.tick(st, this);
   }

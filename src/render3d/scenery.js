@@ -150,23 +150,24 @@ export function borderLines(map, owners, n) {
   }
   return loops;
 }
-// Yarn laid along closed lines. y runs across the table, stretched to match the camera.
-export function yarn(loops, stretch, r = 0.055, sides = 8) {
+// Yarn laid along lines: closed ones, or loose lengths (open). y runs across the table, stretched to match the camera.
+// at: for every point of every line, when it is laid or picked up (see wool.js); it goes along with the yarn's own measure.
+export function yarn(loops, stretch, r = 0.055, sides = 8, at = null, open = false) {
   const m = raw(), R = random(3); m.along = [];
-  for (const L of loops) {
-    let along = 0; const n = L.length, base = m.pos.length / 3;
-    for (let i = 0; i <= n; i++) {
-      const p = L[i % n], a = L[(i + n - 1) % n], b = L[(i + 1) % n], dx = b[0] - a[0], dy = -(b[1] - a[1]) * stretch, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l, z = r * 0.75 + 0.012 * sin(along * 2.1) ** 2;
-      const wob = 0.018 * sin(along * 1.3) + 0.012 * sin(along * 3.7);
-      for (let k = 0; k <= sides; k++) { const t = k / sides * TAU, c = cos(t), s = sin(t); m.along.push(along, t); m.point([p[0] + nx * (c * r + wob), -p[1] * stretch + ny * (c * r + wob), z + s * r], [nx * c, ny * c, s], [1, 1, 1, 1], [0.9, k / sides, 0.55 + 0.45 * max(0, s), 0.5]); }
+  loops.forEach((L, l) => {
+    let along = 0; const n = L.length, last = open ? n - 1 : n, base = m.pos.length / 3, when = i => (at ? at[l][i % n] : 0);
+    for (let i = 0; i <= last; i++) {
+      const p = L[i % n], a = open ? L[max(0, i - 1)] : L[(i + n - 1) % n], b = open ? L[min(n - 1, i + 1)] : L[(i + 1) % n], dx = b[0] - a[0], dy = -(b[1] - a[1]) * stretch, d = Math.hypot(dx, dy) || 1, nx = -dy / d, ny = dx / d, z = r * 0.75 + 0.012 * sin(p[0] * 1.7 + p[1] * 2.3) ** 2;
+      const wob = 0.018 * sin(p[0] * 1.1 + p[1] * 1.5) + 0.012 * sin(p[0] * 3.1 - p[1] * 3.9);   // it wanders a little, the same way every time it lies here
+      for (let k = 0; k <= sides; k++) { const t = k / sides * TAU, c = cos(t), s = sin(t); m.along.push(along, t, when(i)); m.point([p[0] + nx * (c * r + wob), -p[1] * stretch + ny * (c * r + wob), z + s * r], [nx * c, ny * c, s], [1, 1, 1, 1], [0.9, k / sides, 0.55 + 0.45 * max(0, s), 0.5]); }
       const q = L[(i + 1) % n]; along += Math.hypot(q[0] - p[0], (q[1] - p[1]) * stretch);
     }
-    const row = sides + 1; for (let i = 0; i < n; i++) for (let k = 0; k < sides; k++) { const a = base + i * row, b = a + row; m.idx.push(a + k, b + k, b + k + 1, a + k, b + k + 1, a + k + 1); }
-    for (let i = 0; i < n; i++) for (let k = 0; k < 7; k++) {   // stray hairs
-      const p = L[i], q = L[(i + 1) % n], u = R(), x = p[0] + (q[0] - p[0]) * u, y = -(p[1] + (q[1] - p[1]) * u) * stretch, a = R() * TAU, l = r * (1.2 + R() * 1.1), z = r * (0.7 + R() * 1.1), w = 0.0035, c = cos(a), s = sin(a), up = [c * 0.5, s * 0.5, 0.7];
-      const A = [x + c * r * 0.6, y + s * r * 0.6, z], B = [x + c * l + s * 0.02, y + s * l - c * 0.02, z + (R() - 0.35) * 0.05]; for (let e = 0; e < 3; e++) m.along.push(0, 0);
+    const row = sides + 1; for (let i = 0; i < last; i++) for (let k = 0; k < sides; k++) { const a = base + i * row, b = a + row; m.idx.push(a + k, b + k, b + k + 1, a + k, b + k + 1, a + k + 1); }
+    for (let i = 0; i < last; i++) for (let k = 0; k < 7; k++) {   // stray hairs
+      const p = L[i], q = L[(i + 1) % n], u = R(), x = p[0] + (q[0] - p[0]) * u, y = -(p[1] + (q[1] - p[1]) * u) * stretch, a = R() * TAU, len = r * (1.2 + R() * 1.1), z = r * (0.7 + R() * 1.1), w = 0.0035, c = cos(a), s = sin(a), up = [c * 0.5, s * 0.5, 0.7];
+      const A = [x + c * r * 0.6, y + s * r * 0.6, z], B = [x + c * len + s * 0.02, y + s * len - c * 0.02, z + (R() - 0.35) * 0.05]; for (let e = 0; e < 3; e++) m.along.push(0, 0, when(i));
       m.idx.push(m.point([A[0] - s * w, A[1] + c * w, A[2]], up, [1, 1, 1, 0], [0.9, 0, 1, 0.5]), m.point([A[0] + s * w, A[1] - c * w, A[2]], up, [1, 1, 1, 0], [0.9, 0, 1, 0.5]), m.point(B, up, [1, 1, 1, 0], [0.9, 0, 1, 0.5]));
     }
-  }
+  });
   const M = m.done(); M.along = new Float32Array(m.along); return M;
 }

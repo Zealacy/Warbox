@@ -159,6 +159,26 @@ export class Audio {
     }
   }
 
+  // What hands do on the board: wood knocking on wood, paper, a pin pushed into felt. Low and short, all of it.
+  toys(list, game) {
+    if (!this.ctx || this.muted) return; const t = this.ctx.currentTime;
+    for (const s of list) {
+      const v = this.near(game, s.x, s.y); if (v < 0.06) continue; const knock = (f, d, a, at = t) => this.tone('triangle', f, at, 0.001, d, a * v, null, f * 0.8);
+      switch (s.kind) {
+        case 'click': if (this.allow('click', 60)) { knock(250 + (s.n % 4) * 28, 0.05, 0.13); this.hiss(t, 0.001, 0.025, 0.10 * v, 'bandpass', 1500, 2); } break;
+        case 'drop': if (this.allow('drop', 70)) { knock(165, 0.07, 0.15); this.hiss(t, 0.001, 0.05, 0.10 * v, 'lowpass', 900, 1); } break;
+        case 'pluck': if (this.allow('pluck', 150)) { this.hiss(t, 0.02, 0.12, 0.10 * v, 'bandpass', 700, 1.5); knock(200, 0.05, 0.12, t + 0.34); } break;
+        case 'stick': if (this.allow('stick', 120)) { knock(135, 0.09, 0.24); this.hiss(t, 0.001, 0.05, 0.16 * v, 'lowpass', 1100, 1); } break;
+        case 'pin': if (this.allow('pin', 90)) this.hiss(t, 0.001, 0.02, 0.05 * v, 'bandpass', 1100, 2); break;
+        case 'sweep': if (this.allow('sweep', 260)) { this.hiss(t + 0.1, 0.22, 0.32, 0.20 * v, 'lowpass', 800, 0.8); [0.24, 0.33, 0.45, 0.52].forEach((d, i) => knock(150 + i * 22, 0.05, 0.10, t + d)); } break;
+        case 'paper': if (this.allow('paper', 80)) for (let k = 0; k < 3; k++) this.hiss(t + k * 0.09, 0.02, 0.09, 0.08 * v, 'bandpass', 2400 - k * 300, 0.8); break;
+        case 'hop': if (this.allow('hop', 45)) { knock(190 + Math.random() * 110, 0.04, 0.10); this.hiss(t, 0.001, 0.02, 0.05 * v, 'bandpass', 1300, 2); } break;
+        case 'box': this.hiss(t, 0.002, 0.16, 0.30 * v, 'lowpass', 420, 0.8); knock(88, 0.16, 0.35); break;
+        case 'lid': this.hiss(t, 0.002, 0.22, 0.42 * v, 'lowpass', 520, 0.8); knock(74, 0.22, 0.5); knock(128, 0.08, 0.18, t + 0.09); break;
+      }
+    }
+  }
+
   // ------------------------------------------------------------ music
   hush() { this.want = null; this.track = null; }   // no music until music() is called again
   music(name, wait = 0.1) {

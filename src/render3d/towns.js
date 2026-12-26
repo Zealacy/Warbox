@@ -1,5 +1,5 @@
 // Where a town's models stand: the same places the flat drawing uses, with every piece set down slightly askew, as by hand.
-import { TOWN_SPOTS } from '../config.js';
+import { T, TOWN_SPOTS } from '../config.js';
 import { offStrip } from '../render/flight.js';
 import { SMOKES } from './buildings.js';
 
@@ -34,8 +34,22 @@ export function layTown(map, state, R, M) {
   if (R.capital && R.build) put('scaffold', 0.05, 0.95, 0.9, 4, 5);
   if (R.claim) put('scaffold', 0.9, 0.2, 0.66, -8, 5);
   if (R.buildings.includes('harbour') && M.dock >= 0 && M.pier >= 0) jetty(map, M, age, out);
+  if (owner > 0) { const [x, y] = flagSpot(map, R, M, out); out.push({ key: 'stake', x, y, z: 0, yaw: FRONT - 0.55 + jitter(M.id, 31) * 0.4, s: R.capital ? 1.25 : 1, seed: jitter(M.id, 5) + 0.5 }); }
   for (const o of out) o.own = owner > 0 ? owner : 0;
   return { items: out, smoke };
+}
+
+// The flag that says whose town it is: stuck in the ground in front, clear of the buildings, on the town's own dry land.
+const FLAGS = [[-0.8, 1.02], [0.85, 1.02], [-1.75, 0.95], [1.8, 0.95], [-0.62, -0.78], [0.55, -0.85], [-1.75, -0.75], [1.7, -0.8]];
+for (let r = 1.5; r < 4.6; r += 0.4) for (let k = 0; k < 16; k++) FLAGS.push([Math.cos(k * 0.3927 + 1.4) * r, Math.sin(k * 0.3927 + 1.4) * r * 0.85]);
+function flagSpot(map, R, M, out) {
+  const off = offStrip(R, TOWN_SPOTS), { w, tiles, region } = map; let spare = null;
+  for (const [dx, dy] of FLAGS) {
+    const x = M.cx + dx, y = M.cy + dy, i = Math.floor(y) * w + Math.floor(x), t = tiles[i]; if (x < 0 || y < 0 || x >= w || y >= map.h || !(t >= T.SAND)) continue;
+    if (!off([dx, dy]) || out.some(o => { if (/^(plaza|jetty|post|lamp)/.test(o.key)) return false; const n = /^(house|scaffold)/.test(o.key) ? 0.5 : 0.7; return Math.abs(o.x - x) < n * o.s && Math.abs(o.y - y) < n * 0.72 * o.s; })) continue;
+    if (t <= T.PLAINS && region[i] === R.id) return [x, y]; if (!spare) spare = [x, y];   // on a hill or among trees if need be
+  }
+  return spare || [M.cx - 0.8, M.cy + 1.02];
 }
 
 const SE = Math.sin(47 * D);

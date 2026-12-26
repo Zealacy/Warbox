@@ -3,6 +3,7 @@
 import { ROLES } from '../config.js';
 import { CRUISE, aimedHigh } from '../render/flight.js';
 import { knockOver } from './motion.js';
+import { losersOf, packUp } from './packing.js';
 
 const { sin, cos, max, min, abs, exp, PI } = Math, R = Math.random;
 const WHITE = [1, 1, 1], SAND = [0.52, 0.36, 0.18], COTTON = [0.80, 0.77, 0.72], SOOT = [0.17, 0.155, 0.15];
@@ -21,10 +22,30 @@ export function boom(r, x, y, z = 0, size = 1, wet = false) {
 }
 const wave = (r, x, y, tint, big = 1) => r.waves.push({ x, y, t0: r.time, tint, big });
 
+// A nation has fallen, or the match is over: its toys go back into the box. Returns the nations being packed away.
+function packAway(r, state, events) {
+  const over = events.some(e => e.type === 'over') && state.mode !== 'lesson', fell = events.filter(e => e.type === 'eliminated').map(e => e.n), out = new Set(over ? losersOf(state) : fell); if (!out.size || r.bare || r.calm || r.wx0 === undefined || (state.over && !over)) return new Set();
+  const w = r.w / r.ppt, h = r.h / r.ppt; let x = r.cam.x, y = r.cam.y;
+  if (!over) { const e = events.find(e => e.type === 'captured' && e.capital && out.has(e.from)); if (!e || e.x < r.wx0 + 2 || e.x > r.wx1 - 2 || e.y < r.wy0 + 2 || e.y > r.wy1 - 2) return new Set(); x = e.x + (e.x > r.cam.x ? -2.6 : 2.6); y = e.y + 0.9; }
+  const toys = [], add = (key, x, y, n, o = {}) => toys.push({ key, x, y, z: 0, yaw: -1.57, seed: R(), n, ...o });
+  for (const e of events) if (e.type === 'die' && out.has(e.n)) { if (ROLES[e.role].air) add(`plane.${e.role}.${max(2, e.age || 2)}`, e.x, e.y, e.n); else if (ROLES[e.role].ship) add(`ship.${e.role}.${e.age || 0}`, e.x, e.y, e.n, { z: -14 }); else { const m = [...r.mind.values()].find(q => q.key && abs(q.x - e.x) < 0.3 && abs(q.y - e.y) < 0.3); add(m ? m.key : r.castOf(e.role, e.age || 0)[0], e.x, e.y, e.n, { yaw: m ? m.yaw : -1.57, z: r.wet(e.x, e.y) ? -14 : r.rise(e.x, e.y) }); } }
+  r.fallenToys = r.fallenToys.filter(f => { if (!out.has(f.n)) return true; add(f.key, f.x, f.y, f.n, { yaw: f.yaw, lie: 1.5 * f.side, z: 8 }); return false; });
+  if (over) for (const q of state.squads) if (out.has(q.n) && !q.ab) {
+    const N = state.nations[q.n], age = N ? N.age : 0; if (q.air || q.ship) { if (q._m.length) add(q.air ? `plane.${q.role}.${max(2, age)}` : `ship.${q.role}.${age}`, q.x, q.y, q.n, { z: q.ship ? -14 : 0 }); continue; }
+    for (const s of q._m) { const m = r.mind.get(s.id); add(m && m.key || r.castOf(q.role, age)[s.id % 3], s.x, s.y, q.n, { yaw: m ? m.yaw : -1.57, z: r.rise(s.x, s.y) }); }
+  }
+  const P = packUp(toys, r.map, { x, y, w, h }, r.time, over); if (!P) return new Set(); if (over) { r.packs = r.packs.filter(p => !p.last); for (const n of out) r.packed.add(n); } r.packs.push(P); return out;
+}
+
+const FIGHT = new Set(['fire', 'impact', 'melee', 'die', 'charge', 'fortFall', 'board', 'landed']);
+// the match is over and everyone who was fighting the winners is in the box
+export const quiet = (r, state) => !!r.packed.size && state.nations.every(N => !N || !(N.id > 0) || !N.alive || r.packed.has(N.id) || N.team === state.winner);
 export function happen(r, state, events) {
   const L = r.loose, q = r.Q.bits, fly = (x, y) => !(r.wx0 === undefined) && (x < r.wx0 - 4 || x > r.wx1 + 4 || y < r.wy0 - 4 || y > r.wy1 + 4);   // far out of sight: only sounds
+  const away = events.some(e => e.type === 'eliminated' || e.type === 'over') ? packAway(r, state, events) : null;
+  const peace = quiet(r, state);
   for (const e of events) {
-    const ship = ROLES[e.role] && ROLES[e.role].ship, plane = ROLES[e.role] && ROLES[e.role].air;
+    if ((peace && FIGHT.has(e.type)) || (r.packed.has(e.n) && FIGHT.has(e.type)) || (away && e.type === 'die' && away.has(e.n))) continue; const ship = ROLES[e.role] && ROLES[e.role].ship, plane = ROLES[e.role] && ROLES[e.role].air;
     if (e.type === 'income') { r.fx.text(e.x, e.y, e.text, e.col); continue; } if (e.type === 'age') { for (const Q of state.regions) if (Q.owner === e.n) { const M = r.map.regions[Q.id]; wave(r, M.cx, M.cy, r.tintOf(e.n), 1.3); } continue; }
     if (e.type === 'impact' && e.big) r.shake = min(6, r.shake + 1.5); if (e.type === 'fortFall') r.shake = 8; if (e.x === undefined || fly(e.x, e.y)) continue;
     switch (e.type) {
@@ -68,7 +89,7 @@ export function fly(r, dt) {
 
 // shots in the air
 export function shots(r, state, alpha, seen) {
-  for (const p of state.projectiles) {
+  if (quiet(r, state)) return; for (const p of state.projectiles) {
     const u = min(1, (p.t + alpha) / p.dur), t = p.tgt >= 0 && state._byId ? state._byId.get(p.tgt) : null, tx = t ? t.x : p.tx, ty = t ? t.y : p.ty, x = p.x0 + (tx - p.x0) * u, y = p.y0 + (ty - p.y0) * u; if (!seen(x, y, 4)) continue;
     const yaw = Math.atan2(-(ty - p.y0) / 0.7313, tx - p.x0), far = Math.hypot(tx - p.x0, ty - p.y0) * 40 || 1, high = p.kind === 'shell' ? min(4, p.dur / 20 * 3.5) * 55 : p.kind === 'arrow' ? 40 : p.kind === 'rocket' ? 105 : 0, up = aimedHigh(state, p), plane = ROLES[p.role] && ROLES[p.role].air, from = plane ? CRUISE[p.role] + 4 : ROLES[p.role] && ROLES[p.role].ship ? 0 : 34, to = up !== null ? up + 9 : r.wet(tx, ty) ? -7 : 20, z = p.kind === 'bomb' ? from + (to - 16 - from) * u * u : from + (to - from) * u + sin(u * PI) * (up !== null ? high * 0.25 : high), pitch = -Math.atan2(up !== null ? up - from : cos(u * PI) * PI * high - 14, far), id = (p.x0 * 7.7 + p.y0 * 3.1) % 1;
     if (p.kind === 'bomb') r.put('bit.bomb', x, y, z, yaw, 0.15 + 1.2 * u, 0, 1.15, WHITE, id); else if (p.kind === 'arrow') r.put('bit.arrow', x, y, z, yaw, pitch, 0, 1, r.tintOf(p.n ?? 0), id); else if (p.kind === 'shell') r.put('bit.shell', x, y, z, yaw, u * 9, 0, 1, WHITE, id); else if (p.kind === 'rocket') { r.put('bit.rocket', x, y, z, yaw, pitch, 0, 1, r.tintOf(p.n ?? 0), id); if (R() < 0.6) puff(r, x, y, z, 0.24, 0.8, COTTON, 0, 0, 2); }

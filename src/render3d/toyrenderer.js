@@ -14,6 +14,11 @@ import { Kit, metal, wood, painted } from './kit.js';
 import { GRAIN, recipe } from './recipes.js';
 import { Store } from './store.js';
 import { layTown, townSign } from './towns.js';
+import { arriving, lagOf, leaving, painted as repainted, parcelAt, restage, rulerAt, turnAt, turned } from './hands.js';
+import { FALL, GAP, HIGH, STAGE, TICKS, staged } from './pieces.js';
+import { lying, pinsOf, restring, settles, spread } from './wool.js';
+import { PARCEL } from './props.js';
+import { BOX, boxAt, toyAt } from './packing.js';
 import { HILLS, STEP } from './buildings.js';
 import { isBuilt } from './vehicles.js';
 import { fleet, tallShip } from './fleet.js';
@@ -33,6 +38,7 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const SUN = norm([-0.60, 0.30, 0.74]), SUNX = norm(cross([0, 0, 1], SUN)), SUNY = cross(SUN, SUNX);
 const LIGHT = 0.14;                         // how wide the window looks from the table
 export const linear = hex => { const n = parseInt(hex.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => (v / 255) ** 2.2); };
+const NOWHERE = -1000;                      // pins that were always there
 const WHITE = [1, 1, 1], EDGE = 2.6;        // the sea reaches this far past the map (tiles)
 
 export const QUALITY = {   // pixels: the most the board is drawn with; budget: triangles a picture, shadows included; bits: how much flies about
@@ -85,11 +91,11 @@ export class ToyRenderer extends Renderer {
     gl.getExtension('OES_texture_float_linear'); const x = gl.getExtension('WEBGL_debug_renderer_info'); this.chip = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
     if (careful && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(this.chip)) throw new Error('No graphics chip: the flat board is faster here.');
     view.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; }, { once: true });
-    this.mind = new Map(); this.fallenToys = []; this.loose = []; this.waves = []; this.ghosts = []; this.piles = new Map(); this.towns3 = []; this.M = new Float32Array(16); this.fade = 0;
+    this.mind = new Map(); this.fallenToys = []; this.loose = []; this.waves = []; this.ghosts = []; this.piles = new Map(); this.towns3 = []; this.M = new Float32Array(16); this.N = new Float32Array(16); this.fade = 0; this.sounds = []; this.clear();
     const P = (n, v, f, d = '') => program(gl, n, v, f, d);
     this.prog = {}; for (const k of ['PLASTIC', 'THING', 'WOOD', 'BRUSH', 'FOAM', 'COTTON', 'PAPER', 'YARN', 'RING', 'KIT']) this.prog[k] = P(k, OBJECT_VS, OBJECT_FS, `#define ${k}`);
     for (const k of ['LAND', 'WALL', 'SEA', 'TABLE']) this.prog[k] = P(k, GROUND_VS, GROUND_FS, `#define ${k}`);
-    this.prog.shadeObj = P('object shadows', OBJECT_VS, SHADOW_FS, '#define SHADOW'); this.prog.shadeGround = P('ground shadows', GROUND_VS, SHADOW_FS, '#define SHADOW');
+    this.prog.shadeObj = P('object shadows', OBJECT_VS, SHADOW_FS, '#define SHADOW'); this.prog.shadeYarn = P('yarn shadows', OBJECT_VS, SHADOW_FS, '#define SHADOW\n#define YARN'); this.prog.shadeGround = P('ground shadows', GROUND_VS, SHADOW_FS, '#define SHADOW');
     for (const [k, f] of [['ao', AO_FS], ['aoBlur', AO_BLUR_FS], ['focus', FOCUS_FS], ['blur', BLUR_FS], ['fill', FILL_FS], ['print', PRINT_FS]]) this.prog[k] = P(k, SCREEN_VS, f);
     this.empty = gl.createVertexArray(); this.white = texture(gl, 1, 1, { data: new Uint8Array([255, 255, 255, 255]) }); this.store = new Store(gl);
     const cmp = this.compare = gl.createSampler(); for (const [k, v] of [[gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.samplerParameteri(cmp, k, v);
@@ -97,8 +103,11 @@ export class ToyRenderer extends Renderer {
     const n = pos.length / 3; this.ring = sculpted(gl, { pos: new Float32Array(pos), nor: new Float32Array(nor), col: new Uint8Array(n * 4), srf: new Uint8Array(n * 4), idx: new Uint16Array(idx) });
     this.setQuality('high');
   }
+  // nothing in the players' hands: no wool being laid, no toys on their way
+  clear() { this.strung = new Map(); this.wool = null; this.loosed = []; this.pins = []; this.dyeing = null; this.dyeNow = null; this.ages = []; this.turns = new Map(); this.packs = []; this.packed = new Set(); }
   // a new match, or a new choice in Settings
   begin(graphics) {
+    this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const auto = graphics === 'auto', q = auto ? this.found || (this.found = this.guess()) : graphics; if (q !== this.quality) this.setQuality(q);
     this.auto = auto; this.watch = null; this.hopeless = false;
     this.fx = new Particles(); this.banners = []; this.pad = { l: 0, r: 0, t: 0, b: 0 }; this.bannerShape = 'swallow'; this.bannerOwner = -1; this.shake = 0; this.resize();
@@ -124,7 +133,7 @@ export class ToyRenderer extends Renderer {
   foresee(state) {
     const S = this.store; if (!state.nations || S.wants.size || S.busy || this.time < (this.foresaw || 0)) return; this.foresaw = this.time + 0.2; let n = 0;
     for (const N of state.nations) if (N && !N.dead) for (const age of [N.age, Math.min(3, N.age + 1)]) {
-      const keys = []; for (const role of ['line', 'ranged', 'shock', 'siege']) keys.push(...this.castOf(role, age)); for (const v of [0, 1, 2]) keys.push(`house.${age}.${v}`); keys.push(`keep.${age}`);
+      const keys = []; for (const role of ['line', 'ranged', 'shock', 'siege']) keys.push(...this.castOf(role, age)); for (const v of [0, 1, 2]) keys.push(`house.${age}.${v}`); keys.push(`keep.${age}`); if (age === N.age || N.ageUp) for (const R of state.regions) if (R.owner === N.id) { keys.push(`plaza.${age}.${R.level}`); for (const b of R.buildings) keys.push(`${b}.${age}`); }
       for (const k of keys) if (!S.have.get(k) && !n) { S.want(k, recipe(k).levels - 2, 0.01); n++; }
     }
     if (!n) this.foresaw = this.time + 5;
@@ -141,13 +150,13 @@ export class ToyRenderer extends Renderer {
 
   // ------------------------------------------------------------------ the board
   setMap(map, colorOf) {
-    this.map = map; this.colorOf = colorOf; this.small = null; this.owners = null; this.terrVer = -1; this.ghosts = []; this.afloat = null; this.mind.clear(); this.planes = new Map(); this.wrecks = []; this.downed = []; this.strings = []; this.loose.length = this.fallenToys.length = this.waves.length = 0; this.shake = 0;
-    this.build(); this.fitCamera();
+    this.map = map; this.colorOf = colorOf; this.small = null; this.owners = null; this.terrVer = -1; this.ghosts = []; this.afloat = null; this.mind.clear(); this.planes = new Map(); this.wrecks = []; this.downed = []; this.strings = []; this.loose.length = this.fallenToys.length = this.waves.length = this.sounds.length = 0; this.shake = 0;
+    this.build(); this.ages = []; this.turns = new Map(); this.packs = []; this.packed = new Set(); this.fitCamera();
   }
   // a changed version of the map (the map maker)
   changeMap(map, state, colorOf) { this.map = map; this.colorOf = colorOf; this.small = null; this.terrVer = -1; this.build(); }
   clearBoard() {
-    const gl = this.gl; if (this.board) { for (const k of ['land', 'wall', 'sea', 'table', 'rim']) { const g = this.board[k]; for (const b of g.bufs) gl.deleteBuffer(b); gl.deleteVertexArray(g.vao); } gl.deleteTexture(this.field); gl.deleteTexture(this.dye); } this.dropWool(); this.dye = null;
+    const gl = this.gl; if (this.board) { for (const k of ['land', 'wall', 'sea', 'table', 'rim']) { const g = this.board[k]; for (const b of g.bufs) gl.deleteBuffer(b); gl.deleteVertexArray(g.vao); } gl.deleteTexture(this.field); gl.deleteTexture(this.dye); } this.dropWool(); this.dye = this.dyeing = this.dyeNow = null;
   }
   build() {
     this.rings3 = new Map();
@@ -177,12 +186,12 @@ export class ToyRenderer extends Renderer {
   // A photograph of a corner of another, staged board, w by h pixels and `wide` tiles across. Null until its models are made.
   photo(stage, x, y, wide, w, h) {
     this.buffers(); if (!this.store.ready) return null; const real = { ...this };
-    if (stage.kept) Object.assign(this, stage.kept); else { this.board = this.field = this.dye = this.wool = null; this.pins = []; this.map = stage.map; this.colorOf = stage.colours; this.build(); }
-    Object.assign(this, { cam: { x, y, zoom: 1 }, loose: [], fallenToys: [], waves: [], ghosts: [], mind: new Map(), afloat: null, bare: true, noBlur: true, fade: 1, shake: 0 });
+    if (stage.kept) Object.assign(this, stage.kept); else { this.board = this.field = this.dye = null; this.clear(); this.map = stage.map; this.colorOf = stage.colours; this.build(); }
+    Object.assign(this, { cam: { x, y, zoom: 1 }, loose: [], fallenToys: [], waves: [], ghosts: [], mind: new Map(), afloat: null, sounds: [], bare: true, noBlur: true, fade: 1, shake: 0 });
     this.cam.zoom = min(240, this.w / wide * 0.5, this.h / (wide * h / w) * 0.8) / this.ppt; this.render(stage.state, 1, {}, 0);
     const done = [...this.piles.values()].every(p => !p.n || (this.store.have.get(p.key) || [])[p.level]), c = done && document.createElement('canvas'), k = this.W / this.w, pw = wide * this.ppt * k;
     if (done) { c.width = w; c.height = h; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(this.view, this.W / 2 - pw / 2, this.H / 2 - pw * h / w / 2, pw, pw * h / w, 0, 0, w, h); }
-    stage.kept = {}; for (const q of ['map', 'colorOf', 'board', 'rug', 'field', 'dye', 'wool', 'pins', 'towns3', 'fixed', 'high', 'rings3', 'owners', 'terrVer']) stage.kept[q] = this[q];
+    stage.kept = {}; for (const q of ['map', 'colorOf', 'board', 'rug', 'field', 'dye', 'dyeNow', 'dyeing', 'wool', 'loosed', 'strung', 'ages', 'turns', 'packs', 'packed', 'pins', 'towns3', 'fixed', 'high', 'rings3', 'owners', 'terrVer']) stage.kept[q] = this[q];
     Object.assign(this, real); return c;
   }
   strike(stage) {   // the staged board goes back in its drawer
@@ -195,27 +204,87 @@ export class ToyRenderer extends Renderer {
     for (const H of L) { const X = (x - H.x) * 40 / H.s, Y = -(y - H.y) * 40 / SE / H.s, px = -H.b * X + H.c * Y, pz = H.c * X + H.b * Y; let n = 0; for (const [a, d, w, h] of HILLS[H.v]) { const u = (px - a) / w, q = (pz - d) / h; if (u * u + q * q < 0.95) n++; else break; } top = max(top, n * STEP * H.s); }
     return top;
   }
-  dropWool() { for (const y of this.wool || []) { for (const b of y.geo.bufs) this.gl.deleteBuffer(b); this.gl.deleteVertexArray(y.geo.vao); } this.wool = null; this.pins = []; }
-  // wool and pins along each nation's border, and its colour rubbed into the felt
+  scrap(geo) { for (const b of geo.bufs) this.gl.deleteBuffer(b); this.gl.deleteVertexArray(geo.vao); }
+  dropWool() { for (const y of this.strung.values()) if (y.geo) this.scrap(y.geo); for (const y of this.loosed) this.scrap(y.geo); this.strung = new Map(); this.wool = null; this.loosed = []; this.pins = []; }
+  // Wool and pins along each nation's border, and its colour rubbed into the felt. When a town changes hands only what
+  // moved is picked up and laid again (see wool.js).
   lay(state) {
-    const gl = this.gl, owners = state.regions.map(r => r.owner), same = this.wool && this.owners && this.owners.length === owners.length && owners.every((o, i) => o === this.owners[i]); this.terrVer = state.terrVer; if (same) return;
-    this.owners = owners; this.dropWool(); this.wool = []; const tints = owners.map(n => (n > 0 ? linear(NATION_COLORS[this.colorOf[n] ?? 0].base) : null)), D = dyeOf(this.map, owners, tints);
-    if (this.dye) gl.deleteTexture(this.dye); this.dye = texture(gl, this.map.w, this.map.h, { data: D });
-    for (const n of new Set(owners)) if (n > 0) {
-      const loops = borderLines(this.map, owners, n), tint = linear(NATION_COLORS[this.colorOf[n] ?? 0].base), M = yarn(loops, 1 / SE); if (!M.verts) continue;
-      this.wool.push({ geo: geometry(gl, [[0, M.pos, 3], [1, M.nor, 3], [2, M.col, 4, gl.UNSIGNED_BYTE, true], [3, M.srf, 4, gl.UNSIGNED_BYTE, true], [4, M.along, 2]], M.idx, false), tint });
-      for (const L of loops) { let far = 3; for (let i = 0; i < L.length; i++) { const a = L[i], b = L[(i + 1) % L.length]; far += Math.hypot(b[0] - a[0], b[1] - a[1]); if (far > 4.6) { far = 0; const seed = (i * 0.618) % 1; this.pins.push({ x: a[0], y: a[1], m: placed(new Float32Array(16), a[0], a[1], 0, 0, 0.16, (seed - 0.5) * 0.4, 1, tint, seed) }); } } }
+    const gl = this.gl, T = this.time, owners = state.regions.map(r => r.owner), was = this.owners; this.terrVer = state.terrVer; const first = !this.wool || !was || was.length !== owners.length, still = first || this.calm || this.bare;
+    const moved = first ? [] : owners.map((o, i) => (o !== was[i] ? i : -1)).filter(i => i >= 0); if (!first && !moved.length) return;
+    const linearOf = n => linear(NATION_COLORS[this.colorOf[n] ?? 0].base), D = dyeOf(this.map, owners, owners.map(n => (n > 0 ? linearOf(n) : null))), towns = moved.map(i => this.map.regions[i]); this.owners = owners;
+    if (still || !this.dyeNow) { if (this.dye) gl.deleteTexture(this.dye); this.dyeing = null; this.dyeNow = D; this.dye = texture(gl, this.map.w, this.map.h, { data: D }); } else this.dyeing = spread(this.dyeNow, D, this.map.w, towns, T + 0.9, new Uint8Array(D.length));
+    const touched = first ? new Set(owners) : new Set(moved.flatMap(i => [owners[i], was[i]]));
+    for (const n of touched) if (n > 0) {
+      const old = still ? null : this.strung.get(n), W = restring(old ? old.line : still ? null : { lines: [], up: [] }, borderLines(this.map, owners, n), T, towns.find(M => owners[M.id] === n || was[M.id] === n)), tint = linearOf(n);
+      const spin = (list, open) => { const M = yarn(list.map(l => l.pts), 1 / SE, undefined, undefined, list.map(l => l.at), open); return M.verts ? geometry(gl, [[0, M.pos, 3], [1, M.nor, 3], [2, M.col, 4, gl.UNSIGNED_BYTE, true], [3, M.srf, 4, gl.UNSIGNED_BYTE, true], [4, M.along, 3]], M.idx, false) : null; };
+      const had = this.strung.get(n); if (had && had.geo) this.scrap(had.geo); const until = lying(W) ? 0 : settles(W) + 0.2; if (W.up.length) this.loosed.push({ geo: spin(W.up, true), tint, until });
+      this.strung.set(n, { line: W, geo: W.lines.length ? spin(W.lines, false) : null, tint, until });
+      const pins = this.pins.filter(p => p.n === n), next = pinsOf(still ? [] : pins, W, T); this.pins = this.pins.filter(p => p.n !== n);
+      for (const p of next) { if (!p.m) { p.n = n; p.tint = tint; p.m = placed(new Float32Array(16), p.x, p.y, 0, 0, 0.16, (p.seed - 0.5) * 0.4, 1, tint, p.seed); } this.pins.push(p); }
     }
+    this.wool = [...this.strung.values()].filter(y => y.geo);
+  }
+  // once a picture: the colour creeping through the felt, and wool that has been picked up
+  settle() {
+    const T = this.time, gl = this.gl; for (const y of this.loosed) if (T > y.until) this.scrap(y.geo); this.loosed = this.loosed.filter(y => T <= y.until);
+    if (this.dyeing) { const done = this.dyeing.at(T); this.dyeNow = this.dyeing.now; gl.bindTexture(gl.TEXTURE_2D, this.dye); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.map.w, this.map.h, gl.RGBA, gl.UNSIGNED_BYTE, this.dyeNow); if (done) this.dyeing = null; }
   }
   tintOf(n) { const c = this.colorOf[n] ?? 0; return (this.tints || (this.tints = NATION_COLORS.map(q => linear(q.base))))[c]; }
-  // towns are laid out again only when something about them changes; new pieces are set down from above
+  // Towns are laid out again only when something about them changes; hands do the rest (see hands.js).
   townsOf(state) {
+    for (const N of state.nations || []) if (N) {
+      const was = this.ages[N.id]; this.ages[N.id] = N.age; if (was === undefined || was === N.age || this.calm || this.bare || !N.alive) continue;
+      const M = this.map.regions[N.capital] || { cx: this.map.w / 2, cy: this.map.h / 2 }; this.turns.set(N.id, { from: was, to: N.age, t0: this.time, x: M.cx, y: M.cy });
+    }
+    for (const [n, q] of this.turns) if (turned(q, this.time)) this.turns.delete(n);
     state.regions.forEach((R, i) => {
-      const sign = townSign(state, R), t = this.towns3[i]; if (t && t.sign === sign && t.map === this.map) return; const M = this.map.regions[R.id], L = layTown(this.map, state, R, M), old = t && t.map === this.map ? new Set(t.items.map(o => o.key + o.x + o.y)) : null;
-      for (const o of L.items) { o.tint = this.tintOf(o.own); o.t0 = old && !old.has(o.key + o.x + o.y) ? this.time : -9; o.m = placed(new Float32Array(16), o.x, o.y, o.z, o.yaw, 0, 0, o.s, o.tint, o.seed); }
-      this.towns3[i] = { sign, map: this.map, items: L.items, smoke: L.smoke, x: M.cx, y: M.cy };
+      const sign = townSign(state, R), t = this.towns3[i], here = t && t.map === this.map; if (here && t.sign === sign) return; const M = this.map.regions[R.id], L = layTown(this.map, state, R, M), turn = this.turns.get(R.owner);
+      const now = this.towns3[i] = restage(here ? t : null, { sign, map: this.map, owner: R.owner, age: R.owner > 0 && state.nations[R.owner] ? state.nations[R.owner].age : 0, items: L.items, smoke: L.smoke, x: M.cx, y: M.cy }, this.time, { calm: this.calm || this.bare, lag: turn ? lagOf(turn, M.cx, M.cy) : 0 });
+      if (here) for (const o of now.items) if (o.t0 > 0 && !this.store.have.get(o.key)) this.store.want(o.key, recipe(o.key).levels - 2, 2e3);
+      for (const o of now.items) { o.tint = this.tintOf(o.own); o.m = placed(new Float32Array(16), o.x, o.y, o.z, o.yaw, 0, 0, o.s, o.tint, o.seed); }
     });
   }
+  // the age a nation's toys are shown in while its new ones are being handed out: { age, up, away }, or null
+  handing(n, x, y, id) { const q = this.turns.get(n); return q ? turnAt(q, x, y, id, this.time) : null; }
+  // One toy of a town, on its way in or standing where it belongs.
+  stand(t, o) {
+    const T = this.time; if (o.still) { this.pile(o.key).add(o.m); return; } const M = this.N;
+    if (o.t0 > 0 && T >= o.t0 && !o.ready) { const S = this.store.have.get(o.key); if (S) o.ready = S.find(Boolean); else { o.t0 = T + 0.02; this.store.want(o.key, recipe(o.key).levels - 2, 2e3); } }   // nothing comes before its model is made
+    const p = arriving(o, T), k = repainted(o, T), a = o.was === undefined ? null : this.tintOf(o.was), tint = a && k < 1 ? a.map((c, i) => c + (o.tint[i] - c) * k) : o.tint;
+    if (!p && k >= 1) { o.still = true; this.pile(o.key).add(o.m); return; } if (p && p.hidden) return;
+    if (!p) { this.put(o.key, o.x, o.y, o.z, o.yaw, 0, 0, o.s, tint, o.seed); return; }
+    if (p.stage !== undefined) {
+      placed(M, o.x, o.y, o.z, o.yaw, 0, 0, o.s, tint, staged(p.stage, o.seed)); this.pile(o.key).add(M);
+      const down = min(o.ready ? o.ready.pieces : 1, Math.floor((p.stage - FALL) / GAP) + 1); if (down > (o.down || 0)) { o.down = down; this.sound('click', o.x, o.y, down); } return;
+    }
+    if (p.parcel) {   // the paper goes up crumpled
+      const q = p.parcel, s = o.ready && o.ready.span || [-15, 0, -15, 15, 30, 15], c = q.off / 170; if (q.inside) this.pile(o.key).add(o.m); placed(this.M, o.x, o.y, o.z + q.z + q.off, o.yaw + c * 1.4, c * 0.5, 0, o.s * (1 - 0.72 * c), WHITE, o.seed); hung(M, this.M, [(s[0] + s[3]) / 2, 0, (s[2] + s[5]) / 2]);
+      for (let r = 0; r < 12; r += 4) { M[r] *= (s[3] - s[0] + 3) / PARCEL; M[r + 1] *= (max(6, s[4]) + 2) / PARCEL; M[r + 2] *= (s[5] - s[2] + 3) / PARCEL; } this.pile('parcel').add(M, q.walls, q.laps, q.tied ? 1 : 0);
+      if (!o.down && T > o.t0 + 0.26) { o.down = 1; this.sound('drop', o.x, o.y); } if (!q.tied && !o.untied) { o.untied = true; this.sound('paper', o.x, o.y); this.loose.push({ k: 'bit.thread', leaf: 1, x: o.x, y: o.y, z: 34, vx: (o.seed - 0.5) * 3, vy: 0.4, vz: 90, t: 0, life: 1.8, s: 0.9, yaw: o.seed * 6, pitch: 0, spin: 7, tint: WHITE, seed: o.seed }); } return;
+    }
+    if (o.how === 'stick' && !o.down && T > o.t0 + 0.26) { o.down = 1; this.sound('stick', o.x, o.y); } if (o.how === 'slide' && !o.down) { o.down = 1; this.sound('drop', o.x, o.y); }
+    this.put(o.key, p.x, p.y, p.z, p.yaw, p.pitch, p.roll, p.s, tint, o.seed);
+  }
+  townPlay(t, seen) {
+    const T = this.time, near = this.ppt >= 20; for (const o of t.items) this.stand(t, o);
+    const base = t.items[0]; if (t.leaving.length) t.leaving = t.leaving.filter(o => { const p = leaving(o, T, t) || (o.how === 'gone' && base && !base.ready && T < o.out + 5 && o.key.startsWith('plaza') ? o : null); if (!p) return false; if (T >= o.out && !o.gone && o.how !== 'gone') { o.gone = true; if (o.how === 'pluck') this.sound('pluck', o.x, o.y); } this.put(o.key, p.x, p.y, p.z, p.yaw, p.pitch || 0, p.roll || 0, p.s, this.tintOf(o.own), o.seed); return true; });
+    const r = rulerAt(t, T); if (r) { this.put('ruler', r.x, r.y, r.z, 0, 0, 0, 1, WHITE, 0.4); if (t.swept !== t.sweep) { t.swept = t.sweep; this.sound('sweep', t.x, t.y); } }
+    if (near) for (const q of t.smoke) if (q.on.still) for (let k = 0; k < 3; k++) { const a = q.on, s = a.s, c = cos(a.yaw), b = sin(a.yaw), lx = q.at[0] * s + 2.4 * k + sin(T * 0.8 + k * 1.3 + t.x) * (0.5 + k), lz = q.at[2] * s; this.put('cotton', a.x + (-b * lx + c * lz) * MM, a.y - (c * lx + b * lz) * MM * SE, q.at[1] * s + k * 6.5 - 5, k * 2 + t.x, 0, 0, 0.30 + k * 0.13, [0.62, 0.59, 0.55], 0.3 * k); }
+  }
+  sound(kind, x, y, n = 0) { if (this.sounds.length < 40 && !this.bare) this.sounds.push({ kind, x, y, n }); }
+  // toys going back into their box
+  packing() {
+    const T = this.time; this.packs = this.packs.filter(P => T < P.gone);
+    for (const P of this.packs) {
+      const b = boxAt(P, T); this.put('toybox', P.x, P.y, b.z, -PI / 2 + 0.14, 0, 0, P.s * (1 + b.sit), WHITE, 0.3, 0, 0, b.lid);
+      if (T > P.lands && !P.down) { P.down = true; this.sound('box', P.x, P.y); } if (T > P.shut && !P.closed) { P.closed = true; this.sound('lid', P.x, P.y); if (P.last) this.shake = min(6, this.shake + 2); }
+      for (const o of P.toys) { const p = toyAt(P, o, T); if (!p || (p.in && T >= P.shut)) continue; if (p.in && !o.in) { o.in = true; this.sound('hop', P.x, P.y); } const z = p.in ? b.z + p.z - P.z : p.z; this.put(o.key, p.x, p.y, z, o.yaw, p.pitch, p.roll, 1, this.tintOf(o.n), o.seed); }
+    }
+  }
+  // is this spot under the toy box?
+  boxed(x, y) { return this.packs.some(P => this.time > P.lands - 0.1 && this.time < P.gone && abs(x - P.x) < BOX.wide * MM * P.s / 2 && y < P.y + BOX.deep * MM * P.s / 2 * SE + 0.1 && y > P.y - (BOX.deep / 2 * SE + BOX.high * CE) * MM * P.s); }
+  // how long the end screen waits (milliseconds) so the lid can shut first
+  get wait() { let t = 1600; for (const P of this.packs) if (P.last) t = max(t, (P.end - this.time) * 1000 + 150); return t; }
 
   // ------------------------------------------------------------------ picture sizes
   setQuality(q) { this.quality = q; this.Q = QUALITY[q]; this.size = ''; this.shade = null; }
@@ -255,28 +324,32 @@ export class ToyRenderer extends Renderer {
   pile(key) { let p = this.piles.get(key); if (!p) this.piles.set(key, p = new Pile(key)); return p; }
   put(key, x, y, z, yaw, pitch, roll, s, tint, seed, wheel, turret, kick) { this.pile(key).add(placed(this.M, x, y, z, yaw, pitch, roll, s, tint, seed), wheel, turret, kick); }
 
+  // pins: pressed in behind the thread, or pulled out ahead of it
+  pinned(seen) {
+    const T = this.time; let gone = false;
+    for (const p of this.pins) {
+      if (!seen(p.x, p.y)) { if (p.out !== undefined && T > p.out + 0.4) gone = true; continue; } let up = 0;
+      if (p.out !== undefined) { const u = (T - p.out) / 0.35; if (u >= 1) { gone = true; continue; } up = 170 * max(0, u) ** 2; } else if (p.at !== NOWHERE && T < p.at) { const u = (p.at - T) / 0.16; if (u > 1) continue; up = 60 * u; } else if (p.at !== NOWHERE && !p.in) { p.in = true; this.sound('pin', p.x, p.y); }
+      if (up) { p.lift = placed(p.lift || new Float32Array(16), p.x, p.y, up, 0, 0.16, (p.seed - 0.5) * 0.4, 1, p.tint, p.seed); this.pile('pin').add(p.lift); } else this.pile('pin').add(p.m);
+    }
+    if (gone) this.pins = this.pins.filter(p => p.out === undefined || T < p.out + 0.35);
+  }
   // everything that stands on the board, sorted into piles
   gather(state, alpha, ui, dt, seen) {
     for (const p of this.piles.values()) p.n = 0; const T = this.time, near = this.ppt >= 20;
     this.makeRoom(state, dt, seen); for (const f of this.fixed) if (seen(f.x, f.y)) this.pile(f.key).add(f.m);
-    for (const p of this.pins) if (seen(p.x, p.y)) this.pile('pin').add(p.m);
-    for (const t of this.towns3) {
-      if (!seen(t.x, t.y, 3)) continue;
-      for (const o of t.items) {
-        const age = T - o.t0; if (age < 0.9) { const u = age / 0.5, drop = u < 1 ? (1 - u * u) * 95 : abs(sin((u - 1) * 5)) * 7 * (1.8 - u); placed(o.m, o.x, o.y, o.z + max(0, drop), o.yaw, 0, u < 1 ? 0 : sin(u * 14) * 0.05 * (1.8 - u), o.s, o.tint, o.seed); } else if (!o.set) { o.set = true; placed(o.m, o.x, o.y, o.z, o.yaw, 0, 0, o.s, o.tint, o.seed); }
-        this.pile(o.key).add(o.m);
-      }
-      if (near) for (const q of t.smoke) for (let k = 0; k < 3; k++) { const a = q.on, s = a.s, c = cos(a.yaw), b = sin(a.yaw), lx = q.at[0] * s + 2.4 * k + sin(T * 0.8 + k * 1.3 + t.x) * (0.5 + k), lz = q.at[2] * s; this.put('cotton', a.x + (-b * lx + c * lz) * MM, a.y - (c * lx + b * lz) * MM * SE, q.at[1] * s + k * 6.5 - 5, k * 2 + t.x, 0, 0, 0.30 + k * 0.13, [0.62, 0.59, 0.55], 0.3 * k); }
-    }
+    this.pinned(seen);
+    for (const t of this.towns3) if (seen(t.x, t.y, 3)) this.townPlay(t, seen); this.packing();
     fly(this, dt); for (const p of this.loose) if (seen(p.x, p.y)) this.put(p.k, p.x, p.y, p.z, p.yaw, p.pitch || 0, 0, p.size ?? p.s, p.tint, p.seed);
     shots(this, state, alpha, seen);
     this.live = state._byId; const rings = [];
     for (const sq of state.squads) {
-      if (sq.air) continue; const tint = this.tintOf(sq.n), sel = ui.selected && ui.selected.has(sq.id), N = state.nations && state.nations[sq.n], age = N ? N.age : 0, role = sq.role, keys = this.castOf(role, age), kind = isBuilt(role, age) ? 2 : role === 'shock' ? 1 : 0, dazed = kind < 2 && shaken(state, sq) ? 0.13 : 0; sq._age = age;
+      if (sq.air || this.packed.has(sq.n)) continue; const tint = this.tintOf(sq.n), sel = ui.selected && ui.selected.has(sq.id), N = state.nations && state.nations[sq.n], age = N ? N.age : 0, role = sq.role, turning = this.turns.has(sq.n); let keys = this.castOf(role, age), kind = isBuilt(role, age) ? 2 : role === 'shock' ? 1 : 0; const dazed = kind < 2 && shaken(state, sq) ? 0.13 : 0; sq._age = age;
       for (const s of sq._m) {
-        if (s.ab || sq.ship) continue; const x = s.px + (s.x - s.px) * alpha, y = s.py + (s.y - s.py) * alpha; if (!seen(x, y)) continue;
+        if (s.ab || sq.ship) continue; const x = s.px + (s.x - s.px) * alpha, y = s.py + (s.y - s.py) * alpha; if (!seen(x, y)) continue; let held = 0;
+        if (turning) { const q = this.handing(sq.n, x, y, s.id), a = q ? q.age : age; if (q && q.away) continue; keys = this.castOf(role, a); kind = isBuilt(role, a) ? 2 : role === 'shock' ? 1 : 0; held = q ? q.up : 0; }
         const p = pose(this, s, sq, x, y, dt, kind), lift = this.rise(x, y); p.z = p.z === undefined ? lift : p.z + (lift - p.z) * min(1, dt * 12); p.key = keys[s.id % 3];
-        const roll = p.out + dazed * sin(T * 8 + s.id * 1.7), tip = kind === 2 ? p.pitch : p.lean, worn = min(3, Math.floor((1 - s.hp / s.mhp) * 4)); this.put(p.key, x, y, p.z + p.up + abs(sin(tip)) * (kind ? 19 : 9) + abs(sin(roll)) * (kind ? 11 : 10.5), p.yaw, tip, roll, 1, tint, worn + (s.id * 0.3719) % 1 * 0.99, p.wheel, p.turret, p.kick); if (sel) rings.push([x, y, p.yaw, role === 'line' || role === 'ranged' ? 1 : role === 'shock' ? 1.6 : 2.1]);
+        const roll = p.out + dazed * sin(T * 8 + s.id * 1.7), tip = kind === 2 ? p.pitch : p.lean, worn = min(3, Math.floor((1 - s.hp / s.mhp) * 4)); this.put(p.key, x, y, p.z + p.up + held + abs(sin(tip)) * (kind ? 19 : 9) + abs(sin(roll)) * (kind ? 11 : 10.5), p.yaw, tip, roll, 1, tint, worn + (s.id * 0.3719) % 1 * 0.99, p.wheel, p.turret, p.kick); if (sel) rings.push([x, y, p.yaw, role === 'line' || role === 'ranged' ? 1 : role === 'shock' ? 1.6 : 2.1]);
       }
     }
     fleet(this, state, alpha, dt, seen, ui.selected, rings); sky(this, state, alpha, dt, seen, ui.selected, rings); drawFallen(this, seen); for (const v of this.waves) { const u = (T - v.t0) / 0.9; if (u < 0.88) rings.push([v.x, v.y, 0, (0.8 + 5.4 * (1 - (1 - u) ** 2)) * v.big, v.tint.map(c => c * 1.5), undefined, 0, 0.9 * (1 - u) ** 1.5]); }
@@ -296,10 +369,12 @@ export class ToyRenderer extends Renderer {
       for (const [n0, q] of (geo.parts || []).entries()) {   // sails, wheels and turrets turn on their own
         const d = this.data && this.data.length >= p.n * 16 ? this.data : (this.data = new Float32Array(p.n * 32)), t = p.turns, at = [...q.at];
         for (let i = 0; i < p.n; i++) {
-          let yaw = 0, pitch = 0, roll = 0; const kick = t[i * 3 + 2]; at[1] = q.at[1]; at[2] = q.at[2]; at[0] = q.at[0];
+          at[1] = q.at[1]; at[2] = q.at[2]; at[0] = q.at[0]; let yaw = 0, pitch = 0, roll = 0, from = p.data.subarray(i * 16, i * 16 + 16), late = 0; const kick = t[i * 3 + 2], stage = from[15];
+          if (stage >= STAGE) { const u = ((Math.floor(stage) - STAGE) / TICKS - ((geo.pieces || 1) - 1) * GAP) / FALL; if (u < 0) { d.fill(0, i * 16, i * 16 + 16); continue; } late = u < 1 ? HIGH * (1 - u * u) : 0; }   // sails go on last
+          if (q.kind === 'wall') { yaw = q.yaw; pitch = t[i * 3] * PI / 2; } else if (q.kind === 'lap') { from = hung(this.M, from, at, q.yaw, t[i * 3] * PI / 2, 0); at[0] = at[2] = 0; at[1] = q.up; pitch = (t[i * 3 + 1] - 1) * PI / 2; } else if (q.kind === 'lid') pitch = -kick; else if (q.kind === 'tie' && kick < 0.5) { d.fill(0, i * 16, i * 16 + 16); continue; }
           if (q.kind === 'sails') { const a = this.time * 0.7; if (q.axis === 'x') pitch = a; else roll = a + p.data[i * 16 + 15] * 6; } else if (q.kind === 'wheel') pitch = t[i * 3] / q.r; else if (q.kind === 'turret') { yaw = t[i * 3 + 1]; if (q.aft) yaw += PI * Math.exp(-6 * abs(yaw)); at[0] -= sin(yaw) * kick * 2.2; at[2] -= cos(yaw) * kick * 2.2; } else if (q.kind === 'spin') yaw = this.time * 1.6; else if (q.kind === 'prop') roll = t[i * 3]; else if (q.kind === 'gun') { at[1] -= kick * 0.9; at[2] -= kick * 5; } else if (q.kind === 'arm') pitch = -1.15 + min(1, kick) * 1.5;
           if ((q.kind === 'turret' && t[i * 3 + 1] > 90) || (kick > 8 && q.kind === 'wheel' && n0 < 2)) { d.fill(0, i * 16, i * 16 + 16); continue; }
-          hung(d.subarray(i * 16, i * 16 + 16), p.data.subarray(i * 16, i * 16 + 16), at, yaw, pitch, roll);
+          const m = hung(d.subarray(i * 16, i * 16 + 16), from, at, yaw, pitch, roll); if (stage >= STAGE) { m[15] = stage % 1; m[3] += from[1] * late; m[7] += from[5] * late; m[11] += from[9] * late; }
         }
         place(gl, q.geo, d, p.n); draws.push([p.kind, q.geo]); cast.push(q.geo);
       }
@@ -313,7 +388,7 @@ export class ToyRenderer extends Renderer {
     const gl = this.gl; this.time += dt; this.fx.update(dt); if (!this.map || this.lost) return;
     this.store.tend(this.time); this.keepUp(); this.buffers(); this.foresee(state);
     if (!this.store.ready) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(0.05, 0.035, 0.03, 1); gl.clear(gl.COLOR_BUFFER_BIT); this.banners = []; this.g.setTransform(1, 0, 0, 1, 0, 0); this.g.clearRect(0, 0, this.canvas.width, this.canvas.height); return; }
-    if (state.regions && this.terrVer !== state.terrVer) this.lay(state); if (state.regions) this.townsOf(state); this.fade = min(1, this.fade + max(dt, 0.016) * 1.8);
+    if (state.regions && this.terrVer !== state.terrVer) this.lay(state); if (state.regions) { this.townsOf(state); this.settle(); } this.fade = min(1, this.fade + max(dt, 0.016) * 1.8);
     let jx = 0, jy = 0; if (this.shake > 0) { if (this.shakeOn !== false) { jx = (Math.random() - 0.5) * this.shake; jy = (Math.random() - 0.5) * this.shake; } this.shake = max(0, this.shake - dt * 20); }
     const ppt = this.ppt, Q = this.Q, X = this.store.surf, vw = this.w / ppt, vh = this.h / ppt, cx = this.cam.x - jx / ppt, cy = this.cam.y - jy / ppt;
     const far = max(vw, vh) * 3.2, range = 1 / (vh * 1.6 / SE + 8);
@@ -334,7 +409,8 @@ export class ToyRenderer extends Renderer {
     gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shade); gl.viewport(0, 0, Q.shadow, Q.shadow); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2);
     const plain = (tint = WHITE, seed = 0) => { gl.vertexAttrib4f(8, 1, 0, 0, 0); gl.vertexAttrib4f(9, 0, 1, 0, 0); gl.vertexAttrib4f(10, 0, 0, 1, 0); gl.vertexAttrib4f(11, ...tint, seed); };
-    let S = this.prog.shadeObj; gl.useProgram(S.p); uniforms(gl, S, { uShade: shade }); this.tris = 0; for (const geo of cast) this.tris += draw(gl, geo); plain(); for (const y of wool) draw(gl, y.geo);
+    let S = this.prog.shadeObj; gl.useProgram(S.p); uniforms(gl, S, { uShade: shade }); this.tris = 0; for (const geo of cast) this.tris += draw(gl, geo); plain(); const busy = y => y.until > this.time; for (const y of wool) if (!busy(y)) draw(gl, y.geo);
+    if (this.loosed.length || wool.some(busy)) { S = this.prog.shadeYarn; gl.useProgram(S.p); for (const [list, way] of [[wool.filter(busy), 1], [this.loosed, -1]]) { uniforms(gl, S, { uShade: shade, uTime: this.time, uWay: way }); for (const y of list) draw(gl, y.geo); } }
     S = this.prog.shadeGround; gl.useProgram(S.p); uniforms(gl, S, { uShade: shade, uLens: lens }); draw(gl, this.board.land); draw(gl, this.board.wall);
     gl.disable(gl.POLYGON_OFFSET_FILL);
 
@@ -343,7 +419,7 @@ export class ToyRenderer extends Renderer {
     const common = { uCam: cam, uLens: lens, uSun: SUN, uSunX: SUNX, uSunY: SUNY, uShade: shade, uShadow: [0, this.shadeTex], uShadowDepth: [1, this.shadeTex], uShadeSize: [1 / Q.shadow, LIGHT / E, D, Q.taps], uWear: [2, X.wear], uFelt: [3, X.felt], uSand: [4, X.sand], uFilm: [5, X.film], uCard: [6, X.card], uField: [7, this.field], uFieldBox: this.board.box, uDye: [8, this.dye || this.white], uDyeBox: [1 / this.map.w, 1 / this.map.h, this.dye ? 1 : 0], uRug: this.rug, uTime: this.time };
     const use = k => { const p = this.prog[k]; gl.useProgram(p.p); uniforms(gl, p, common); return p; }; gl.bindSampler(0, this.compare);
     let last = ''; for (const [kind, geo] of draws) { if (kind !== last) { use(kind); last = kind; } this.tris += draw(gl, geo); }
-    if (wool.length) use('YARN'); for (const y of wool) { plain(y.tint, 0.3); this.tris += draw(gl, y.geo); }
+    if (wool.length || this.loosed.length) { const p = use('YARN'); for (const y of wool) { uniforms(gl, p, { uWay: busy(y) ? 1 : 0 }); plain(y.tint, 0.3); this.tris += draw(gl, y.geo); } for (const y of this.loosed) { uniforms(gl, p, { uWay: -1 }); plain(y.tint, 0.3); this.tris += draw(gl, y.geo); } }
     for (const [k, g] of [['LAND', 'land'], ['WALL', 'wall'], ['SEA', 'sea'], ['TABLE', 'table']]) { use(k); this.tris += draw(gl, this.board[g]); }
     gl.bindSampler(0, null); gl.disable(gl.DEPTH_TEST);
     if (F.many) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, F.many); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, F.main); gl.blitFramebuffer(0, 0, this.W, this.H, 0, 0, this.W, this.H, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST); }

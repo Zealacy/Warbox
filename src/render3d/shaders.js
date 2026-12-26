@@ -1,5 +1,6 @@
 // Shaders for the toy renderer. Lengths are in tiles; one tile is 40 mm of tabletop. World axes: x to the right,
 // y away from the viewer, z up. The ground at z = 0 lands on exactly the screen position the game's 2D camera gives it.
+import { FALL, GAP, HIGH, REST, STAGE, TICKS } from './pieces.js';
 
 export const CAMERA = `
 uniform vec4 uCam;      // centre of the view (tiles), clip units per tile across and up
@@ -79,7 +80,7 @@ vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
 export const OBJECT_VS = `
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec4 aCol; layout(location=3) in vec4 aSrf;
 #ifdef YARN
-layout(location=4) in vec2 aAlong;
+layout(location=4) in vec3 aAlong; uniform float uTime, uWay;   // along the thread, round it, and when it is laid (uWay 1) or picked up (-1)
 #endif
 #ifdef KIT
 layout(location=5) in vec4 aLoc; out vec4 vLoc;
@@ -91,7 +92,17 @@ out vec3 vP, vN, vO, vON; out vec4 vCol, vSrf; flat out vec4 vTint; flat out flo
 uniform mat4 uShade;
 #endif
 void main() {
-  vec4 a = vec4(aPos, 1.0);
+  vec4 a = vec4(aPos, 1.0); float whole = floor(iTint.a);
+#ifdef YARN
+  float due = uWay * (aAlong.z - uTime);   // the thread hangs from a hand just ahead of where it lies; further on there is none yet
+  if (due > 0.0) { float h = min(due / 0.16, 1.0); a.xyz -= aNor * 0.055 * smoothstep(0.55, 1.0, h); a.z += h * h * 1.15; a.x += h * h * 0.18; }
+#endif
+#if defined(KIT) || defined(SHADOW)
+  if (whole >= ${STAGE}.0) {   // going up piece by piece (see pieces.js)
+    float k = floor(aSrf.y * 255.0 + 0.5), t = (whole - ${STAGE}.0) / ${TICKS}.0 - k * ${GAP}, u = t / ${FALL}, q = clamp((t - ${FALL}) / ${REST}, 0.0, 1.0);
+    if (t < 0.0) a.xyz = vec3(0.0); else if (u < 1.0) { a.y += ${HIGH}.0 * (1.0 - u * u); a.xz += vec2(sin(k * 2.4), cos(k * 2.4)) * 9.0 * (1.0 - u); } else a.y += 3.4 * abs(sin(q * 6.2832)) * (1.0 - q) * (1.0 - q);
+  }
+#endif
 #ifdef RING
   if (length(aPos.xz * vec2(1.0, 1.136)) < 14.0) a.xz *= mix(15.3 / 12.9, 1.0, iTint.a);   // a thinner hoop
 #endif
@@ -101,10 +112,10 @@ void main() {
 #else
   vN = vec3(dot(iA.xyz, aNor), dot(iB.xyz, aNor), dot(iC.xyz, aNor)); vO = aPos; vON = aNor; vCol = aCol; vSrf = aSrf; vTint = iTint;   // the whole part of the last number says how battered this one is
 #ifndef RING
-  vWorn = floor(iTint.a); vTint.a = fract(iTint.a);
+  vWorn = whole < ${STAGE}.0 ? whole : 0.0; vTint.a = fract(iTint.a);
 #endif
 #ifdef YARN
-  vO = vec3(aAlong, 0.0);
+  vO = vec3(aAlong.xy, 0.0);
 #endif
 #ifdef KIT
   vLoc = aLoc;

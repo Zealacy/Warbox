@@ -1,6 +1,7 @@
 // A construction kit for things with straight edges: blocks, roofs, wheels, hulls, screws. Every edge is cut with a small
 // bevel, and every vertex knows how close to an edge it is, so paint wears off corners first. Lengths in millimetres.
 // Models stand on y = 0, face +z and have their left side on +x, like the sculpted figures.
+import { piecesOf } from './pieces.js';
 
 const { sin, cos, sqrt, max, min, PI, hypot, floor } = Math;
 
@@ -167,8 +168,10 @@ export class Kit {
       if (this.fine < 2) for (const [h, w] of [[1.6, 0.26], [4.5, 0.22], [9, 0.14]]) { const X = x + a * h, Y = y + b * h, Z = z + c * h; if (Y < 0) { hid += w * 1.1; continue; } for (const B of this.boxes) if (!(i >= B[6] && i < B[7]) && X > B[0] && X < B[3] && Y > B[1] && Y < B[4] && Z > B[2] && Z < B[5]) { hid += w; break; } }
       const low = b < 0.5 ? max(0, 1 - y / 9) * 0.30 : 0; this.srf[i * 4 + 2] = floor(max(0.2, 1 - hid - low) * 255);
     }
+    const { of, count: pieces } = piecesOf(this.boxes), span = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];   // which piece each point belongs to, and the room the model takes
+    this.boxes.forEach((B, b) => { for (let i = B[6]; i < B[7]; i++) this.srf[i * 4 + 1] = of[b]; for (let k = 0; k < 3; k++) { span[k] = min(span[k], B[k]); span[k + 3] = max(span[k + 3], B[k + 3]); } });
     const idx = n < 65536 ? new Uint16Array(this.idx) : new Uint32Array(this.idx);
-    return { pos: new Float32Array(p), nor: new Float32Array(q), col: new Uint8Array(this.col), srf: new Uint8Array(this.srf), loc: new Float32Array(this.loc), idx, count: idx.length, verts: n, parts: this.parts };
+    return { pos: new Float32Array(p), nor: new Float32Array(q), col: new Uint8Array(this.col), srf: new Uint8Array(this.srf), loc: new Float32Array(this.loc), idx, count: idx.length, verts: n, parts: this.parts, pieces, span };
   }
 }
 
