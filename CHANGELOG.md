@@ -2,6 +2,18 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.21: a new cut of the opening film (December 2026)
+
+The film is now about two soldiers. The frightened one from before has a friend in a red scarf, who looks back at him before they go over the top. They run side by side into a searchlight. A bomb throws the friend down, our man turns round for him, and the last shell bursts while he is holding out his hand. That is how the lamp finds them.
+
+There are two new scenes, the searchlight and the bomb, and every other scene was filmed again. The film is seven seconds longer, 63 in all.
+
+It looks better too. Wet ground mirrors the fires, smoke has light and shade, searchlights and flares cut beams through the mist, the sky burns behind the ruins and the soldiers have finer faces, helmets and hands.
+
+The music follows the new story. The whole band and a choir join in when the searchlight comes on. After the bomb the war goes dull, as if heard through a wall, with his heartbeat and one low string playing the tune, until the guns bring the noise back.
+
+One old mistake is gone: since 2.19 the soldiers in the last scenes were missing from the battlefield once the lamp was on. They now stand where they stood in the dark.
+
 ## Warbox 2.20: ships and planes in the tutorial (December 2026)
 
 The tutorial now has three lessons: First steps, Ships and Planes. First steps is the match you know. Each lesson takes a few minutes, can be played on its own, and offers the next one when you finish.

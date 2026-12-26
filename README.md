@@ -14,9 +14,9 @@ Warbox runs in the browser. Single player needs nothing installed.
 - **Offline, one file:** run `npm run build`, then open `dist/Warbox.html` straight from disk. It holds the whole game.
 - **From this folder:** run `npm start` (Node 18 or newer) and open <http://localhost:8080>. Opening `index.html` directly from disk does not work, because browsers do not load ES modules from `file://` addresses. Use the one-file build for that.
 
-The first visit opens with a 56-second film, drawn live by the game itself. Skip it whenever you like; **Watch the intro** on the title screen plays it again.
+The first visit opens with a 63-second film, drawn live by the game itself. Skip it whenever you like; **Watch the intro** on the title screen plays it again.
 
-![A soldier runs at the camera through a night battle, with a shell bursting behind him](docs/screenshots/film.jpg)
+![A shell bursts behind a soldier holding out his hand to a fallen friend in a red scarf](docs/screenshots/film.jpg)
 
 New players should start with **Tutorial** on the title screen. It has three lessons that teach by playing: **First steps** (5 minutes), **Ships** and **Planes** (3 minutes each).
 

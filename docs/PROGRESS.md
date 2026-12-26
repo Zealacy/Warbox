@@ -312,6 +312,17 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - [x] `npm test` adds 9 checks, 114 in all
 - [ ] Watched by a new player: not tested
 
+## Warbox 2.21 (a new cut of the opening film)
+- [x] The owner asked for more drama and better graphics in the film. A second soldier in a red scarf gives the story something to lose; two new shots (searchlight, bomb) and the other 13 filmed again (`src/cinema/shots.js`)
+- [x] New in the picture: mirrors in wet ground, lit and shaded smoke, beams in mist, a burning sky with smoke in front of it, better helmets, faces and hands, muzzle fire
+- [x] The score rewritten for the new cut: choir and brass in the second half of the attack, four seconds of dulled hearing after the bomb, the guns bringing it back. Measured second by second against the old one; peaks stay below full scale
+- [x] Found on the way: since 2.19 every soldier on the table was drawn at the wrong place in the lamplit shots, far outside the picture. Fixed, with a check
+- [x] Critic rounds on every shot, wide and upright, with before and after pictures for the owner
+- [x] Cost against 2.20 on the same machine: 10 to 15% more drawing per picture, the same wait before the film starts (20 s in a software renderer)
+- [x] Played from the first click to the title at desktop and phone size, from the server and from the one-file build with reduced motion
+- [x] `npm test` adds 7 checks, 121 in all
+- [ ] Frame rate on a real graphics card and a real phone: not tested, since the test machine draws WebGL in software
+
 ## Warbox 2.19.2 (no chirps in the film)
 - [x] The owner heard "weird chirpy sound effects". Each of the film's 52 kinds of sound was recorded alone and measured: 15 were high notes, most of them sliding or trilling. They are gone or remade as noise and low taps, and the tune is untouched
 - [x] Compared before and after on a spectrogram of the whole film, and in loudness shot by shot (within 1 dB, apart from the drum roll that replaces the whistle)

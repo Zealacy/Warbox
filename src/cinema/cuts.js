@@ -2,16 +2,16 @@
 // Nothing here draws or makes a sound; the picture (shots.js) and the score (score.js) both read their times from this file.
 export const BEAT = 0.5;   // 120 to the minute: every cut lands on a beat
 
-const LENGTHS = [6, 4, 4, 3, 4, 3, 4, 3, 5, 2, 6, 6, 6];
-export const NAMES = ['The flare', 'The line', 'Him', 'Over the top', 'The charge', 'The tank', 'Overhead', 'The guns', 'The hit', 'Click', 'Pulling back', 'The table', 'The last word'];
+const LIST = [['flare', 'The flare', 6], ['line', 'The line', 4], ['him', 'Him', 4], ['over', 'Over the top', 3], ['charge', 'The charge', 4], ['light', 'The searchlight', 3], ['tank', 'The tank', 3], ['sky', 'Overhead', 4], ['down', 'The one who fell', 4],
+  ['guns', 'The guns', 3], ['hit', 'The hit', 5], ['click', 'Click', 2], ['back', 'Pulling back', 6], ['table', 'The table', 6], ['last', 'The last word', 6]];
 let t = 0;
-export const CUTS = LENGTHS.map((d, i) => { const c = { n: i + 1, name: NAMES[i], at: t, d }; t += d; return c; });
-export const LENGTH = t, LAMP_ON = CUTS[9].at;
-export const ACTS = { night: [1, 2, 3, 4, 5, 6, 7, 8, 9], lamp: [10, 11, 12, 13] };
+export const CUTS = LIST.map(([key, name, d], i) => { const c = { n: i + 1, key, name, at: t, d }; t += d; return c; }), N = Object.fromEntries(CUTS.map(c => [c.key, c.n]));   // N.guns: the number of that shot
+export const LENGTH = t, LAMP_ON = CUTS[N.click - 1].at;
+export const ACTS = { night: CUTS.filter(c => c.n < N.click).map(c => c.n), lamp: CUTS.filter(c => c.n >= N.click).map(c => c.n) };
 // What picture and sound must agree on, in seconds from the first frame
 export const HITS = {
-  flare: 1, signal: 13.5, burst: [18.5, 20], slam: 22.5, tankGun: 23.5, planes: [24.5, 25.5, 26.5], guns: [28, 29, 30], shell: CUTS[8].at, slow: 32,
-  steps: [32.8, 33.7, 34.5, 35.2], lamp: LAMP_ON, drop: 37, wobble: 50.5, tip: 51.5, bomb: 26.4, lightning: 45, thunder: 45.75, tik: 52, title: 54,
+  flare: 1, signal: 13.5, burst: [18.5, 20], beam: 22, volley: 22.5, slam: 25.5, tankGun: 26.5, planes: [27.5, 28.5, 29.5], bomb: 29.4, fall: 31, turn: 32.5, guns: [35, 36, 37], shell: 38, slow: 39,
+  steps: [39.8, 40.7, 41.5, 42.2], lamp: LAMP_ON, drop: 44, lightning: 52, thunder: 52.75, wobble: 57.5, tip: 58.5, tik: 59, title: 61,
 };
 export function shotAt(time) { let c = CUTS[0]; for (const q of CUTS) if (time >= q.at) c = q; return { ...c, u: Math.max(0, time - c.at) }; }
 
@@ -33,12 +33,13 @@ export function framed(w, h) {
 }
 
 // ------------------------------------------------------------------ how much is drawn
-// pixels: size of the picture before it is enlarged to the screen; air: steps through the smoke; blur: taps for the lens
+// pixels: size of the picture before it is enlarged to the screen; air: steps through the smoke; blur: taps for the lens;
+// puffs: clouds of smoke at once; mirror: steps along a reflection in standing water, 0 for none; sharp: how much the print is sharpened
 export const STEPS = [
-  { name: 'full', pixels: 1.9e6, msaa: 4, shadow: 4096, taps: 20, look: 12, air: 36, airAt: 2, ao: true, blur: 44, lamps: 8, fine: 1 },
-  { name: 'good', pixels: 1.0e6, msaa: 4, shadow: 2048, taps: 12, look: 8, air: 24, airAt: 2, ao: true, blur: 28, lamps: 6, fine: 0.8 },
-  { name: 'light', pixels: 0.56e6, msaa: 2, shadow: 2048, taps: 8, look: 0, air: 16, airAt: 3, ao: false, blur: 16, lamps: 4, fine: 0.5 },
-  { name: 'thin', pixels: 0.30e6, msaa: 0, shadow: 1024, taps: 4, look: 0, air: 10, airAt: 4, ao: false, blur: 8, lamps: 3, fine: 0.34 },
+  { name: 'full', pixels: 1.9e6, msaa: 4, shadow: 4096, taps: 20, look: 12, air: 36, airAt: 2, ao: true, blur: 44, lamps: 8, fine: 1, puffs: 12, mirror: 30, sharp: 0.55 },
+  { name: 'good', pixels: 1.0e6, msaa: 4, shadow: 2048, taps: 12, look: 8, air: 24, airAt: 2, ao: true, blur: 28, lamps: 6, fine: 0.8, puffs: 10, mirror: 22, sharp: 0.5 },
+  { name: 'light', pixels: 0.56e6, msaa: 2, shadow: 2048, taps: 8, look: 0, air: 16, airAt: 3, ao: false, blur: 16, lamps: 4, fine: 0.5, puffs: 6, mirror: 14, sharp: 0.4 },
+  { name: 'thin', pixels: 0.30e6, msaa: 0, shadow: 1024, taps: 4, look: 0, air: 10, airAt: 4, ao: false, blur: 8, lamps: 3, fine: 0.34, puffs: 4, mirror: 0, sharp: 0.3 },
 ];
 // The step to go on with when pictures take `ms`. A screen that only shows 30 a second (a phone saving power) is given
 // its own rate as `rate`, so that it is not taken for a slow one.

@@ -1,6 +1,6 @@
 // Runs the opening film over the title screen: the wait on its first picture, the film, and the way back to the title.
 // The title's battle stands still while it plays; the game's own loop calls frame().
-import { CUTS, HITS, LENGTH, STEPS, canStart, follow, framed, markSeen, pace, shotAt } from './cuts.js';
+import { CUTS, HITS, LENGTH, N, STEPS, canStart, follow, framed, markSeen, pace, shotAt } from './cuts.js';
 import { SHOTS, calm, title } from './shots.js';
 import { icon } from '../ui/icons.js';
 import { Film } from './film.js';
@@ -8,7 +8,7 @@ import { askTitle, boardOf, boardReady, origin } from './board.js';
 import { Score } from './score.js';
 
 const { min, max, exp } = Math, SE = Math.sin(47 * Math.PI / 180), clamp = v => max(0, min(1, v)), smooth = v => { const t = clamp(v); return t * t * (3 - 2 * t); }, middle = a => [...a].sort((x, y) => x - y)[a.length >> 1];
-const FIRST = ['KIT', 'shade', 'air', 'ao', 'aoBlur', 'mix', 'move', 'focus', 'blur', 'fill', 'down', 'up', 'streak', 'print'];   // what the first picture needs
+const FIRST = ['KIT', 'shade', 'air', 'ao', 'aoBlur', 'mix', 'mirror', 'move', 'focus', 'blur', 'fill', 'down', 'up', 'streak', 'print'];   // what the first picture needs
 const STEP_FOR = { high: 0, medium: 1, low: 2 };
 
 export class Player {
@@ -28,7 +28,7 @@ export class Player {
   aim() { const { toy } = this, c = toy.cam; toy.centerOn(origin[0] - (innerWidth > innerHeight ? 0.10 * toy.w / toy.ppt : 0), -origin[1] * SE); Object.assign(title, { x: c.x - origin[0], y: -c.y / SE - origin[1], wide: toy.w / toy.ppt }); }
   // The last shot is drawn for the whole window, with the bars painted over it, so that they can open.
   fit() {
-    const w = innerWidth, h = innerHeight, k = min(devicePixelRatio || 1, this.step > 1 ? 1.5 : 2), W = Math.round(w * k), H = Math.round(h * k), f = framed(W, H), whole = this.phase === 'roll' && shotAt(this.T).n === 13; this.bars = whole ? f.y : 0; this.aim(); this.cam.size(W, H, whole ? { x: 0, y: 0, w: W, h: H } : f, this.step);
+    const w = innerWidth, h = innerHeight, k = min(devicePixelRatio || 1, this.step > 1 ? 1.5 : 2), W = Math.round(w * k), H = Math.round(h * k), f = framed(W, H), whole = this.phase === 'roll' && shotAt(this.T).n === N.last; this.bars = whole ? f.y : 0; this.aim(); this.cam.size(W, H, whole ? { x: 0, y: 0, w: W, h: H } : f, this.step);
     this.box.style.setProperty('--bar', Math.round(f.y / k) + 'px'); this.box.style.setProperty('--side', Math.round(f.x / k) + 'px');
   }
 
@@ -36,7 +36,7 @@ export class Player {
   // ask for the models again now and then (the store forgets old wishes) and count what each shot still waits for
   look() {
     if (this.age - this.looked < 0.25) return; this.looked = this.age; const n = this.phase === 'roll' ? shotAt(this.T).n : 0, asked = new Set();
-    CUTS.forEach((c, i) => { this.needs[i] = c.n < n ? 0 : this.cam.fetch(SHOTS[c.n], 9e4 - 1e3 * (c.n - n), asked); }); if (n < 13 && !boardReady(this.toy)) this.needs[9]++; if (n < 9 && !this.ready) this.ready = askTitle(this.toy, this.game.state);
+    CUTS.forEach((c, i) => { this.needs[i] = c.n < n ? 0 : this.cam.fetch(SHOTS[c.n], 9e4 - 1e3 * (c.n - n), asked); }); if (n < N.last && !boardReady(this.toy)) this.needs[N.click - 1]++; if (n < N.hit && !this.ready) this.ready = askTitle(this.toy, this.game.state);
     const made = (this.toy.store.puts || 0) - this.made0; this.each = made > 3 ? this.age / made : 0.4;
   }
   // one job for this picture: finish a program, or play a shot once where nobody sees it, which also tells how fast this machine is

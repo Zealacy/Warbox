@@ -2,11 +2,11 @@
 import { FILM } from '../src/cinema/cast.js';
 import { STANCE, STRIDE, footAt, legs } from '../src/cinema/walk.js';
 import { cooked, recipe } from '../src/render3d/recipes.js';
-import { ACTS, BEAT, CUTS, HITS, LAMP_ON, LENGTH, STEPS, canRejoin, canStart, framed, follow, haveSeen, markSeen, pace, shotAt, wantsFilm } from '../src/cinema/cuts.js';
+import { ACTS, BEAT, CUTS, HITS, LAMP_ON, LENGTH, N, STEPS, canRejoin, canStart, framed, follow, haveSeen, markSeen, pace, shotAt, wantsFilm } from '../src/cinema/cuts.js';
 import { Store } from '../src/render3d/store.js';
 import { Band, Score, TOYS, WAR, score, tune } from '../src/cinema/score.js';
 import { Audio } from '../src/audio/audio.js';
-import { SHOTS, lean, title } from '../src/cinema/shots.js';
+import { SHOTS, hands, lean, title } from '../src/cinema/shots.js';
 import { Film, lensOf, moments } from '../src/cinema/film.js';
 import { height as clayHeight } from '../src/cinema/clay.js';
 
@@ -65,15 +65,15 @@ export async function cinemaChecks(check, assert) {
     } finally { clearInterval(a.timer); globalThis.window = real; if (had) Object.defineProperty(navigator, 'audioSession', had); else delete navigator.audioSession; }
   });
 
-  await check('the cut: thirteen shots, under a minute, every cut on the beat', () => {
-    assert(CUTS.length === 13, `${CUTS.length} shots`); assert(LENGTH < 60 && LENGTH > 40, `${LENGTH} s long`); let t = 0;
+  await check('the cut: fifteen shots, about a minute, every cut on the beat', () => {
+    assert(CUTS.length === 15, `${CUTS.length} shots`); assert(LENGTH < 66 && LENGTH > 40, `${LENGTH} s long`); let t = 0;
     for (const c of CUTS) { assert(c.at === t, `shot ${c.n} starts at ${c.at}, not ${t}`); assert(c.d >= 2, `shot ${c.n} is too short to read`); assert(Number.isInteger(c.at / BEAT), `shot ${c.n} is off the beat`); t += c.d; }
     assert(t === LENGTH, 'the shots do not fill the film');
-    assert(shotAt(0).n === 1 && shotAt(LENGTH - 0.01).n === 13 && shotAt(LENGTH + 5).n === 13 && shotAt(-1).n === 1, 'the ends are wrong');
+    assert(shotAt(0).n === 1 && shotAt(LENGTH - 0.01).n === 15 && shotAt(LENGTH + 5).n === 15 && shotAt(-1).n === 1, 'the ends are wrong');
     for (const c of CUTS) { assert(shotAt(c.at).n === c.n, `at ${c.at} s the film shows shot ${shotAt(c.at).n}`); assert(Math.abs(shotAt(c.at + 1).u - 1) < 1e-9, 'shot time is off'); }
-    assert(shotAt(LAMP_ON).n === 10 && shotAt(LAMP_ON).u === 0, 'the lamp is not lit on the cut'); assert(ACTS.night.every(n => n < 10) && ACTS.lamp.every(n => n >= 10), 'night and lamplight are mixed up');
+    assert(shotAt(LAMP_ON).n === N.click && shotAt(LAMP_ON).u === 0, 'the lamp is not lit on the cut'); assert(ACTS.night.length + ACTS.lamp.length === 15 && ACTS.night.every(n => n < N.click) && ACTS.lamp.every(n => n >= N.click), 'night and lamplight are mixed up');
     const all = Object.values(HITS).flat(); assert(all.length > 8 && all.every(h => h >= 0 && h < LENGTH), 'a hit falls outside the film');
-    assert(HITS.guns.length === 3 && HITS.guns.every(h => shotAt(h).n === 8 && Number.isInteger(h / BEAT)), 'the guns do not fire on the beat'); assert(HITS.shell === CUTS[8].at, 'the shell does not land on the cut');
+    assert(HITS.guns.length === 3 && HITS.guns.every(h => shotAt(h).n === N.guns && Number.isInteger(h / BEAT)), 'the guns do not fire on the beat'); assert(HITS.shell === CUTS[N.hit - 1].at, 'the shell does not land on the cut');
     return `${LENGTH} s`;
   });
 
@@ -84,7 +84,7 @@ export async function cinemaChecks(check, assert) {
   });
 
   await check('the film gets lighter until it runs smoothly, and never drops below the last step', () => {
-    for (let i = 1; i < STEPS.length; i++) assert(STEPS[i].pixels < STEPS[i - 1].pixels && STEPS[i].air <= STEPS[i - 1].air && STEPS[i].blur <= STEPS[i - 1].blur, `step ${i} is not lighter`);
+    for (let i = 1; i < STEPS.length; i++) assert(STEPS[i].pixels < STEPS[i - 1].pixels && STEPS[i].air <= STEPS[i - 1].air && STEPS[i].blur <= STEPS[i - 1].blur && STEPS[i].puffs <= STEPS[i - 1].puffs && STEPS[i].mirror < STEPS[i - 1].mirror, `step ${i} is not lighter`);
     assert(pace(0, 14) === 0, 'it gave up quality it could afford'); assert(pace(0, 40) > 0, 'it stayed slow'); assert(pace(0, 400) === STEPS.length - 1, 'a very slow device was not taken all the way down'); assert(pace(STEPS.length - 1, 900) === STEPS.length - 1, 'it fell off the end');
     let s = 0; for (let k = 0; k < 9; k++) s = pace(s, 30); assert(s > 0, 'a film at 33 pictures a second was left alone on a fast step');
   });
@@ -94,7 +94,7 @@ export async function cinemaChecks(check, assert) {
       const wait = SHOTS[1].frame(0, asp, t), go = SHOTS[1].frame(1 / 60, asp, t + 1 / 60); assert(wait.fade === undefined || wait.fade === 1, 'it starts from black');
       for (const k of ['eye', 'aim']) assert(Math.hypot(...wait[k].map((v, i) => v - go[k][i])) < 0.004, `the camera's ${k} jumps when the film starts`); assert(Math.abs(wait.fov - go.fov) < 0.05, 'the lens jumps');
     }
-    let top = 0, dark = 0; for (let t = 0; t < 30; t += 0.05) { const f = SHOTS[1].frame(0, 2.39, t), far = f.lamps.filter(l => l.at[1] > 14).reduce((s, l) => s + Math.max(...l.col), 0); top = Math.max(top, far); if (far < 60) dark++; }
+    let top = 0, dark = 0; for (let t = 0; t < 30; t += 0.05) { const f = SHOTS[1].frame(0, 2.39, t), far = f.lamps.filter(l => l.at[1] > 20).reduce((s, l) => s + Math.max(...l.col), 0); top = Math.max(top, far); if (far < 60) dark++; }
     assert(top > 120, `the guns on the horizon light nothing (${top.toFixed(0)})`); assert(dark > 200, 'they never stop flashing');
   });
 
@@ -127,8 +127,8 @@ export async function cinemaChecks(check, assert) {
   });
 
   await check('the soldier who falls over lands on the beat and stays down', () => {
-    const at = t => lean(t - CUTS[12].at), flat = at(HITS.tik + 1.5); assert(at(CUTS[12].at) === 0 && at(HITS.wobble - 0.01) === 0, 'he starts to fall too early'); assert(at(HITS.tip) < 0.3, 'he is over before he tips'); assert(flat > 1.3, 'he never lies down');
-    for (let t = HITS.tip; t < HITS.tik - 0.02; t += 0.01) assert(at(t + 0.01) >= at(t) - 1e-9 && at(t) < flat, 'he does not fall in one go'); assert(Math.abs(at(HITS.tik) - flat) < 0.02, 'he does not land on the beat'); for (let t = HITS.tik; t < 56; t += 0.01) assert(at(t) <= flat + 1e-4, 'he falls through the table');
+    const at = t => lean(t - CUTS[N.last - 1].at), flat = at(HITS.tik + 1.5); assert(at(CUTS[N.last - 1].at) === 0 && at(HITS.wobble - 0.01) === 0, 'he starts to fall too early'); assert(at(HITS.tip) < 0.3, 'he is over before he tips'); assert(flat > 1.3, 'he never lies down');
+    for (let t = HITS.tip; t < HITS.tik - 0.02; t += 0.01) assert(at(t + 0.01) >= at(t) - 1e-9 && at(t) < flat, 'he does not fall in one go'); assert(Math.abs(at(HITS.tik) - flat) < 0.02, 'he does not land on the beat'); for (let t = HITS.tik; t < LENGTH; t += 0.01) assert(at(t) <= flat + 1e-4, 'he falls through the table');
   });
 
   await check('a phone held to 30 pictures a second to save power keeps its quality', () => {
@@ -136,7 +136,7 @@ export async function cinemaChecks(check, assert) {
   });
 
   await check('the film starts when each shot will have its models in time', () => {
-    const none = CUTS.map(() => 0); assert(canStart(none, 1), 'all there, and it waits'); const late = [...none]; late[9] = 20; assert(canStart(late, 0.5), 'it waits for models that are 36 seconds away'); assert(!canStart(late, 5), 'it starts although shot 10 cannot be ready');
+    const none = CUTS.map(() => 0); assert(canStart(none, 1), 'all there, and it waits'); const late = [...none]; late[N.click - 1] = 20; assert(canStart(late, 0.5), 'it waits for models that are 43 seconds away'); assert(!canStart(late, 5), 'it starts although the lamplit shots cannot be ready');
     const now = [...none]; now[0] = 1; assert(!canStart(now, 0.01), 'it starts without the first shot'); const soon = [...none]; soon[1] = 40; assert(!canStart(soon, 0.5), 'it starts although shot 2 cannot be ready');
   });
 
@@ -154,24 +154,24 @@ export async function cinemaChecks(check, assert) {
 
   await check('every blow in the picture is heard when it is seen', () => {
     const L = score(), when = w => L.filter(e => e[1] === w).map(e => e[0]), on = (w, times) => { const have = when(w); for (const t of [times].flat()) assert(have.some(h => Math.abs(h - t) < 1e-6), `no ${w} at ${t}, only at ${have.slice(0, 5)}`); };
-    on('flare', HITS.flare); on('signal', HITS.signal); on('burst', HITS.burst); on('slam', HITS.slam); on('tank gun', HITS.tankGun); on('gun', HITS.guns); on('shell', HITS.shell); on('footstep', HITS.steps); on('lamp', HITS.lamp); on('it all drops', HITS.drop); on('wobble', HITS.wobble); on('tik', HITS.tik); on('title', HITS.title); on('bomb falls', HITS.bomb); on('thunder', HITS.thunder);
+    on('flare', HITS.flare); on('signal', HITS.signal); on('burst', HITS.burst); on('slam', HITS.slam); on('tank gun', HITS.tankGun); on('gun', HITS.guns); on('shell', HITS.shell); on('footstep', HITS.steps); on('lamp', HITS.lamp); on('it all drops', HITS.drop); on('wobble', HITS.wobble); on('tik', HITS.tik); on('title', HITS.title); on('bomb falls', HITS.bomb); on('thunder', HITS.thunder); on('beam', HITS.beam); on('volley', HITS.volley); on('bomb', HITS.fall);
     assert(L.every((e, i) => e[0] >= 0 && e[0] < LENGTH && (!i || e[0] >= L[i - 1][0])), 'out of order or outside the film'); assert(!L.some(e => e[0] > HITS.slow && e[0] < HITS.lamp - 0.5 && !['footstep', 'debris slows'].includes(e[1])), 'something breaks the silence before the lamp'); return `${L.length} sounds`;
   });
 
   // On a phone's small speaker the low notes drop out and these are all that is left.
   await check('nothing in the film chirps: only the music plays high notes', () => {
-    const wrong = new Map(), b = Object.assign(Object.create(Band.prototype), { c: { currentTime: 0 }, mus: 'music', snd: 'sound', gain: () => ({ gain: { value: 0, setValueAtTime() {}, linearRampToValueAtTime() {} } }), swell: { gain: { setValueAtTime() {}, linearRampToValueAtTime() {} } } }); let cue = ''; const no = why => wrong.set(cue, why);
+    const wrong = new Map(), b = Object.assign(Object.create(Band.prototype), { c: { currentTime: 0 }, mus: 'music', snd: 'sound', gain: () => ({ gain: { value: 0, setValueAtTime() {}, linearRampToValueAtTime() {} } }), swell: { gain: { setValueAtTime() {}, linearRampToValueAtTime() {} } }, near: 'near', deaf() {} }); let cue = ''; const no = why => wrong.set(cue, why);
     b.voice = (type, f0, f1, t, d, v, o = {}) => { if (o.bus !== b.mus && Math.max(f0, f1) > 500) no(`a note at ${Math.round(Math.max(f0, f1))} Hz`); };
     b.air = (t, d, f0, f1, v, o = {}) => { if (o.bus === b.mus) return; const top = Math.max(f0, f1), q = o.type ? 0 : o.q ?? 0.8; if (top > 1000 && q > 1.2) no(`noise that whistles at ${top} Hz`); if (top > 1000 && o.beat > 2) no(`trembling at ${o.beat} a second, ${top} Hz`); if (d < 0.2 && q > 1 && Math.max(f0 / f1, f1 / f0) > 1.5) no(`noise that slides from ${Math.round(f0)} to ${Math.round(f1)} Hz`); };
     for (const [t, what, play] of score()) { cue = what; play(b, t); } assert(!wrong.size, [...wrong].map(([k, v]) => `${k}: ${v}`).join('; '));
   });
 
-  await check('the bomb is heard falling until the first gun, and thunder follows its lightning', () => {
-    assert(HITS.bomb > HITS.planes[2] - 0.5 && HITS.bomb < HITS.guns[0] - 1, 'the fall does not lead into the first gun'); assert(shotAt(HITS.bomb).n === 7, 'the bomb falls in another shot'); assert(HITS.lightning > LAMP_ON && HITS.thunder > HITS.lightning && HITS.thunder - HITS.lightning < 2, 'thunder without its lightning');
+  await check('the bomb is heard falling until it lands, and thunder follows its lightning', () => {
+    assert(HITS.fall === CUTS[N.down - 1].at, 'the bomb does not land on the cut'); assert(HITS.bomb > HITS.planes[2] - 0.5 && HITS.bomb < HITS.fall - 1, 'the fall does not lead up to it'); assert(shotAt(HITS.bomb).n === N.sky, 'the bomb falls in another shot'); assert(HITS.lightning > LAMP_ON && HITS.thunder > HITS.lightning && HITS.thunder - HITS.lightning < 2, 'thunder without its lightning');
   });
 
   await check('the last picture of the film is the title screen seen by its own camera', () => {
-    const SE = Math.sin(47 * Math.PI / 180), was = { ...title }, s = SHOTS[13]; let worst = 0;
+    const SE = Math.sin(47 * Math.PI / 180), was = { ...title }, s = SHOTS[N.last]; let worst = 0;
     try { for (const [vw, vh] of [[46, 26], [18, 39], [60, 25]]) {
       Object.assign(title, { x: 2.5, y: -1.2, wide: vw }); const L = lensOf(s.frame(s.d, vw / vh), vw / vh);
       for (const [a, b] of [[0, 0], [0.9, 0.9], [-0.9, 0.9], [-0.9, -0.9], [0.9, -0.9]]) { const p = [title.x + a * vw / 2, title.y + b * vh / 2 / SE, 0], q = [0, 1, 3].map(r => L.VP[r] * p[0] + L.VP[4 + r] * p[1] + L.VP[8 + r] * p[2] + L.VP[12 + r]); worst = Math.max(worst, Math.abs(q[0] / q[2] - a), Math.abs(q[1] / q[2] - b)); }
@@ -180,21 +180,29 @@ export async function cinemaChecks(check, assert) {
   });
 
   await check('the name under the soldier fits the picture, wide and upright', () => {
-    const s = SHOTS[13], O = [0, 0, 0], RIM = 11.6 / 40; for (const asp of [2.39, 1.78, 1.33, 0.75, 0.46]) for (let u = 2.1; u < 3; u += 0.2) {
+    const s = SHOTS[N.last], O = [0, 0, 0], RIM = 11.6 / 40; for (const asp of [2.39, 1.78, 1.33, 0.75, 0.46]) for (let u = 2.1; u < 3; u += 0.2) {
       let M = null; const put = () => 0; put.on = () => 0; s.live(Object.assign((k, at, o) => { if (k === 'film.under') M = { at, o }; }, { on: () => 0 }), u, 50 + u); const L = lensOf(s.frame(u, asp), asp, O);
       for (const a of [-1, 1]) for (const b of [-1, 1]) { const y = M.o.yaw, p = [M.at[0] - Math.sin(y) * a * RIM * 0.95, M.at[1] + Math.cos(y) * a * RIM * 0.95, M.at[2] + b * RIM * 0.95], q = [0, 1, 3].map(r => L.VP[r] * p[0] + L.VP[4 + r] * p[1] + L.VP[8 + r] * p[2] + L.VP[12 + r]); assert(Math.abs(q[0] / q[2]) < 0.98 && Math.abs(q[1] / q[2]) < 0.98, `cut off at ${asp} to 1 after ${u.toFixed(1)} s`); }
     }
   });
 
   await check('no ember floats between the lens and what it is looking at', () => {
-    for (let n = 1; n <= 9; n++) for (let u = 0; u < CUTS[n - 1].d; u += 0.15) {
+    for (const n of ACTS.night) for (let u = 0; u < CUTS[n - 1].d; u += 0.15) {
       const s = SHOTS[n], f = s.frame(u, 2.39, CUTS[n - 1].at + u), far = Math.hypot(...f.focus.at.map((q, i) => q - f.eye[i])), put = (k, at, o) => { if (k !== 'film.spark.dot' || Math.max(...o.tint) < 0.4) return; const d = Math.hypot(...at.map((q, i) => q - f.eye[i])); assert(d > far * 0.5, `shot ${n} after ${u.toFixed(2)} s: a coal ${(d / far).toFixed(2)} of the way`); };
       if (n === 1) continue; put.on = () => 0; s.live(put, u, CUTS[n - 1].at + u, f);   // the star shell in shot 1 drips its own sparks
     }
   });
 
+  await check('the close-up is sharp on his eyes, before the focus goes to his friend and after it comes back', () => {
+    const s = SHOTS[N.him], at = CUTS[N.him - 1].at; for (const u of [0.4, 0.8, 3.0, 3.4, 3.9]) { const f = s.frame(u, 2.39, at + u), d = f.aim.map((q, i) => q - f.eye[i]), l = Math.hypot(...d), deep = p => p.reduce((t, q, i) => t + (q - f.eye[i]) * d[i] / l, 0); let n = 0; const put = () => 0; put.on = (k, M) => { if (k !== 'film.eye') return; n++; const off = Math.abs(deep([M[3], M[7], M[11]]) - deep(f.focus.at)); assert(off < 0.12, `after ${u} s the focus is ${off.toFixed(2)} tiles off his eyes`); }; s.live(put, u, at + u, f); assert(n === 2, 'no eyes'); }
+  });
+
+  await check('nothing stands right in front of the lens while the two of them are in the picture', () => {
+    for (const n of [N.hit, N.click, N.back]) for (let u = 0; u < CUTS[n - 1].d; u += 0.1) { const f = SHOTS[n].frame(u, 2.39, CUTS[n - 1].at + u), d = f.aim.map((q, i) => q - f.eye[i]), l = Math.hypot(...d); const put = (k, at) => { if (!/jack|match|twig|wire/.test(k)) return; const w = at.map((q, i) => q - f.eye[i]), z = w.reduce((t, q, i) => t + q * d[i] / l, 0); assert(z < -0.6 || Math.hypot(...w) > 1.4, `shot ${n} after ${u.toFixed(1)} s: ${k} is ${Math.hypot(...w).toFixed(2)} tiles from the lens`); }; put.on = () => 0; SHOTS[n].still(put); }
+  });
+
   await check('every model a shot shows, however briefly, was asked for before the shot', () => {
-    for (let n = 1; n <= 13; n++) {
+    for (let n = 1; n <= CUTS.length; n++) {
       const s = SHOTS[n], seen = us => { const K = new Set(), put = k => { K.add(k); }; put.on = k => K.add(k); for (const u of us) s.live(put, u, CUTS[n - 1].at + u, s.frame(u, 1.78, CUTS[n - 1].at + u)); return K; }, fine = []; for (let u = 0; u < s.d; u += 1 / 60) fine.push(u);
       const asked = seen(moments(s)), missed = [...seen(fine)].filter(k => !asked.has(k)); assert(!missed.length, `shot ${n} never asked for ${missed.join(', ')}`);
     }
@@ -206,10 +214,36 @@ export async function cinemaChecks(check, assert) {
   });
 
   await check('the bomb arrives nose first in the middle of the picture', () => {
-    const s = SHOTS[7], O = [0, 0, 0]; for (const asp of [2.39, 1.78, 0.46]) for (const u of [3.5, 3.7, 3.95]) {
-      let B = null; const put = (k, at, o) => { if (k === 'film.bomb') B = { at, o }; }; put.on = () => 0; const f = s.frame(u, asp, 24 + u); s.live(put, u, 24 + u, f); const L = lensOf(f, asp, O), q = [0, 1, 3].map(r => L.VP[r] * B.at[0] + L.VP[4 + r] * B.at[1] + L.VP[8 + r] * B.at[2] + L.VP[12 + r]);
+    const s = SHOTS[N.sky], O = [0, 0, 0], at = CUTS[N.sky - 1].at; for (const asp of [2.39, 1.78, 0.46]) for (const u of [3.5, 3.7, 3.95]) {
+      let B = null; const put = (k, at, o) => { if (k === 'film.bomb') B = { at, o }; }; put.on = () => 0; const f = s.frame(u, asp, at + u); s.live(put, u, at + u, f); const L = lensOf(f, asp, O), q = [0, 1, 3].map(r => L.VP[r] * B.at[0] + L.VP[4 + r] * B.at[1] + L.VP[8 + r] * B.at[2] + L.VP[12 + r]);
       assert(Math.abs(q[0] / q[2]) < 0.4 && Math.abs(q[1] / q[2]) < 0.45, `off to one side at ${asp} to 1 after ${u} s: ${(q[0] / q[2]).toFixed(2)}, ${(q[1] / q[2]).toFixed(2)}`);
     }
+  });
+
+  // everything a shot puts down at a moment, as [model, middle in tiles]
+  const props = (n, u, out = []) => { const s = SHOTS[n], put = (k, at) => { out.push([k, at]); return 0; }; put.on = (k, m) => out.push([k, [m[3], -m[7] / Math.sin(47 * Math.PI / 180), m[11] / 40]]); s.still(put, s.frame(0, 2.39)); s.live(put, u, CUTS[n - 1].at + u, s.frame(u, 2.39, CUTS[n - 1].at + u)); return out; }, has = (n, u, k) => props(n, u).some(p => p[0] === k);
+
+  await check('the friend with the red scarf is there from the line to the last picture', () => {
+    for (const n of [N.line, N.him, N.over, N.charge, N.light, N.down, ...ACTS.lamp, N.hit]) for (const u of [0.1, CUTS[n - 1].d / 2, CUTS[n - 1].d - 0.1]) assert(has(n, u, 'film.scarf'), `${CUTS[n - 1].name}: no scarf after ${u.toFixed(1)} s`);
+    for (const n of [N.hit, ...ACTS.lamp]) assert(has(n, 0.5, 'film.mate'), `${CUTS[n - 1].name}: he is not lying there`);
+  });
+
+  await check('the men stay where they stood when the lamp comes on', () => {
+    // the lamp shots happen on the game's own table, which has its middle elsewhere: whatever a shot puts down has to move there with it
+    const O = [3.5, -2.25, 0.4], f = Object.create(Film.prototype), a = f.collector([0, 0, 0]), b = f.collector(O); for (const c of [a, b]) { SHOTS[N.click].still(c.put, SHOTS[N.click].frame(0, 2.39)); SHOTS[N.click].live(c.put, 0.5, CUTS[N.click - 1].at + 0.5); }
+    const step = i => [3, 7, 11].map(k => b.list[i].m[k] - a.list[i].m[k]), first = step(a.list.findIndex(p => p.key === 'film.hero')); assert(Math.abs(first[0] - O[0]) < 1e-3, 'the hero himself did not move'); const left = new Set(); a.list.forEach((p, i) => { if (step(i).some((v, k) => Math.abs(v - first[k]) > 1e-3)) left.add(p.key); }); assert(!left.size, `left behind: ${[...left].join(', ')}`);
+  });
+
+  await check('he holds out his hand to his friend, and they do not quite reach each other', () => {
+    for (const n of [N.hit, ...ACTS.lamp]) { const [a, b] = hands(n, 0); const d = Math.hypot(...a.map((v, i) => v - b[i])) * 40; assert(d > 2 && d < 9, `${CUTS[n - 1].name}: their hands are ${d.toFixed(1)} mm apart`); }
+  });
+
+  await check('every light in the war is still on the table when the lamp comes on', () => {
+    for (const n of ACTS.lamp) assert(has(n, 0.5, 'film.torch'), `${CUTS[n - 1].name}: the searchlight is gone`); const t = props(N.click, 0.5).find(p => p[0] === 'film.torch')[1], war = SHOTS[N.light].frame(1, 2.39); assert(Math.hypot(war.cone[0] - t[0], war.cone[1] - t[1], war.cone[2] - t[2]) < 3.2, 'the searchlight shone from somewhere else');
+  });
+
+  await check('the searchlight finds the lens on the beat', () => {
+    const off = u => { const f = SHOTS[N.light].frame(u, 2.39), d = f.eye.map((v, i) => v - f.cone[i]), l = Math.hypot(...d), a = Math.hypot(...f.coneAim); return Math.acos(Math.min(1, d.reduce((s, v, i) => s + v * f.coneAim[i], 0) / l / a)) / f.cone[3]; }, hit = HITS.beam - CUTS[N.light - 1].at; assert(off(hit) < 0.35, `it misses by ${off(hit).toFixed(2)} of its width`); assert(off(0.1) > 1.2, 'it is there from the start');
   });
 
   await check('the war and the toys play one tune, in the minor and then the major', () => {
