@@ -8,7 +8,7 @@ import { createMatch } from '../sim/sim.js';
 import { spawnSquad, rebuildIndex } from '../sim/units.js';
 import { ageCost, buildingCost, openSpot, recruitCost, setWar, startAge, underFire } from '../sim/world.js';
 import { basePlane, orderPlanes } from '../sim/planes.js';
-import { AGES, BUILDINGS, ROLES, ROLE_INFO, TICK_RATE, UNIT_NAMES } from '../config.js';
+import { AGES, AIR, BUILDINGS, ROLES, ROLE_INFO, TICK_RATE, UNIT_NAMES } from '../config.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 const PLAYERS = foe => [{ name: 'Valdoria', human: true, color: 1, team: 1 }, { name: 'Kesh', color: 2, team: 2, ...foe }];
@@ -169,7 +169,7 @@ function planeSteps(t, touch) {
       region: home, beacon: () => raider && raider._m.length ? { x: raider.x, y: raider.y - 1.6 } : null,
       enter: () => { due = st.tick + 7 * TICK_RATE; }, keep: () => { if (!raider && st.tick >= due) raider = raid(st, foe, target, home); },
       done: () => !!raider && (!st.squads.includes(raider) || raider.st === 'park') },
-    { id: 'take', title: 'Take the Airfield', text: `Planes cannot take land. ${touch ? 'Tap the <b>army count</b>' : 'Press <b>Q</b>'} and ${send(touch)} <b>${F}</b>. When a town falls, the planes parked there are lost.`,
+    { id: 'take', title: 'Take the Airfield', text: `Planes cannot take land, but they can soften it up: squads near a bomb hit ${Math.round((1 - AIR.stun.hit) * 100)}% weaker for ${AIR.stun.squad} seconds. Bomb ${F} if your bomber is ready, then ${touch ? 'tap the <b>army count</b>' : 'press <b>Q</b>'} and ${send(touch)} <b>${F}</b>.`,
       region: target, highlight: count('all'), done: () => won(t) },
   ];
 }

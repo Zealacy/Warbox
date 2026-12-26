@@ -107,6 +107,7 @@ kbd { display: inline-block; min-width: 20px; text-align: center; font: 700 12px
 .prog i, .bar2 i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 45%, rgba(90, 50, 0, .35)), var(--sun); box-shadow: 1px 0 2px rgba(20, 9, 2, .6); }
 .bar2 { height: 21px; margin: 8px 0; } .bar2 i { background: linear-gradient(180deg, rgba(255, 255, 255, .5), rgba(255, 255, 255, 0) 45%, rgba(80, 10, 0, .3)), #dd5a47; }
 .bar2.gold i { background: linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 45%, rgba(90, 50, 0, .35)), var(--sun); }
+.bar2.idle i { background: linear-gradient(180deg, rgba(255, 255, 255, .35), rgba(255, 255, 255, 0) 45%, rgba(40, 30, 20, .35)), #9a9186; }
 .bar2 span { position: relative; display: block; font: 700 13px/21px var(--font); padding-left: 8px; color: #fff8ea; text-shadow: 0 1px 2px rgba(20, 9, 2, .9), 0 0 3px rgba(20, 9, 2, .7); }
 .clock-card { padding: 7px 13px 11px; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 7px; max-width: 300px; }
 .clock-card b { font: 400 20px/1 var(--head); }
@@ -176,7 +177,7 @@ kbd { display: inline-block; min-width: 20px; text-align: center; font: 700 12px
 .sqrow .cnt { font: 400 15px/1 var(--head); text-align: right; }
 .queue { display: flex; gap: 6px; margin-top: 9px; }
 .qi { position: relative; width: 34px; height: 34px; display: grid; place-items: center; border-radius: var(--r-sm); background: var(--paper); background-size: 200px; box-shadow: var(--stuck); overflow: hidden; }
-.qi i { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--green); }
+.qi i { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--green); } .queue.idle .qi i { background: #9a9186; }
 .tiny { font-size: 13px; color: var(--text-2); margin-top: 9px; }
 .tiny.howto { display: none; }   /* the hint strip says this on wide screens */
 .tiny a { color: var(--sky); font-weight: 800; }

@@ -966,7 +966,9 @@ export function updateProjectiles(state, hooks) {
     const t = p.tgt >= 0 ? state._byId.get(p.tgt) : null;
     let ix = p.tx, iy = p.ty;
     if (t && t.hp > 0) { ix = t.x; iy = t.y; }
-    if (p.b >= 0 && !t) { hooks.damageStructure(state, p.b, p.dmg * (ROLES[p.role].vsBuilding || 1), p.n); if (ROLES[p.role].ship) hooks.shelled(state, p.b, p.n); hooks.event(state, { type: 'impact', kind: p.kind, x: ix, y: iy, big: p.splash > 0 }); continue; }
+    const bomb = p.role === 'bomber';   // falls on whatever is there, walls and all
+    if (bomb && p.b >= 0) hooks.damageStructure(state, p.b, p.dmg * ROLES.bomber.vsBuilding, p.n);
+    if (p.b >= 0 && !t && !bomb) { hooks.damageStructure(state, p.b, p.dmg * (ROLES[p.role].vsBuilding || 1), p.n); if (ROLES[p.role].ship) hooks.shelled(state, p.b, p.n); hooks.event(state, { type: 'impact', kind: p.kind, x: ix, y: iy, big: p.splash > 0 }); continue; }
     if (p.splash > 0) {
       const g = state._grid, r = p.splash;
       const x0 = Math.max(0, Math.floor((ix - r) / CELL)), x1 = Math.min(g.gw - 1, Math.floor((ix + r) / CELL));
@@ -978,6 +980,7 @@ export function updateProjectiles(state, hooks) {
         if (d <= r) victims.push([o, d]);
       }
       for (const [o, d] of victims) damage(state, o, p.dmg * hitMult(state, p, o) * (1 - 0.5 * d / r), { n: p.n }, hooks);
+      if (bomb) hooks.bombed(state, p.n, ix, iy);
       hooks.event(state, { type: 'impact', kind: p.kind, x: ix, y: iy, big: true });
     } else {
       if (t && t.hp > 0) {

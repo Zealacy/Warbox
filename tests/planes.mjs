@@ -3,9 +3,10 @@ import { createMatch, step } from '../src/sim/sim.js';
 import { serialize, deserialize, checksum } from '../src/sim/state.js';
 import { validate } from '../src/sim/commands.js';
 import { spawnSquad, rebuildIndex } from '../src/sim/units.js';
-import { setWar, startAge, buildingCost, recruitCost, freeSlots } from '../src/sim/world.js';
+import { setWar, startAge, buildingCost, recruitCost, freeSlots, shaken, hooks } from '../src/sim/world.js';
 import { basePlane, isPlane, planesAt } from '../src/sim/planes.js';
-import { lookToSky, armyAgainstPlanes, airForce } from '../src/sim/ai_air.js';
+import { Game } from '../src/client/game.js';
+import { lookToSky, armyAgainstPlanes, airForce, fieldToBuild } from '../src/sim/ai_air.js';
 import { sanitize } from '../src/net/relay.js';
 import { ROLES, AIR, AIR_ORDER, FORT, TICK_RATE, UNIT_NAMES, ROLE_INFO, AGES, BUILDINGS, CAPTURE, DIFFICULTY } from '../src/config.js';
 
@@ -257,6 +258,95 @@ export async function planeChecks(check, assert) {
     return `worth lost: squad ${line.toFixed(0)}, four in a heap ${pack.toFixed(0)}, siege ${siege.toFixed(0)}, ship ${ship.toFixed(0)}; fort ${(walls * 100).toFixed(1)}%`;
   });
 
+  // Nation 1 has bombers at A, nation 2 the town B in their reach. Steps until the next bomb has come down.
+  const bombing = (seed, buildings = ['barracks'], n = 1) => {
+    const st = quiet(seed), A = town(st, 1, ['airfield']), B = nextTo(st, A, 2, buildings), bombers = Array.from({ length: n }, () => plane(st, A, 'bomber'));
+    return { st, A, B, M: at(st, B), bombers, down: () => { const t = run(st, 40, () => !st.events.some(e => e.type === 'impact' && e.kind === 'bomb')); assert(t < 40, 'no bomb came down'); } };
+  };
+  await check('a bomb on a town stops its building, recruiting and refilling for a while', () => {
+    const { st, A, B, M, bombers, down } = bombing('stun'), C = nextTo(st, B, 2, ['barracks'], 5, 30), T = AIR.stun.town * TICK_RATE;
+    st.nations[2].age = 1;   // (from the Industrial Age squads also refill away from a Barracks)
+    const thin = put(st, 2, 'line', M.cx + 0.5, M.cy + 3.2), left = R => R.queue[0].left; thin.size += 3;   // a squad short of three soldiers, out of the blast
+    for (const R of [A, B, C]) { R.queue = [{ role: 'line', left: 9000, total: 9000 }]; R.build = { kind: 'market', left: 9000, total: 9000 }; }
+    const had = thin._m.length;
+    step(st, [order(bombers, 1, M.cx, M.cy)]); thin.size = had; down(); thin.size += 3;
+    const q = left(B), b = B.build.left, other = [left(A), left(C)];
+    const twin = deserialize(serialize(st)); run(st, T / TICK_RATE - 0.5); run(twin, T / TICK_RATE - 0.5);
+    assert(left(B) === q && B.build.left === b, `the town went on with its work: ${q - left(B)} ticks of recruiting, ${b - B.build.left} of building`);
+    assert(thin._m.length === had, 'the Barracks went on filling up squads');
+    assert(left(A) < other[0] && left(C) < other[1], 'a town that was not hit stopped too');
+    assert(checksum(st) === checksum(twin) && twin.regions[B.id].queue[0].left === q, 'a save forgets that the town was bombed');
+    run(st, 3); assert(left(B) < q && B.build.left < b, 'the town never went back to work');
+    run(st, 6); assert(thin._m.length > had, 'the Barracks never went back to filling up squads');
+    return `${AIR.stun.town} s`;
+  });
+  await check('no number of bombers can keep a town shut for good', () => {
+    const { st, B, M, bombers } = bombing('shut', ['barracks'], 3); B.queue = [{ role: 'line', left: 9000, total: 9000 }]; let bombs = 0;
+    const secs = 4 * AIR.stun.every; run(st, secs, t => { for (const q of bombers) q.arm = 0; if (t % 10 === 0) st.squads.forEach(q => { if (q.st === 'park') q.order = { kind: 'sortie', gx: M.cx, gy: M.cy, attack: true, tgt: -1, fx: 0, fy: 1 }; }); bombs += st.events.filter(e => e.type === 'fire').length; });
+    const open = (9000 - B.queue[0].left) / (secs * TICK_RATE); assert(bombs > 12, `only ${bombs} bombs fell`);
+    assert(open > 0.45, `the town worked ${(open * 100).toFixed(0)}% of the time under ${bombs} bombs`);
+    return `open ${(open * 100).toFixed(0)}% of the time under ${bombs} bombs in ${secs} s`;
+  });
+  await check('a bomber sent at a town bombs the town, one sent at a squad bombs the squad', () => {
+    const { st, B, M, bombers, down } = bombing('aim', ['barracks'], 2), [p, q] = bombers, near = put(st, 2, 'line', M.cx + 2.6, M.cy);
+    for (const s of near._m) s.cd = 1e6;
+    B.queue = [{ role: 'line', left: 9000, total: 9000 }]; const whole = life(st, near.id);
+    step(st, [order([p], 1, M.cx + 0.4, M.cy - 0.3)]); down(); const l = B.queue[0].left; run(st, 1);
+    assert(B.queue[0].left === l, 'the bomb missed the town it was meant for');
+    const F = quiet('aim2'), FA = town(F, 1, ['airfield']), FM = at(F, FA), far = put(F, 2, 'line', FM.cx + 9, FM.cy), r = plane(F, FA, 'bomber'), all = life(F, far.id);
+    step(F, [order([r], 1, far.x, far.y, 'attack', far.id)]); run(F, 20);
+    assert(life(F, far.id) < all, 'the bomb missed the squad it was meant for');
+    assert(whole > 0 && q.st === 'park', 'a bomber nobody sent took off');
+  });
+  await check('pointing planes at a town means the town, even with a squad\'s flag in front of it', () => {
+    const { st, B, M, bombers } = bombing('point', ['barracks'], 1), near = put(st, 2, 'line', M.cx, M.cy + 3), own = put(st, 1, 'line', M.cx, M.cy + 8), { targetAt, regionAt, mine, only, mySquad } = Game.prototype, sent = []; step(st, null);
+    // a screen of 20 pixels a tile, where the squad's flag stands over the town
+    const renderer = { ppt: 20, toWorld: (x, y) => [x / 20, y / 20], toScreen: (x, y) => [x * 20, y * 20] }, game = { state: st, me: 1, renderer, targetAt, regionAt, mine, only, mySquad, planeAt: () => null, squadAt: () => near.id, send: c => sent.push(c), ui: { selected: new Set() } };
+    const aim = (squads, x, y) => { game.ui.selected = new Set(squads.map(q => q.id)); Game.prototype.orderAt.call(game, x * 20, y * 20, 'attack'); return sent.pop(); };
+    const c = aim(bombers, M.cx + 0.5, M.cy - 0.4); assert(c.target === undefined && Math.hypot(c.x - M.cx, c.y - M.cy) < 1, `the bomber was sent at ${c.target === near.id ? 'the squad' : 'something else'}`);
+    assert(aim(bombers, M.cx, M.cy + 3).target === near.id, 'a squad away from the town could not be picked');
+    B.owner = 1; assert(aim(bombers, M.cx, M.cy).target === near.id, 'a town of our own kept a squad from being picked'); B.owner = 2; assert(aim([own], M.cx, M.cy).target === undefined, 'soldiers were sent at a target');
+  });
+  await check('bombed squads hit weaker for a while, and still shoot at planes as well as ever', () => {
+    // the damage in each shot of a Ranged squad facing an enemy it can reach, before and after a bomb
+    const { st, M, bombers, down } = bombing('shaken', ['barracks'], 2), guns = put(st, 2, 'ranged', M.cx, M.cy - 5), foe = put(st, 1, 'line', M.cx, M.cy);
+    const shots = secs => { const seen = new Set(), at = { ground: [], up: [] }; run(st, secs, () => { for (const s of foe._m) { s.hp = s.mhp; s.cd = 1e6; } for (const p of st.projectiles) if (p.n === 2 && !seen.has(p.id)) { seen.add(p.id); at[p.flak ? 'up' : 'ground'].push(p.dmg); } }); return at; };
+    const mean = l => l.reduce((a, x) => a + x, 0) / l.length, before = mean(shots(4).ground);
+    step(st, [order([bombers[0]], 1, guns.x, guns.y, 'attack', guns.id)]); down();
+    const T = AIR.stun.squad, during = shots(T - 0.3), after = (shots(1), shots(4));
+    assert(before > 0 && during.ground.length && after.ground.length, 'nobody fired');
+    assert(Math.abs(mean(during.ground) / before - AIR.stun.hit) < 0.02, `a bombed squad hits ${(mean(during.ground) / before).toFixed(2)} times as hard, not ${AIR.stun.hit}`);
+    assert(Math.abs(mean(after.ground) / before - 1) < 0.02, 'the squad never recovered');
+    const up = during.up; for (const d of up) assert(Math.abs(d - bombers[0]._m[0].mhp * AIR.flak.ranged.hit) < 1e-6, 'a bombed squad hits planes weaker');
+    // and hand to hand: what one blow takes off, bombed and not
+    const blow = shaken => {
+      const { st, M, bombers, down } = bombing('blow'), a = put(st, 2, 'line', M.cx, M.cy - 5), b = put(st, 1, 'line', M.cx, M.cy - 4); let hurt = 0, blows = 0;
+      if (shaken) { step(st, [order(bombers, 1, a.x, a.y, 'attack', a.id)]); down(); }
+      for (const s of b._m) s.hp = s.mhp;
+      run(st, T - 0.3, () => { blows += st.events.filter(e => e.type === 'melee' && e.n === 2).length; for (const s of b._m) { hurt += s.mhp - s.hp; s.hp = s.mhp; s.cd = 1e6; } });
+      assert(blows > 5, 'nobody struck'); return hurt / blows;
+    };
+    const r = blow(true) / blow(false); assert(Math.abs(r - AIR.stun.hit) < 0.08, `a bombed Line squad hits ${r.toFixed(2)} times as hard, not ${AIR.stun.hit}`);
+    return `${Math.round((1 - AIR.stun.hit) * 100)}% weaker for ${T} s`;
+  });
+
+  await check('only the first bomb on a battle shakes anyone; troops further off can still be surprised', () => {
+    const { st, M } = bombing('guard', []), at = d => put(st, 2, 'line', M.cx + d, M.cy), G = AIR.stun.guard, a = at(-G), b = at(0), far = at(G + 5); step(st, null);   // a and b in one battle, out of reach of the same bomb
+    const drop = q => { const s = q._m[0]; hooks.bombed(st, 1, s.x, s.y); }, now = () => [a, b, far].map(q => shaken(st, q)).join();
+    drop(a); assert(now() === 'true,false,false', `after the first bomb: ${now()}`);
+    drop(b); assert(now() === 'true,false,false', `a second bomb on the same battle shook more: ${now()}`);
+    drop(far); assert(now() === 'true,false,true', `a bomb on troops ${G + 5} tiles further off shook nobody: ${now()}`);
+    st.tick += AIR.stun.every * TICK_RATE; drop(b); assert(now() === 'false,true,false', `${AIR.stun.every} seconds later: ${now()}`);
+  });
+  await check('no number of bombers can keep a squad shaken for good', () => {
+    const { st, M, bombers } = bombing('dazed', [], 3), sq = put(st, 2, 'line', M.cx, M.cy - 4), secs = 4 * AIR.stun.every; let bombs = 0, shook = 0;
+    run(st, secs, t => {
+      for (const q of bombers) { q.arm = 0; if (t % 10 === 0 && q.st === 'park') q.order = { kind: 'sortie', gx: sq.x, gy: sq.y, attack: true, tgt: sq.id, fx: 0, fy: 1 }; }
+      for (const s of sq._m) { s.hp = s.mhp; s.cd = 1e6; } bombs += st.events.filter(e => e.type === 'impact' && e.kind === 'bomb').length; if (shaken(st, sq)) shook++;
+    });
+    const part = shook / (secs * TICK_RATE); assert(bombs > 12, `only ${bombs} bombs fell`); assert(shook > 0 && part < 0.55, `the squad was shaken ${(part * 100).toFixed(0)}% of the time under ${bombs} bombs`);
+    return `shaken ${(part * 100).toFixed(0)}% of the time under ${bombs} bombs in ${secs} s`;
+  });
   await check('planes whose Airfield falls land at another with room, or crash', () => {
     const st = quiet('lost'), A = town(st, 1, ['airfield']), a = at(st, A), C = nextTo(st, A, 1, ['airfield']), B = nextTo(st, A, 2), b = at(st, B);
     plane(st, C, 'bomber'); plane(st, C, 'bomber');   // room for one more
@@ -351,8 +441,8 @@ export async function planeChecks(check, assert) {
       setWar(st, 1, 2, true); rebuildIndex(st);
       const got = watch(st, 240, 2);
       assert(got.fighter, `the ${d} AI built no fighters against three enemy planes`);
-      const share = foes => { const want = { line: 0.3, ranged: 0.3, shock: 0.25, siege: 0.15 }; armyAgainstPlanes({ sky: { foes: Array(foes), bombers: foes } }, DIFFICULTY[d], want); return want.ranged / (want.line + want.ranged + want.shock + want.siege); };
-      assert(share(3) > share(0) * 1.2 && share(9) > share(3), `the ${d} AI wants no more Ranged squads against planes`);
+      const share = foes => { const want = { line: 0.3, ranged: 0.3, shock: 0.25, siege: 0.15 }; armyAgainstPlanes({ sky: { foes: Array(foes), bombers: foes } }, want); return want.ranged / (want.line + want.ranged + want.shock + want.siege); };
+      assert(share(3) > share(0) * 1.2 && share(6) > share(3) * 1.1 && share(12) > share(6) * 1.1, `the ${d} AI does not want more Ranged squads the more planes it faces`);
       out.push(got.fighter);
     }
     return `${out.join(', ')} fighters`;
@@ -368,5 +458,40 @@ export async function planeChecks(check, assert) {
     for (let k = 0; k < 10; k++) put(st, 2, 'ranged', guns.x + (k % 5) - 2, guns.y + (k > 4 ? 1.2 : -1.2));
     step(st, null);
     assert(aim() !== guns.id, 'one bomber was sent into ten Ranged squads');
+  });
+  await check('AI bombers stop towns that are busy, and hit the troops that are fighting first', () => {
+    const { st, A, B, M, bombers } = bombing('busy', ['barracks'], 3), N = st.nations[1]; N.human = false; N.ai = { personality: 'warlord', difficulty: 'hard' };
+    const think = () => { for (const q of bombers) Object.assign(q, { st: 'park', arm: 0, up: 0, shot: false, order: { kind: 'idle' } }); airForce(st, N, {}, { ...DIFFICULTY.hard, counterSkill: 1 }, { sky: lookToSky(st, N, { own: [A] }), threats: [], own: [A] }); return bombers.filter(q => q.order.kind === 'sortie').map(q => q.order); };
+    const at = o => o.tgt >= 0 ? 'squad' : Math.hypot(o.gx - M.cx, o.gy - M.cy) < 1 ? 'town' : 'nowhere';
+    step(st, null);
+    assert(!think().length, 'bombers were sent at a town that was doing nothing');
+    B.queue = [{ role: 'shock', left: 200, total: 220 }, { role: 'shock', left: 220, total: 220 }];
+    const go = think(); assert(go.length === 1 && at(go[0]) === 'town', `${go.length} bombers went for the busy town, not one`);
+    B.bomb = st.tick - (AIR.stun.town + 2) * TICK_RATE; assert(!think().length, 'a bomber was sent at a town that cannot be stopped again yet'); B.bomb = undefined; B.queue = [];
+    // two squads alike, one of them in a fight
+    const calm = put(st, 2, 'line', M.cx + 1, M.cy + 4), busy = put(st, 2, 'line', M.cx - 6, M.cy + 4); busy.st = 'fight'; step(st, null); busy.st = 'fight'; calm.st = 'idle';
+    const o = think(); assert(o.length && o[0].tgt === busy.id, 'the bombers left the squad that was fighting');
+  });
+  await check('AI bombers spread their bombs over a battle', () => {
+    const { st, A, M, bombers } = bombing('busy', [], 3), N = st.nations[1]; N.human = false; N.ai = { personality: 'warlord', difficulty: 'hard' };
+    // three pairs of squads in a fight, further apart than a bomb shakes
+    const all = [-7, 0, 7].flatMap(d => [0, 0.6].map(e => put(st, 2, 'line', M.cx + d, M.cy + 3 + e))); step(st, null); for (const q of all) q.st = 'fight';
+    airForce(st, N, {}, { ...DIFFICULTY.hard, counterSkill: 1 }, { sky: lookToSky(st, N, { own: [A] }), threats: [], own: [A] });
+    const spots = new Set(bombers.filter(q => q.order.kind === 'sortie').map(q => Math.round((q.order.gx - M.cx) / 7)));
+    assert(spots.size === 3, `three bombers went for ${spots.size} of the three groups`);
+  });
+  await check('the AI follows the front with its planes', () => {
+    // its only Airfield is out of reach of the town it wants, and it holds land that is not
+    const st = quiet('follow', { size: 'large' }), N = st.nations[1], m = st.map; N.human = false; N.ai = { personality: 'warlord', difficulty: 'normal' };
+    const d = (a, b) => Math.hypot(at(st, a).cx - at(st, b).cx, at(st, a).cy - at(st, b).cy), free = st.regions.filter(R => R.owner === 0 && m.starts.every(s => d(R, st.regions[s]) > 9));
+    const [A, B, T] = free.flatMap(A => free.flatMap(B => free.filter(T => d(A, T) > AIR.range[2] + 4 && d(B, T) > 7 && d(B, T) < 13).map(T => [A, B, T])))[0]; A.owner = B.owner = 1; T.owner = 2; A.buildings = ['airfield'];
+    for (const R of free.filter(R => R.owner === 0).slice(0, 6)) R.owner = 1;
+    const q = [plane(st, A, 'bomber'), plane(st, A, 'bomber'), plane(st, A, 'bomber')]; step(st, null);
+    const view = () => { const own = st.regions.filter(R => R.owner === 1), ctx = { own, frontier: [], threats: [] }; ctx.sky = lookToSky(st, N, ctx); return ctx; };
+    const want = near => fieldToBuild(st, N, { airFrom: -1e6 }, DIFFICULTY.normal, view(), 200, near), R = want(at(st, T));
+    assert(R && d(R, T) < AIR.range[2] - 2, 'no second Airfield was wanted near the front');
+    assert(!want({ cx: at(st, A).cx + 6, cy: at(st, A).cy }), 'a second Airfield was wanted with the front in reach of the first');
+    B.buildings = ['airfield']; airForce(st, N, { target: T.id }, DIFFICULTY.normal, view()); step(st, null);
+    assert(q.every(q => q.home === B.id), `${q.filter(q => q.home === B.id).length} of 3 bombers moved to the Airfield near the front`);
   });
 }

@@ -2,6 +2,20 @@
 
 Each version is numbered by how much it changes the game for players: small updates raise the third number (2.2.1), larger ones the second (2.3). The first number changes only for a new edition of the game.
 
+## Warbox 2.22: bombs that open the way (December 2026)
+
+Until now a bomb did some damage and nothing else, and a side with planes did no better than a side without. Bombs now do two more things.
+
+A bomb on a town stops all work there for 10 seconds: no building, no recruiting and no refilling of squads. A badge with a crossed-out hammer hangs over the town, and its ring runs down until work starts again. To bomb a town, select your planes and right-click or tap it.
+
+Squads near a bomb are shaken and hit 70% weaker for 10 seconds, so have your troops ready to charge. Their flags hang crooked with stars around them, and on the toy board the soldiers rock on their bases. They still shoot at planes as well as ever.
+
+A pile of bombers is not the answer. A town can be stopped only once every 20 seconds. After the first bomb on a battle everyone there is on guard for 20 seconds, so more bombs do damage but shake nobody.
+
+The AI plays by this too. It bombs towns that are busy, spreads its bombers over a battle, builds a new Airfield when the front has moved out of reach, and answers a lot of planes with a lot more Ranged squads.
+
+Sending planes at an enemy town now means the town, even when an enemy flag hangs in front of it. The last step of the Planes lesson shows the bomb before the charge.
+
 ## Warbox 2.21: a new cut of the opening film (December 2026)
 
 The film is now about two soldiers. The frightened one from before has a friend in a red scarf, who looks back at him before they go over the top. They run side by side into a searchlight. A bomb throws the friend down, our man turns round for him, and the last shell bursts while he is holding out his hand. That is how the lamp finds them.

@@ -3,6 +3,7 @@
 // forts, markets, workshops, harbours, farms, lumber mills, bandit camps and building sites. Every model is drawn once into a cached canvas.
 import { NATION_COLORS, TOWN_SPOTS } from '../config.js';
 import { offStrip } from './flight.js';
+import { halted } from '../sim/world.js';
 import { INK, rgba, shade } from './palette.js';
 import { PX, MAT, Toy, hull } from './toy.js';
 
@@ -734,7 +735,7 @@ export function drawTown(g, r, state, R, M, ppt, time) {
     put(sprites.get('house', owner > 0 ? color : 0, age, (i + M.id) % 3), hx * 0.9, hy * 0.9 + 0.1, 0.78);
   }
   if (!drawn) main();
-  if (R.build) bar(g, r, M.cx, M.cy - 1.6, 1 - R.build.left / R.build.total, '#e2bb62');
+  if (R.build) bar(g, r, M.cx, M.cy - 1.6, 1 - R.build.left / R.build.total, halted(state, R) ? '#9a9186' : '#e2bb62');
   if (R.claim) {
     put(sprites.get('scaffold', 0, 0), 0.9, 0.2, 0.6);
     bar(g, r, M.cx, M.cy - 1.4, 1 - R.claim.left / R.claim.total, NATION_COLORS[r.colorOf[R.claim.by] ?? 0].light);

@@ -1,7 +1,7 @@
 // Every balance number in Warbox lives here.
 // Times are in seconds and rates are per second unless a name says otherwise; the simulation converts to ticks.
 
-export const VERSION = '2.21';          // the same as in package.json; players in an online room must all have the same one
+export const VERSION = '2.22';          // the same as in package.json; players in an online room must all have the same one
 export const TICK_RATE = 20;            // simulation steps per second
 export const DT = 1 / TICK_RATE;
 
@@ -131,7 +131,7 @@ export const ROLE_INFO = {
   patrol:  { name: 'Patrol ship', key: '5', strong: 'troop boats and Gunships', weak: 'Ranged on the shore and forts', blurb: 'Fast. Hunts at sea and blockades harbours.' },
   gunship: { name: 'Gunship', key: '6', strong: 'towns, walls and troops near the coast', weak: 'Patrol ships and Siege', blurb: 'Slow. Shells the shore from out at sea.' },
   fighter: { name: 'Fighter', key: '7', strong: 'planes', weak: 'Ranged, forts and patrol ships', blurb: 'Hits only planes. Takes off by itself when enemy planes come near its Airfield.' },
-  bomber:  { name: 'Bomber', key: '8', strong: 'Siege, ships and packed troops', weak: 'Fighters, Ranged, forts and patrol ships', blurb: 'Drops one bomb, then flies home to rearm.' },
+  bomber:  { name: 'Bomber', key: '8', strong: 'Siege, ships and packed troops', weak: 'Fighters, Ranged, forts and patrol ships', blurb: 'Drops one bomb, then flies home to rearm. Squads near the bomb hit weaker for a while, and a bombed town stops all work.' },
 };
 
 export const RECRUIT = {
@@ -189,6 +189,11 @@ export const AIR = {
   seek: 4,               // a bomber sent to a place looks this far around it for something to hit
   drop: 0.7,             // seconds a bomb takes to come down
   scramble: 13,          // parked fighters take off against enemy planes this close to their Airfield
+  // What a bomb does besides its damage. For `town` seconds the town it falls on builds nothing, recruits nobody and fills up
+  // no squads. For `squad` seconds the squads within `reach` tiles deal `hit` times their damage on the ground. The same
+  // town can't be stopped twice in `every` seconds, and the bomb puts all squads within `guard` tiles on their guard for as
+  // long: no other bomb shakes them. So a few bombers are worth having, and many more add little.
+  stun: { town: 10, every: 20, squad: 10, hit: 0.3, reach: 4, guard: 8 },
   // What shoots at planes, and the share of a plane's full health each hit takes. The same in every age, so Archers are as
   // good against a jet as a Fire Team is; a jet is only quicker out of their reach. Towers shoot as far as at anything else.
   flak: { ranged: { range: 6.5, hit: 0.009 }, tower: { hit: 0.08 }, patrol: { range: 6.5, hit: 0.09 } },
@@ -395,11 +400,13 @@ export const AI_AIR = {
   share: 0.2,            // part of what its forces cost that goes into planes, at war
   peace: 0.08,           // the same with nobody to fight
   answer: 0.6,           // fighters wanted for each enemy plane
-  ranged: 0.03, most: 0.22,   // more Ranged squads wanted for each enemy plane, up to this much of the army
+  ranged: 0.05, most: 0.6,   // more Ranged squads wanted for each enemy plane, up to this much of the army
   siege: 0.5,            // Siege wanted against enemy bombers, as a share of what it would want otherwise
   fit: 0.7,              // planes below this share of their health stay on the ground
   worth: 28,             // what a bomb should destroy, at least, in gold and wood at Medieval prices
   battle: 1.5,           // how much more it cares about an enemy squad that is fighting
+  blow: 0.045,           // what a point of damage is worth that a bombed squad doesn't deal, in gold
+  halt: 0.5,             // what stopping a town is worth, as a share of the price of the work that stops
   risk: 0.9,             // the share of its health a plane may expect to lose on the way there and back
 };
 export const DIPLOMACY = { truce: 120, minWar: 60, declareChance: 0.35 };   // seconds of truce after peace; seconds before peace talks

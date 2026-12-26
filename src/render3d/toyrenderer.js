@@ -22,6 +22,8 @@ import { drawFallen, pose } from './motion.js';
 import { fly, happen, shots } from './effects.js';
 import { beacon, blockades, box, flags, labels, marker, strips, ways } from './overlay.js';
 import { planeMarks, reach, threads } from '../render/skymarks.js';
+import { stops } from '../render/bombmarks.js';
+import { shaken } from '../sim/world.js';
 
 const { sin, cos, sqrt, max, min, abs, PI } = Math;
 const MM = 1 / 40;                          // tiles per millimetre
@@ -270,11 +272,11 @@ export class ToyRenderer extends Renderer {
     shots(this, state, alpha, seen);
     this.live = state._byId; const rings = [];
     for (const sq of state.squads) {
-      if (sq.air) continue; const tint = this.tintOf(sq.n), sel = ui.selected && ui.selected.has(sq.id), N = state.nations && state.nations[sq.n], age = N ? N.age : 0, role = sq.role, keys = this.castOf(role, age), kind = isBuilt(role, age) ? 2 : role === 'shock' ? 1 : 0; sq._age = age;
+      if (sq.air) continue; const tint = this.tintOf(sq.n), sel = ui.selected && ui.selected.has(sq.id), N = state.nations && state.nations[sq.n], age = N ? N.age : 0, role = sq.role, keys = this.castOf(role, age), kind = isBuilt(role, age) ? 2 : role === 'shock' ? 1 : 0, dazed = kind < 2 && shaken(state, sq) ? 0.13 : 0; sq._age = age;
       for (const s of sq._m) {
         if (s.ab || sq.ship) continue; const x = s.px + (s.x - s.px) * alpha, y = s.py + (s.y - s.py) * alpha; if (!seen(x, y)) continue;
         const p = pose(this, s, sq, x, y, dt, kind), lift = this.rise(x, y); p.z = p.z === undefined ? lift : p.z + (lift - p.z) * min(1, dt * 12); p.key = keys[s.id % 3];
-        const roll = p.out, tip = kind === 2 ? p.pitch : p.lean, worn = min(3, Math.floor((1 - s.hp / s.mhp) * 4)); this.put(p.key, x, y, p.z + p.up + abs(sin(tip)) * (kind ? 19 : 9) + abs(sin(roll)) * (kind ? 11 : 10.5), p.yaw, tip, roll, 1, tint, worn + (s.id * 0.3719) % 1 * 0.99, p.wheel, p.turret, p.kick); if (sel) rings.push([x, y, p.yaw, role === 'line' || role === 'ranged' ? 1 : role === 'shock' ? 1.6 : 2.1]);
+        const roll = p.out + dazed * sin(T * 8 + s.id * 1.7), tip = kind === 2 ? p.pitch : p.lean, worn = min(3, Math.floor((1 - s.hp / s.mhp) * 4)); this.put(p.key, x, y, p.z + p.up + abs(sin(tip)) * (kind ? 19 : 9) + abs(sin(roll)) * (kind ? 11 : 10.5), p.yaw, tip, roll, 1, tint, worn + (s.id * 0.3719) % 1 * 0.99, p.wheel, p.turret, p.kick); if (sel) rings.push([x, y, p.yaw, role === 'line' || role === 'ranged' ? 1 : role === 'shock' ? 1.6 : 2.1]);
       }
     }
     fleet(this, state, alpha, dt, seen, ui.selected, rings); sky(this, state, alpha, dt, seen, ui.selected, rings); drawFallen(this, seen); for (const v of this.waves) { const u = (T - v.t0) / 0.9; if (u < 0.88) rings.push([v.x, v.y, 0, (0.8 + 5.4 * (1 - (1 - u) ** 2)) * v.big, v.tint.map(c => c * 1.5), undefined, 0, 0.9 * (1 - u) ** 1.5]); }
@@ -366,7 +368,7 @@ export class ToyRenderer extends Renderer {
   marks(state, alpha, ui, jx = 0, jy = 0) {
     const g = this.g; g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, this.w, this.h); g.globalAlpha = 1; g.translate(jx, jy);
     reach(g, this, state, ui); ways(g, this, state, alpha, ui); threads(g, this); strips(g, this, state); this.fx.draw(g, { ppt: this.ppt, w: this.w, h: this.h, toScreen: (x, y) => this.toScreen(x, y) }, this.fx.air, this.sprites);
-    flags(g, this, state, alpha, ui); planeMarks(g, this, state, alpha, ui); blockades(g, this, state); labels(g, this, state, ui); marker(g, this, ui); beacon(g, this, ui); box(g, ui);
+    flags(g, this, state, alpha, ui); planeMarks(g, this, state, alpha, ui); blockades(g, this, state); stops(g, this, state, true); labels(g, this, state, ui); marker(g, this, ui); beacon(g, this, ui); box(g, ui);
   }
   tallOf(state, sq) { return tallShip(state, sq); }
 }

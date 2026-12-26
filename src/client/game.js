@@ -114,11 +114,16 @@ export class Game {
     return m.region[yi * m.w + xi];
   }
   // What warships and planes can be sent at, at a point on screen: an enemy squad, ship or (for planes) plane in the air,
-  // or for warships a boat of ours waiting to sail or at sea.
+  // or for warships a boat of ours waiting to sail or at sea. Planes pointed at the middle of an enemy town get the town,
+  // even when a squad's flag hangs in front of it.
   targetAt(x, y) {
     const ships = this.mine('ship').length, planes = this.mine('air').length; if (!ships && !planes) return null;
     const foe = n => hostile(this.state, this.me, n), up = planes && this.planeAt(x, y, o => o.st !== 'park' && foe(o.n));
     if (up) return { q: up, mode: 'attack' };
+    if (this.only('air')) {
+      const [wx, wy] = this.renderer.toWorld(x, y), T = this.state.regions[this.regionAt(x, y)], M = T && T.owner > 0 && foe(T.owner) && this.state.map.regions[T.id];
+      if (M && (M.cx - wx) ** 2 + (M.cy - wy) ** 2 < 1) return { q: { x: M.cx, y: M.cy }, mode: 'attack' };
+    }
     const id = this.squadAt(x, y), q = id === null ? null : this.state._sq.get(id);
     if (!q || q.air) return null;
     if (foe(q.n)) return { q, mode: 'attack' };
@@ -176,7 +181,7 @@ export class Game {
       return;
     }
     const [wx, wy] = this.renderer.toWorld(x, y), on = mode === 'attack' ? this.targetAt(x, y) : null;
-    this.send({ type: 'order', squads: [...this.ui.selected], x: +wx.toFixed(2), y: +wy.toFixed(2), mode: on ? on.mode : mode, ...(on ? { target: on.q.id } : {}) });
+    this.send({ type: 'order', squads: [...this.ui.selected], x: +wx.toFixed(2), y: +wy.toFixed(2), mode: on ? on.mode : mode, ...(on && on.q.id !== undefined ? { target: on.q.id } : {}) });
     this.ui.marker = { x: on ? on.q.x : wx, y: on ? on.q.y : wy, t: this.renderer.time, col: on ? (on.mode === 'escort' ? '#8ee0a8' : '#ff7a62') : mode === 'move' ? '#9fd3ff' : '#ffd24a' };
     this.audio && this.audio.ui('order');
   }

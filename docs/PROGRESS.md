@@ -312,6 +312,20 @@ orders after six minutes of AI play (4 seeds on each map type, 5 targets each) f
 - [x] `npm test` adds 9 checks, 114 in all
 - [ ] Watched by a new player: not tested
 
+## Warbox 2.22 (bombs that open the way)
+- [x] The owner's go-ahead for two of four ideas for planes: bombed towns stop work, bombed squads hit weaker. The aim: planes and troops together beat an equal side without planes, and planes alone still lose
+- [x] A bomb stops a town for 10 seconds, at most once every 20 (`AIR.stun`, `hooks.bombed`, `halted`). A bomber can be sent at any enemy town, not only one with walls
+- [x] Squads within 4 tiles of a bomb hit 70% weaker for 10 seconds. The first bomb puts everyone within 8 tiles on guard for 20 seconds, so more bombs there shake nobody
+- [x] The AI counts both effects when it picks a target, sends its bombers one by one so they spread over a battle, builds a new Airfield when the front leaves the old ones behind, and answers many planes with many more Ranged squads
+- [x] On both boards: a crossed-out hammer with a ring that runs down over a stopped town, crooked flags and stars over shaken squads. In words: region and squad panels, the Bomber card, the age card, How to play, the Planes lesson
+- [x] Played with real clicks and taps. That found a fault: sending a bomber at a town from a phone sent it at the militia whose flag hangs over the town. Planes sent at a town now go for the town, with a check
+- [x] Tried and left out because the matches did not change: charging sooner when a bomber is ready (the AI already attacks in 95% of its decisions), dropping the bomb just before the armies meet, spending more on planes, waiting for a bigger army first
+- [x] Duels of 640 matches: troops with planes win 52% against an equal side that answers planes with Ranged squads (46% in 2.21), and 63% of 256 against one that ignores them (51% in 2.21). All it can into planes wins 42% against no planes and 40% against a mix. Four-AI matches are as long as before
+- [x] AI time a tick with eight Hard AIs: Large 2.1 to 2.4 ms, Huge 4.2 to 4.5 ms
+- [x] `npm test` adds 10 checks, 131 in all
+- [ ] Troops with planes do not clearly beat an opponent that answers well; they are level with it
+- [ ] Ideas 3 and 4 (fighters that help on the ground, weaker anti-aircraft fire from Archers): not started, the owner decides
+
 ## Warbox 2.21 (a new cut of the opening film)
 - [x] The owner asked for more drama and better graphics in the film. A second soldier in a red scarf gives the story something to lose; two new shots (searchlight, bomb) and the other 13 filmed again (`src/cinema/shots.js`)
 - [x] New in the picture: mirrors in wet ground, lit and shaded smoke, beams in mist, a burning sky with smoke in front of it, better helmets, faces and hands, muzzle fire

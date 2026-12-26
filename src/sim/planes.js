@@ -53,6 +53,11 @@ function fieldAt(state, n, x, y) {
   for (const R of state.regions) if (R.owner === n && R.buildings.includes(FIELD) && dist({ x, y }, state.map.regions[R.id].cx, state.map.regions[R.id].cy) < 2.5) return R;
   return null;
 }
+// The enemy town within r of (x, y), as a target for a bomb, or null.
+function townAt(state, n, x, y, r) {
+  for (const R of state.regions) { const c = middle(state, R.id); if (R.owner > 0 && hostile(state, n, R.owner) && dist(c, x, y) < r) return { ...c, region: R.id }; }
+  return null;
+}
 const mark = (state, target) => { const q = target >= 0 ? state._sq.get(target) : null; return q && q._m.length ? q : null; };
 
 // Why these planes cannot carry out an order, or null when at least one can.
@@ -183,34 +188,33 @@ function fly(state, sq, x, y) {
 }
 const done = (sq, spent) => { sq.shot = sq.shot || spent; sq.order = rest(sq); sq.st = 'back'; };
 
-// A bomber: over its target, one bomb, home. Nothing left to hit there: home with the bomb still on board.
+// A bomber: over its target (a squad, or the town it was sent to), one bomb, home. Nothing left to hit there: home with
+// the bomb still on board.
 function raid(state, sq, s, hooks) {
   const o = sq.order;
-  let q = mark(state, o.tgt), wall = null;
+  let q = mark(state, o.tgt), town = null;
   if (q && (!hostile(state, sq.n, q.n) || q.air || !canReach(state, sq, q.x, q.y))) q = null;
   if (!q) {
     o.tgt = -1;
     const near = dist(sq, o.gx, o.gy);
-    if (near < AIR.seek) {   // close enough to see what is there
+    town = townAt(state, sq.n, o.gx, o.gy, 2.5);
+    if (!town && near < AIR.seek) {   // close enough to see what is there
       let bd = AIR.seek;
       for (const t of state.squads) {
         if (t.air || !t._m.length || !hostile(state, sq.n, t.n)) continue;
         const d = dist(t, o.gx, o.gy); if (d < bd) { bd = d; q = t; }
       }
       if (q) o.tgt = q.id;
-      else {
-        for (const R of state.regions) if (R.hp > 0 && R.owner > 0 && hostile(state, sq.n, R.owner) && dist(middle(state, R.id), o.gx, o.gy) < 2.5) wall = { ...middle(state, R.id), region: R.id };
-        if (!wall && near < 1) { done(sq, false); return; }
-      }
+      else if (!(town = townAt(state, sq.n, o.gx, o.gy, AIR.seek)) && near < 1) { done(sq, false); return; }
     }
   }
   if (q) { o.gx = q.x; o.gy = q.y; }
-  const at = q ? heart(q) : wall || { x: o.gx, y: o.gy }, dx = at.x - sq.x, dy = at.y - sq.y, d = Math.sqrt(dx * dx + dy * dy);
+  const at = q ? heart(q) : town || { x: o.gx, y: o.gy }, dx = at.x - sq.x, dy = at.y - sq.y, d = Math.sqrt(dx * dx + dy * dy);
   // (the bomb falls ahead of the plane, so it lets go a little short of its target)
-  if ((q || wall) && (d < speedOf(state, sq) * AIR.drop * TICK_RATE * 0.5 + 0.3 || (d < 3 && dx * sq.fx + dy * sq.fy < 0))) {
+  if ((q || town) && (d < speedOf(state, sq) * AIR.drop * TICK_RATE * 0.5 + 0.3 || (d < 3 && dx * sq.fx + dy * sq.fy < 0))) {
     const age = nationAge(state, sq.n), afloat = q && (q.ship || q.ab);
     state.projectiles.push({ id: state.nextId++, kind: PROJECTILE_BY_AGE.bomber[age], n: sq.n, role: 'bomber', x0: sq.x, y0: sq.y, tx: at.x, ty: at.y, t: 0, dur: Math.round(AIR.drop * TICK_RATE),
-      tgt: afloat ? q._m[0].id : -1, b: q ? -1 : wall.region, dmg: ROLES.bomber.dmg * statMult(state, sq.n), splash: ROLES.bomber.splash });
+      tgt: afloat ? q._m[0].id : -1, b: q ? -1 : town.region, dmg: ROLES.bomber.dmg * statMult(state, sq.n), splash: ROLES.bomber.splash });
     hooks.event(state, { type: 'fire', n: sq.n, role: 'bomber', kind: 'bomb', x: sq.x, y: sq.y, tx: at.x, ty: at.y, age });
     s.atk = 6; sq.hitT = state.tick;
     done(sq, true);

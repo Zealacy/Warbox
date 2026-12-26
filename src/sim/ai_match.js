@@ -291,7 +291,7 @@ function chooseRole(state, N, ai, D, P, ctx) {
   const hasWorkshop = state.regions.some(R => R.owner === N.id && hasB(R, 'workshop'));
   const forts = state.regions.some(R => R.owner > 0 && R.owner !== N.id && hostile(state, N.id, R.owner) && R.hp > 0);
   if (forts) want.siege += 0.12;
-  armyAgainstPlanes(ctx, D, want);
+  armyAgainstPlanes(ctx, want);
   if (ctx.sea.raiders.length) { want.siege += 0.15; want.ranged += 0.1; }   // guns and archers to drive ships off
   if (!hasWorkshop) want.siege = 0;
   const total = mine.line + mine.ranged + mine.shock + mine.siege || 1;

@@ -20,7 +20,7 @@ export function ageChanges(age) {
   if (changed('boatLoad')) out.push({ icon: 'harbour', short: 'Bigger, faster boats',
     long: `Boats sail ${more(BOATS.speed[a], BOATS.speed[b])} faster and board and land in ${less(P.boatLoad[a], P.boatLoad[b])} less time.` });
   if (a === AIR.age) out.push({ icon: 'fighter', short: 'Airfields and planes',
-    long: `You can build Airfields, which hold ${AIR.perField} planes each. Fighters bring down enemy planes, and Bombers hit siege units, ships and packed troops up to ${AIR.range[a]} tiles away. Ranged squads, forts and patrol ships can shoot planes down.` });
+    long: `You can build Airfields, which hold ${AIR.perField} planes each. Fighters bring down enemy planes, and Bombers hit siege units, ships and packed troops up to ${AIR.range[a]} tiles away. Squads near a bomb hit ${Math.round((1 - AIR.stun.hit) * 100)}% weaker for ${AIR.stun.squad} seconds, and a bombed town stops building and recruiting for ${AIR.stun.town}. Ranged squads, forts and patrol ships can shoot planes down.` });
   else if (a > AIR.age) out.push({ icon: 'fighter', short: 'Jets',
     long: `Planes become jets: they fly ${more(AIR.speed.fighter[a], AIR.speed.fighter[b])} faster and reach ${AIR.range[a]} tiles from their Airfield, up from ${AIR.range[b]}.` });
   if (changed('econ')) out.push({ icon: 'farm', short: `Farms, mills and markets +${more(P.econ[a], P.econ[b])}`,

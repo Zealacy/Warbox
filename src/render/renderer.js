@@ -13,6 +13,7 @@ import { perk } from '../sim/ages.js';
 import { CRUISE, LIFT, aimedHigh, heightOf, inTheAir } from './flight.js';
 import { drawPlaneItem, isAir, planesOnBoard } from './planes.js';
 import { planeMarks, reach, threads } from './skymarks.js';
+import { askew, stars, stops } from './bombmarks.js';
 
 export class Renderer {
   constructor(canvas) {
@@ -300,7 +301,7 @@ export class Renderer {
     }
 
     planeMarks(g, this, state, alpha, ui);
-    this.drawBlockades(g, state);
+    this.drawBlockades(g, state); stops(g, this, state, false);
     this.drawLabels(g, state, ui);
     // overlays from the UI: hovered region, order marker, box select
     if (ui.marker && this.time - ui.marker.t < 0.6) {
@@ -619,7 +620,8 @@ export class Renderer {
     g.save();
     g.translate(Math.round(x), Math.round(y)); g.scale(s, s);
     if (sel) g.translate(0, -4);
-    const top = -h - 4;
+    const top = -h - 4, over = askew(this, state, sq);
+    if (over) { stars(g, this, state, sq, Math.sin(over) * 30, top - 10); g.rotate(over); }
     // shadow on the ground under the pole
     g.fillStyle = 'rgba(20,14,30,0.22)'; g.beginPath(); g.ellipse(0, 13, 6, 2.2, 0, 0, 6.283); g.fill();
     // pole and finial

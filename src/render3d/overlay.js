@@ -6,6 +6,8 @@ import { shade, rgba } from '../render/palette.js';
 import { roleGlyph } from '../render/sprites.js';
 import { TOKEN_SVG } from '../ui/icons.js';
 import { inTheAir } from '../render/flight.js';
+import { askew, stars } from '../render/bombmarks.js';
+import { halted } from '../sim/world.js';
 
 const { sin, max, min, abs, PI } = Math, SQUASH = 0.73;
 const kept = new Map();
@@ -26,10 +28,10 @@ function cloth(g, shape, top, w, h) {
   else { g.bezierCurveTo(8, top - 0.7, 17, top + 0.9, w + 1, top + 0.3); if (shape !== 'square') g.lineTo(w - 4, top + h / 2 + 0.3); g.lineTo(w + 1, top + h + 0.3); g.bezierCurveTo(17, top + h + 0.9, 8, top + h - 0.7, -1.6, top + h); }
   g.closePath();
 }
-function flag(g, r, sq, x, y, sel, s) {
+function flag(g, r, state, sq, x, y, sel, s) {
   const c = colour(r, sq.n), w = 25, h = 18, top = -h - 4, frac = sq.ship ? sq._m[0].hp / sq._m[0].mhp : sq._m.length / sq.size, rout = sq.st === 'rout';
   const shape = r.bannerShape && (r.bannerOwner < 0 || sq.n === r.bannerOwner) ? r.bannerShape : 'swallow', k = r.dpr * s, sway = sin(r.time * 1.7 + sq.id) * 0.02;
-  g.save(); g.translate(Math.round(x), Math.round(y)); g.scale(s, s); if (sel) g.translate(0, -4); g.rotate(sway);
+  g.save(); g.translate(Math.round(x), Math.round(y)); g.scale(s, s); if (sel) g.translate(0, -4); stars(g, r, state, sq, sin(askew(r, state, sq)) * 28, top - 9); g.rotate(sway + askew(r, state, sq));
   piece(g, `f${c.base}${sq.role}${shape}${rout ? 1 : 0}${sel ? 1 : 0}${sq.militia ? 1 : 0}`, k, 46, 58, 9, 36, g => {
     soft(g, k); let f = g.createLinearGradient(-1.2, 0, 1.2, 0); f.addColorStop(0, '#f0d6a6'); f.addColorStop(0.5, '#d9b57c'); f.addColorStop(1, '#93683a'); g.fillStyle = f;
     g.beginPath(); g.moveTo(0, top - 8); g.lineTo(1.2, top - 3); g.lineTo(1.2, 13); g.lineTo(0, 16); g.lineTo(-1.2, 13); g.lineTo(-1.2, top - 3); g.closePath(); g.fill();
@@ -49,7 +51,7 @@ export function flags(g, r, state, alpha, ui) {
     if (!sq._m.length || sq.air) continue;
     const [sx, sy0] = r.toScreen(sq.px + (sq.x - sq.px) * alpha, sq.py + (sq.y - sq.py) * alpha); if (sx < -40 || sx > r.w + 40 || sy0 < -60 || sy0 > r.h + 60) continue;
     const R = ROLES[sq.role], rows = Math.ceil(sq.size / min(R.cols, sq.size)), tall = sq.ship ? r.tallOf(state, sq) : sq.ab ? 1.3 : rows * R.spacing / 2 + 1.1, sy = sy0 - max(30 * s, tall * ppt);
-    flag(g, r, sq, sx, sy, ui.selected && ui.selected.has(sq.id), s); r.banners.push({ id: sq.id, x: sx, y: sy, n: sq.n, s });
+    flag(g, r, state, sq, sx, sy, ui.selected && ui.selected.has(sq.id), s); r.banners.push({ id: sq.id, x: sx, y: sy, n: sq.n, s });
   }
 }
 
@@ -112,7 +114,7 @@ function strip(g, r, x, y, frac, col, pin) {
 export function strips(g, r, state) {
   for (const R of state.regions || []) {
     const M = r.map.regions[R.id];
-    if (R.build) strip(g, r, M.cx, M.cy - 1.6, 1 - R.build.left / R.build.total, '#e2b04a');
+    if (R.build) strip(g, r, M.cx, M.cy - 1.6, 1 - R.build.left / R.build.total, halted(state, R) ? '#9a9186' : '#e2b04a');
     if (R.claim) strip(g, r, M.cx, M.cy - 1.4, 1 - R.claim.left / R.claim.total, colour(r, R.claim.by).light);
     if (R.capture && R.capture.prog > 0) strip(g, r, M.cx, M.cy - 1.9, R.capture.prog, colour(r, R.capture.by).base, true);
     if ((R.capital || R.buildings.includes('fort')) && R.hp < R.mhp) strip(g, r, M.cx, M.cy + 0.9, R.hp / R.mhp, '#d8503f');

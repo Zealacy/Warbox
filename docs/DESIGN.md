@@ -102,11 +102,13 @@ Planes give the late ages something new without giving the match to whoever gets
 - **An Airfield is a real cost.** It takes a building slot, holds three planes and sets how far they can go (20 tiles, 28 for jets). If the town falls the parked planes are lost, so an Airfield near the front is a risk.
 - **Anti-aircraft fire is the same in every age.** Each hit takes a share of a plane's full health: 0.9% from a Ranged soldier, 8% from a tower, 9% from a patrol ship. A nation still in the Medieval Age can shoot down a jet, so the first Airfield is an advantage it has to work for.
 - **Bombs punish crowds and heavy kit.** The bomb falls for 0.7 seconds and hits 1.5 tiles around where it lands. The counter table does the rest: 2.6 times the damage to Siege units, 3.5 to patrol ships, 5 to gunships, 0.6 to foot soldiers and to walls.
+- **A bomb buys a moment** (since 2.22, `AIR.stun`). Damage alone made a bomber about as good as the troops its price would have bought, so nobody needed one. Now the squads within 4 tiles of a bomb hit 70% weaker for 10 seconds, and a town it falls on builds, recruits and refills nothing for 10 seconds. Neither wins anything by itself; both reward having troops ready. Shaken squads shoot at planes as well as ever, so the first bomb never makes the second one safer.
+- **A few bombers, not twenty.** A town can be stopped once every 20 seconds. The first bomb on a battle also puts every squad within 8 tiles on guard for 20 seconds, and further bombs there shake nobody. Without the first limit two jets kept an unguarded capital shut 99% of the time. Without the second, a side that put nearly half its money into planes won 67% of its matches against one that never answered them; with it, 59%. More Ranged squads on the other side bring that below half (see the second table).
 - **Fighters defend by themselves.** Parked Fighters take off when enemy planes come within 13 tiles, so nobody has to watch the sky.
 
-**The AI in the air** (`src/sim/ai_air.js`, numbers in `AI_AIR` and `DIFFICULTY`). It wants 50 soldiers before its first Airfield and before each plane, and a fifth of what its forces cost in planes at war. Each time it thinks, it scores every enemy in reach by what one bomb would destroy there, less what the guns on the way would cost it, and sends nothing if no target is worth a bomb. Enemy planes make it want Fighters, more Ranged squads and fewer Siege units. Easy waits longer between flights and for its first Airfield.
+**The AI in the air** (`src/sim/ai_air.js`, numbers in `AI_AIR` and `DIFFICULTY`). It wants 50 soldiers before its first Airfield and before each plane, and a fifth of what its forces cost in planes at war. Each time it thinks, it scores every enemy in reach by what one bomb would destroy there and what the squads near it could not do while shaken, less what the guns on the way would cost it, and sends nothing if no target is worth a bomb. It sends its bombers one at a time to the best target left, so they spread over a battle, and one goes to a busy town when stopping it is worth more. When the town its army is after lies out of reach of its Airfields it builds another one closer and moves its planes there. Enemy planes make it want Fighters, fewer Siege units and more Ranged squads, 5% more of the army for each plane up to 60%. Easy waits longer between flights and for its first Airfield.
 
-**Balance against 2.17.** The four-AI sets were played on the same maps in both versions. In the duels two equal AIs play each map twice, swapping sides. Normal difficulty unless it says otherwise.
+**Balance of 2.18 against 2.17.** The four-AI sets were played on the same maps in both versions. In the duels two equal AIs play each map twice, swapping sides. Normal difficulty unless it says otherwise.
 
 | Test | Result |
 |---|---|
@@ -115,6 +117,19 @@ Planes give the late ages something new without giving the match to whoever gets
 | Four AIs: wins of the first nation with an Airfield (156 matches) | 78 (50%); the same nations on the same maps won 86 (55%) without planes |
 | Four AIs on Medium: wins of the first nation in the Industrial Age | 37% (43% in 2.17) |
 | Median length, four AIs: Normal, Hard, Easy, Archipelago | 8.2 → 8.3, 7.4 → 7.3, 10.6 → 10.4 and 10.4 → 10.7 minutes |
+
+**Balance of 2.22 against 2.21.** Two equal AIs, each map played twice with the sides swapped, on 1v1 and Medium continents, starting in the Industrial or Modern Age. "Answers" means the side without planes trains more Ranged squads when it sees some, as every AI in the game does.
+
+| Test | 2.21 | 2.22 |
+|---|---|---|
+| Troops and planes against a side without planes that answers (640) | 292 (46%) | 335 (52%) |
+| Troops and planes against a side without planes that ignores them (Medium, Industrial; 128 and 256) | 65 (51%) | 161 (63%) |
+| All it can into planes against a side without planes that answers (640) | not measured | 266 (42%) |
+| All it can into planes against troops and planes (640) | not measured | 258 (40%) |
+| Four AIs: wins of the first nation with an Airfield (156 matches) | 78 (50%) | 86 (55%) |
+| Median length, four AIs: Normal, Hard, Easy, Archipelago | 8.3, 7.3, 10.4, 10.7 min | 8.2, 7.3, 10.5, 10.8 min |
+
+One result is about 2 points either way in the sets of 640, 3 in the set of 256 and 4 in those near 150. So planes went from a loss to level against an opponent that answers them, and to a clear gain against one that doesn't. On Archipelago, Hard and Easy (64 duels each) the mix won 31, 29 and 34. The AI sends its squads at a target one after another and never holds them back for a bomb, so a player who times the charge should get more out of it than these numbers show.
 
 ## The tutorial (three lessons since 2.20)
 

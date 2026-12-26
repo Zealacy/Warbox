@@ -44,7 +44,7 @@ export const hooks = {
   },
   rangeMult(state, s) { return s.role === 'siege' ? siegeRangeMult(state, s.n) : 1; },
   splashMult(state, s) { return s.role === 'siege' && hasDoc(state, s.n, 'barrage') ? DOCTRINE.barrage.splash : 1; },
-  damageMult(state, s) { return s.role === 'shock' && hasDoc(state, s.n, 'blitz') ? DOCTRINE.blitz.dmg : 1; },
+  damageMult(state, s) { return (s.role === 'shock' && hasDoc(state, s.n, 'blitz') ? DOCTRINE.blitz.dmg : 1) * (shaken(state, state._sq.get(s.sq)) ? AIR.stun.hit : 1); },
   // walls shelter their defenders; Trench Warfare shelters them anywhere in their own land
   defenceMult(state, t) {
     const R = regionAtPoint(state, t.x, t.y, 0);
@@ -77,6 +77,19 @@ export const hooks = {
   shelled(state, rid, n) {
     const R = state.regions[rid]; if (!R || !hostile(state, n, R.owner)) return;
     R.shell = R.fight = state.tick;
+  },
+  // a bomb came down at (x, y): it shakes the squads near by, puts the others in that battle on guard, and stops a town
+  // that stands there
+  bombed(state, n, x, y) {
+    const near = (sq, r) => sq._m.some(s => (s.x - x) * (s.x - x) + (s.y - y) * (s.y - y) <= r * r), again = t => t === undefined || state.tick - t >= AIR.stun.every * TICK_RATE;
+    for (const sq of state.squads) if (!sq.air && hostile(state, n, sq.n) && again(sq.guard) && near(sq, AIR.stun.guard)) { sq.guard = state.tick; if (near(sq, AIR.stun.reach)) sq.shook = state.tick; }
+    for (const R of state.regions) {
+      if (R.owner <= 0 || !hostile(state, n, R.owner) || !withinTown(state, R, x, y, ROLES.bomber.splash)) continue;
+      R.fight = state.tick;
+      if (!again(R.bomb)) continue;
+      R.bomb = state.tick;
+      hooks.event(state, { type: 'bombed', n: R.owner, by: n, region: R.id, x: state.map.regions[R.id].cx, y: state.map.regions[R.id].cy });
+    }
   },
   kill(state, t, src) {
     const victim = state.nations[t.n]; if (victim) victim.stats.losses = (victim.stats.losses || 0) + 1;
@@ -144,6 +157,9 @@ export function harbourYield(state, R) {
 }
 // A town under a warship's shells: it earns less, does not grow and cannot mend its walls.
 export const underFire = (state, R) => R.shell !== undefined && state.tick - R.shell < SHIPS.shelled.time * TICK_RATE;
+// After a bomb (AIR.stun): a town where all work has stopped, and a squad that hits weaker.
+export const halted = (state, R) => R.bomb !== undefined && state.tick - R.bomb < AIR.stun.town * TICK_RATE;
+export const shaken = (state, sq) => !!sq && sq.shook !== undefined && state.tick - sq.shook < AIR.stun.squad * TICK_RATE;
 // Next to a nation's land: across a border, or across a narrow strait once the nation has a harbour.
 export function isAdjacentToOwned(state, rid, n, port = null) {
   const M = state.map.regions[rid];
@@ -445,14 +461,15 @@ function tickRegion(state, R) {
     if (++R.grow >= growTicks(state, R.owner, R.level, TICK_RATE)) { R.grow = 0; R.level++; hooks.event(state, { type: 'grow', n: R.owner, x: M.cx, y: M.cy, level: R.level }); }
   }
   // construction
-  if (R.build && --R.build.left <= 0) {
+  const stopped = halted(state, R);
+  if (R.build && !stopped && --R.build.left <= 0) {
     const kind = R.build.kind; R.build = null; R.buildings.push(kind);
     if (kind === 'fort') { R.mhp = R.hp = FORT.hp * wallScale(state, R.owner, false) * (state.totalWar ? TOTAL_WAR.wallMult : 1) * (state.lastStand ? TOTAL_WAR.lastStandWallMult : 1); }
     hooks.event(state, { type: 'built', n: R.owner, x: M.cx, y: M.cy, kind });
     feed(state, R.owner, `${BUILDINGS[kind].name} finished at ${M.name}.`, 'build', R.id);
   }
   // recruitment queue
-  if (R.queue.length && !enemyNearTown(state, R, R.owner, CAPTURE.radius)) {
+  if (R.queue.length && !stopped && !enemyNearTown(state, R, R.owner, CAPTURE.radius)) {
     const q = R.queue[0];
     if (--q.left <= 0) {
       R.queue.shift();
@@ -498,7 +515,7 @@ function tickRegion(state, R) {
   // capture
   tickCapture(state, R, M);
   // reinforcement at barracks and the capital
-  if ((has(R, 'barracks') || R.capital) && state.tick % Math.round(REINFORCE.interval * TICK_RATE) === R.id % 10 && !enemyClose) {
+  if ((has(R, 'barracks') || R.capital) && state.tick % Math.round(REINFORCE.interval * TICK_RATE) === R.id % 10 && !enemyClose && !stopped) {
     for (const sq of state.squads) {
       if (sq.n !== R.owner || sq.militia || sq._m.length >= sq.size || sq.st === 'fight' || sq.st === 'rout' || sq.ab) continue;
       if ((sq.x - M.cx) ** 2 + (sq.y - M.cy) ** 2 > 16) continue;
