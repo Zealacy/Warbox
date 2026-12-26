@@ -18,13 +18,28 @@ uniform vec3 uSun, uSunX, uSunY;          // towards the middle of the window, a
 uniform mat4 uShade;                      // world to shadow map
 uniform sampler2DShadow uShadow; uniform sampler2D uShadowDepth;
 uniform vec4 uShadeSize;                  // texel, softness, depth of the map in tiles, taps
+#ifdef LAMP
+const vec3 KEY = vec3(5.70, 4.10, 2.45);  // a lamp over the table in the evening
+uniform vec4 uPool;                       // where its light falls: the middle, and 1 / its reach across and up
+uniform vec4 uBlast[6]; uniform vec3 uFire[6]; uniform int uBlasts;   // explosions and gun flashes: place, 1 / reach squared; colour
+float pool(vec3 p) { return mix(1.08, 0.52, smoothstep(0.35, 1.6, length((p.xy - uPool.xy) * uPool.zw))); }
+vec3 blastLight(vec3 p, vec3 n, float through) {   // through: how much of it passes into the thing, as into cotton wool
+  vec3 c = vec3(0.0);
+  for (int i = 0; i < uBlasts; i++) { vec3 d = uBlast[i].xyz - p; float q = dot(d, d), a = 1.0 - q * uBlast[i].w; if (a > 0.0) c += uFire[i] * a * a / (0.42 + q) * mix(max(dot(n, d) / sqrt(q + 1e-4) * 0.85 + 0.15, 0.0), 1.0, through); }
+  return c;
+}
+#else
 const vec3 KEY = vec3(4.70, 3.84, 2.86);  // afternoon light through a window
+#endif
 float hash(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 
 // Soft shadow: sharp where things touch, blurred further away, as from a wide window.
 float shadow(vec3 p, vec3 n) {
   vec3 q = (uShade * vec4(p + n * 0.022, 1.0)).xyz;
   if (any(lessThan(q, vec3(0.0))) || any(greaterThan(q, vec3(1.0)))) return 1.0;
+#ifdef LITE
+  vec2 e = vec2(0.8, -0.8) * uShadeSize.x; q.z -= 0.0008; return 0.25 * (texture(uShadow, vec3(q.xy + e.xx, q.z)) + texture(uShadow, vec3(q.xy + e.xy, q.z)) + texture(uShadow, vec3(q.xy + e.yx, q.z)) + texture(uShadow, vec3(q.xy + e.yy, q.z)));
+#else
   float a = hash(gl_FragCoord.xy) * 6.2832; mat2 R = mat2(cos(a), sin(a), -sin(a), cos(a));
   float found = 0.0, sum = 0.0, reach = uShadeSize.y * 1.3;
   for (int i = 0; i < 12; i++) {
@@ -38,6 +53,7 @@ float shadow(vec3 p, vec3 n) {
     lit += texture(uShadow, vec3(q.xy + R * vec2(cos(t), sin(t)) * r * wide, q.z - 0.0005));
   }
   return mix(1.0, lit / float(taps), smoothstep(0.0, 3.0, found));   // a needle far above the table throws no shadow worth drawing
+#endif
 }
 float slab(float u, float half_, float s) { return smoothstep(-s, s, u + half_) - smoothstep(-s, s, u - half_); }
 
@@ -45,6 +61,9 @@ float slab(float u, float half_, float s) { return smoothstep(-s, s, u + half_) 
 vec3 windowSeen(vec3 r, float rough) {
   float c = dot(r, uSun); if (c < 0.04) return vec3(0.0);
   vec2 q = vec2(dot(r, uSunX), dot(r, uSunY)) / c; float s = 0.025 + rough * 0.22 + rough * rough * 1.7;
+#ifdef LAMP
+  return KEY * 5.0 * mix(1.0 - smoothstep(0.40 - s, 0.40 + s, length(q)), slab(q.x, 0.38, s) * slab(q.y, 0.38, s), smoothstep(0.05, 0.20, s));   // a round shade, spread thin over anything rough
+#endif
   float m = slab(q.x, 0.50, s) * slab(q.y, 0.40, s), sharp = 1.0 - smoothstep(0.05, 0.20, s);
   float bars = (1.0 - slab(q.x, 0.022, s)) * (1.0 - slab(q.y - 0.06, 0.020, s));
   return KEY * 4.6 * m * mix(1.0, bars, sharp);
@@ -54,24 +73,43 @@ vec3 roomSeen(vec3 r, float rough) {
   vec3 c = mix(desk, wall, smoothstep(-0.25 - rough, 0.10 + rough, r.z));
   c += vec3(0.50, 0.40, 0.28) * pow(max(dot(r, uSun), 0.0), 3.0) * 0.7;                               // curtains round the window
   c += vec3(0.75, 0.82, 1.0) * smoothstep(0.93 - rough * 0.5, 1.0, dot(r, normalize(vec3(0.80, -0.10, 0.45)))) * 1.1;
+#ifdef LAMP
+  c *= vec3(0.66, 0.62, 0.68);
+#endif
   return c;
 }
 vec3 roomLight(vec3 n) {   // light from everywhere else, for matte surfaces
   vec3 up = vec3(0.36, 0.40, 0.49), side = vec3(0.23, 0.225, 0.24), down = vec3(0.17, 0.125, 0.08);
   vec3 c = n.z > 0.0 ? mix(side, up, n.z) : mix(side, down, -n.z);
-  return c + vec3(0.17, 0.12, 0.07) * max(dot(n, uSun), 0.0) + vec3(0.05, 0.07, 0.11) * max(n.x * 0.8 - n.y * 0.4, 0.0);
+  c += vec3(0.17, 0.12, 0.07) * max(dot(n, uSun), 0.0) + vec3(0.05, 0.07, 0.11) * max(n.x * 0.8 - n.y * 0.4, 0.0);
+#ifdef LAMP
+  c *= vec3(0.58, 0.60, 0.74);   // evening outside: the shadows go deep and blue
+#endif
+  return c;
 }
 struct Surface { vec3 base; float rough, metal, open, coat, wrap, shine; vec3 glow; };
 vec3 lit(Surface s, vec3 p, vec3 n, vec3 flatN, vec3 v, float sh) {
-  float nv = clamp(dot(n, v), 0.02, 1.0), nl = dot(n, uSun); vec3 r = reflect(-v, n);
+  float nv = clamp(dot(n, v), 0.02, 1.0), nl = dot(n, uSun); vec3 r = reflect(-v, n), key = KEY;
+#ifdef LAMP
+  key *= pool(p);
+#endif
   vec3 f0 = mix(vec3(0.045), s.base, s.metal), F = f0 + (max(vec3(1.0 - s.rough), f0) - f0) * pow(1.0 - nv, 5.0);
   float soft = max(0.0, (nl + s.wrap) / (1.0 + s.wrap)), wide = smoothstep(-0.25, 0.35, nl) * 0.10;     // a wide light wraps round edges a little
-  vec3 diffuse = s.base * (1.0 - s.metal) * (KEY * (soft + wide) * mix(vec3(sh), pow(vec3(sh), vec3(0.72, 0.9, 1.0)), 0.6) * 0.86 + roomLight(n) * 1.02 * s.open) * 0.52;
+#ifdef LITE
+  vec3 diffuse = s.base * (1.0 - s.metal) * (key * (soft + wide) * sh * 0.86 + roomLight(n) * 1.02 * s.open) * 0.52, spec = (windowSeen(r, s.rough) * (0.12 + 0.88 * sh) * s.shine + roomSeen(r, s.rough) * 0.75) * (F + 0.04 * s.coat) * s.open;
+  return diffuse + spec + s.glow * (sh * 0.8 + 0.2) * s.open;
+#else
+  vec3 fill = roomLight(n) * 1.02 * s.open;
+#ifdef LAMP
+  fill += blastLight(p, n, smoothstep(0.5, 0.75, s.wrap) * 0.75) * (0.35 + 0.65 * s.open);
+#endif
+  vec3 diffuse = s.base * (1.0 - s.metal) * (key * (soft + wide) * mix(vec3(sh), pow(vec3(sh), vec3(0.72, 0.9, 1.0)), 0.6) * 0.86 + fill) * 0.52;
   float hidden = clamp(pow(nv + s.open, exp2(-16.0 * s.rough - 1.0)) - 1.0 + s.open, 0.0, 1.0);          // reflections die in the crevices
   float seen = mix(sh, 1.0, 0.12);
   vec3 spec = (windowSeen(r, s.rough) * seen * s.shine + roomSeen(r, s.rough) * 0.75) * F * hidden;
   if (s.coat > 0.0) spec += (windowSeen(reflect(-v, flatN), 0.09) * seen + roomSeen(r, 0.1) * 0.6) * (0.04 + 0.6 * pow(1.0 - nv, 5.0)) * s.coat * hidden;
   return diffuse + spec + s.glow * (sh * 0.8 + 0.2) * s.open;
+#endif
 }
 vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
 `;
@@ -135,6 +173,9 @@ in vec4 vLoc;
 uniform sampler2D uWear, uCard, uFelt, uSand, uFilm;
 out vec4 color;
 vec4 around(sampler2D t, vec3 p, vec3 n) {   // a picture wrapped round a shape from three sides
+#ifdef LITE
+  vec3 a = abs(n); return texture(t, a.y > max(a.x, a.z) ? p.xz + 0.37 : a.x > a.z ? p.yz : p.xy + 0.71);   // or from the nearest one only
+#endif
   vec3 w = pow(abs(n), vec3(4.0)); w /= w.x + w.y + w.z;
   return texture(t, p.yz) * w.x + texture(t, p.xz + 0.37) * w.y + texture(t, p.xy + 0.71) * w.z;
 }
@@ -319,6 +360,9 @@ void main() {
   vec2 crisp = slope - (texture(uFilm, m * 0.046 + sway, 4.5).rg - 0.5) * 0.34;   // only the folds themselves: the slow swell of the sheet would flash white all at once
   vec3 n2 = normalize(vec3(slope * 1.5 + uSun.xy * 0.10, 1.0)), n3 = normalize(vec3(crisp * 4.2 + uSun.xy * 0.10, 1.0)); vec3 sheen = windowSeen(reflect(-v, n2), 0.42) * vec3(0.30, 0.62, 0.95) * 0.011 + windowSeen(reflect(-v, n3), 0.11) * vec3(0.72, 0.90, 1.0) * 0.013;
   sea += sheen * mix(0.45, 1.0, near) * (0.25 + 0.75 * shs); sea += KEY * vec3(0.7, 0.9, 1.0) * (pow(a.b, 2.0) * 0.045 + pow(b.b, 2.0) * 0.020) * mix(0.35, 1.0, near) * shs;
+#ifdef LAMP
+  color = vec4(sea, 0.0); return;   // marked for the mirror (see FOCUS_FS)
+#endif
   color = vec4(sea, 1.0); return;
 #elif defined(TABLE)
   // a woven rug: thick loops in rows, a lighter stripe now and then, trodden flat in places
@@ -342,7 +386,7 @@ void main() {
   vec3 d = vec3(grass, rise, wood), past = vec3(fc.g, fc.a, fc.b), glow = vec3(0.0); float aa = max(fwidth(vT.x) * 0.7, 0.004);
   vec2 down[3] = vec2[3](vec2(f.g - fx.g, fy.g - f.g), vec2(f.a - fx.a, fy.a - f.a), vec2(f.b - fx.b, fy.b - f.b));
   vec2 gx = dFdx(m), gy = dFdy(m); int top = d.z > -aa ? 2 : d.y > -aa ? 1 : d.x > -aa ? 0 : -1, low = top > 1 && d.y > 0.0 ? 1 : top > 0 && d.x > 0.0 ? 0 : -1;
-  if (low >= 0) sheetOf(low, d[low], down[low], m, gx, gy, lod, 1.0, s, n, glow);
+  if (low >= 0 && d[top] < aa) sheetOf(low, d[low], down[low], m, gx, gy, lod, 1.0, s, n, glow);
   for (int i = max(low, 0); i < 3; i++) if (i > low && i <= max(top, 0) && d[i] < aa) under(d[i], past[i], s);
   if (top >= 0) sheetOf(top, d[top], down[top], m, gx, gy, lod, smoothstep(-aa, aa, d[top]), s, n, glow);
   for (int i = top + 1; i < 3; i++) under(d[i], past[i], s);
@@ -386,8 +430,29 @@ void main() {
 // light times corner shade, with the size of each point's blur in alpha (pixels of the full picture)
 export const FOCUS_FS = `
 in vec2 uv; uniform sampler2D uSrc, uDepth, uAo; uniform vec4 uLens; uniform vec4 uFocus; out vec4 color;   // focus: depth, sharp half-width, blur per tile, most
+#ifdef LAMP
+uniform vec4 uCam; uniform sampler2D uFilm; uniform float uTime; const float SEA = -0.36;
+float nearAt(vec2 q) { return -(textureLod(uDepth, q, 0.0).r * 2.0 - 1.0) / uLens.w; }
+// What stands at the water's edge, upside down in the cellophane. The camera looks down at almost 45 degrees, so a
+// reflected line of sight runs straight up the picture at nearly the same distance: one short walk finds what it meets.
+vec3 mirrored(vec3 c, float wet) {
+  vec2 s = (uv * 2.0 - 1.0) / uCam.zw; float n0 = nearAt(uv); vec2 m = vec2(s.x + uCam.x, (s.y - uCam.y - SEA * uLens.y) / uLens.x), sway = vec2(sin(uTime * 0.21), cos(uTime * 0.17)) * 0.010;
+  vec2 slope = (texture(uFilm, m * 0.046 + sway).rg - 0.5) * 0.20 + (texture(uFilm, m.yx * 0.131 + 0.37 - sway * 1.7).gr - 0.5) * 0.16;
+  vec2 go = vec2(slope.x * 0.9, 1.0) * uCam.zw * 0.5; float rise = uLens.x * uLens.x - uLens.y * uLens.y + slope.y * 0.6, was = 0.02, t = was;
+  for (int i = 0; i < 22; i++) {
+    float len = 0.045 + was * 0.11; t = was + len; vec2 q = uv + go * t; if (q != clamp(q, vec2(0.002), vec2(0.998))) break; float over = nearAt(q) - (n0 + rise * t);
+    if (over > 0.0 && over < len * 1.3 + 0.10) { float a = was, b = t; for (int k = 0; k < 4; k++) { float h = (a + b) * 0.5; if (nearAt(uv + go * h) > n0 + rise * h) b = h; else a = h; } q = uv + go * b; vec4 seen = textureLod(uSrc, q, 0.0); return mix(c, min(seen.rgb, vec3(6.0)) * vec3(0.78, 0.92, 1.0), 0.52 * wet * seen.a * smoothstep(2.9, 0.7, b)); }
+    was = t;
+  }
+  return c;
+}
+#endif
 void main() {
+#ifdef LAMP
+  vec4 src = texture(uSrc, uv); vec3 c = src.a < 0.98 ? mirrored(src.rgb, 1.0 - src.a) : src.rgb; float ao = texture(uAo, uv).r; c *= mix(vec3(1.0), pow(vec3(ao), vec3(1.10, 1.28, 1.36)), 0.96);
+#else
   vec3 c = texture(uSrc, uv).rgb; float ao = texture(uAo, uv).r; c *= mix(vec3(1.0), pow(vec3(ao), vec3(0.88, 1.0, 1.08)), 0.92);
+#endif
   float z = -(texture(uDepth, uv).r * 2.0 - 1.0) / uLens.w - uFocus.x, b = max(abs(z) - uFocus.y, 0.0) * uFocus.z;
   color = vec4(min(c, vec3(7.0)), sign(z) * min(b, uFocus.w));
 }`;
@@ -418,11 +483,27 @@ in vec2 uv; uniform sampler2D uSrc, uGlow; uniform vec2 uSize; uniform float uTi
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 void main() {
   vec2 q = uv - 0.5; float r2 = dot(q * vec2(uSize.x / uSize.y, 1.0), q * vec2(uSize.x / uSize.y, 1.0));
+#ifdef LITE
+  // straight from the board, with its jagged edges smoothed along their own direction
+  vec2 px = 1.0 / uSize; vec3 c = texture(uSrc, uv).rgb; const vec3 Y = vec3(0.3, 0.59, 0.11);
+  float a = dot(texture(uSrc, uv + px * vec2(-0.5, 0.5)).rgb, Y), b = dot(texture(uSrc, uv + px * vec2(0.5)).rgb, Y), e = dot(texture(uSrc, uv + px * vec2(-0.5)).rgb, Y), d = dot(texture(uSrc, uv + px * vec2(0.5, -0.5)).rgb, Y), lo = min(min(a, b), min(e, d)), hi = max(max(a, b), max(e, d));
+  if (hi - lo > 0.10 * hi + 0.015) { vec2 go = vec2(e + d - a - b, a + e - b - d); go = clamp(go / (min(abs(go.x), abs(go.y)) + 0.03 * (a + b + e + d) + 1e-3), -3.0, 3.0) * px; vec3 near = 0.5 * (texture(uSrc, uv + go * 0.17).rgb + texture(uSrc, uv - go * 0.17).rgb), wide = 0.5 * near + 0.25 * (texture(uSrc, uv + go * 0.5).rgb + texture(uSrc, uv - go * 0.5).rgb); float y2 = dot(wide, Y); c = y2 < lo || y2 > hi ? near : wide; }
+#else
   vec3 c = texture(uSrc, uv).rgb;
   vec3 g = textureLod(uGlow, uv, 2.0).rgb * 0.4 + textureLod(uGlow, uv, 3.5).rgb * 0.35 + textureLod(uGlow, uv, 5.0).rgb * 0.25; c = mix(c, g, 0.055);   // light scattered in the lens
+#ifdef LAMP
+  c += max(textureLod(uGlow, uv, 1.5).rgb - 1.1, 0.0) * 0.16 + max(textureLod(uGlow, uv, 3.2).rgb - 0.8, 0.0) * 0.22;   // and round whatever is very bright
+#endif
+#endif
   c *= 1.0 - 0.30 * smoothstep(0.12, 0.95, r2);
   c = max(c * 1.02 - 0.010, 0.0); vec3 f = (c * (6.2 * c + 0.5)) / (c * (6.2 * c + 1.7) + 0.06);   // film curve, ends in display values
-  float y = dot(f, vec3(0.3, 0.59, 0.11)); f = mix(vec3(y), f, 1.06); f = mix(f, f * vec3(1.02, 1.0, 0.965), 0.8);
+  float y = dot(f, vec3(0.3, 0.59, 0.11)); 
+#ifdef LAMP
+  f = mix(vec3(y), f, 1.12);
+#else
+  f = mix(vec3(y), f, 1.06);
+#endif
+  f = mix(f, f * vec3(1.02, 1.0, 0.965), 0.8);
   f += (hash(gl_FragCoord.xy + fract(uTime) * 61.0) - 0.5) * uGrain * (1.0 - y * 0.6);
   color = vec4(f * uFade * uFade, 1.0);
 }`;

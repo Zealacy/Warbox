@@ -4,7 +4,7 @@ import { perk } from '../sim/ages.js';
 import { DROP } from './ground.js';
 import { SHIP } from './ships.js';
 import { near, spring } from './motion.js';
-import { puff, splash } from './effects.js';
+import { puff, splash, shine } from './effects.js';
 
 const { sin, cos, max, min, atan2, sqrt } = Math, SE = sin(47 * Math.PI / 180), SEA = -DROP * 40, SOOT = [0.16, 0.15, 0.145], GREY = [0.44, 0.42, 0.40];
 // where the soldiers aboard sit: [left, up, forward]
@@ -37,7 +37,7 @@ export function fleet(r, state, alpha, dt, seen, sel, rings) {
     if (!sq.ship) { const seats = SEATS[age], n = min(12, sq._m.length); for (let i = 0; i < n; i++) { const p = away(x, y, m.yaw, seats[i]); r.put('sailor.' + age, p[0], p[1], z + p[2], m.yaw + ((i * 0.618) % 1 - 0.5) * 0.7, 0, m.roll + sin(T * 1.5 + sq.id) * 0.05, 1, tint, (i * 0.37) % 1); } }
     else if (hp < 0.5) {
       const at = away(x, y, m.yaw, [0, 12, -look.len * 0.12]); if (Math.random() < dt * (hp < 0.25 ? 11 : 6)) puff(r, at[0], at[1], z + at[2], 0.28 + Math.random() * 0.2, 1.4 + Math.random() * 0.8, SOOT, -cos(m.yaw) * 0.2, sin(m.yaw) * 0.15, 34);
-      if (hp < 0.25) for (const [a, c, k] of [[1.6, -0.16, 0.85], [-1.8, 0.04, 0.65], [0.4, 0.2, 0.55]]) { const f = away(x, y, m.yaw, [a, 8, c * look.len]); r.put('bit.flame', f[0], f[1], z + f[2], T * 2 + c * 9, sin(T * 9 + c * 30) * 0.12, 0, k * (0.9 + 0.16 * sin(T * 13 + c * 40 + sq.id)), [1, 1, 1], 0.5); }
+      if (hp < 0.25) shine(r, x, y, z + 26, 0.8 + 0.12 * sin(T * 13 + sq.id), 1e-3); if (hp < 0.25) for (const [a, c, k] of [[1.6, -0.16, 0.85], [-1.8, 0.04, 0.65], [0.4, 0.2, 0.55]]) { const f = away(x, y, m.yaw, [a, 8, c * look.len]); r.put('bit.flame', f[0], f[1], z + f[2], T * 2 + c * 9, sin(T * 9 + c * 30) * 0.12, 0, k * (0.9 + 0.16 * sin(T * 13 + c * 40 + sq.id)), [1, 1, 1], 0.5); }
     }
     if (sel && sel.has(sq.id)) rings.push([x, y, m.yaw, look.len / 19, undefined, SEA + 0.6, 0.46]);
   }

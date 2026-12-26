@@ -10,6 +10,7 @@ import { LOOKS } from '../render/palette.js';
 import { listMaps, badMap } from '../client/maps.js';
 import { mapThumb, mapSample } from '../render/thumb.js';
 import { cannot } from '../render3d/look.js';
+import { CHOICES } from '../render3d/presets.js';
 import { LESSONS } from './lessons.js';
 
 export const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
@@ -195,7 +196,7 @@ export class Screens {
       <div class="grid2">
         <label>Music</label><input type="range" min="0" max="100" value="${Math.round(st.music * 100)}" id="sMusic">
         <label>Effects</label><input type="range" min="0" max="100" value="${Math.round(st.sfx * 100)}" id="sSfx">
-        <label>Graphics</label>${seg('graphics', [['auto', 'Auto'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low'], ['classic', 'Classic']].map(([v, name]) => [v, name, '', v !== 'classic' && v !== 'auto' && cannot() || '']), st.graphics)}
+        <label>Graphics</label>${seg('graphics', CHOICES.map(([v, name]) => [v, name, '', v !== 'classic' && v !== 'auto' && cannot() || '']), st.graphics)}
         <label>Screen shake</label>${seg('shake', [['on', 'On'], ['off', 'Off']], st.shake ? 'on' : 'off')}
       </div>
       <div class="sub">Toy box</div>

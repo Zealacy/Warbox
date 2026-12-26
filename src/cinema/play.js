@@ -9,7 +9,7 @@ import { Score } from './score.js';
 
 const { min, max, exp } = Math, SE = Math.sin(47 * Math.PI / 180), clamp = v => max(0, min(1, v)), smooth = v => { const t = clamp(v); return t * t * (3 - 2 * t); }, middle = a => [...a].sort((x, y) => x - y)[a.length >> 1];
 const FIRST = ['KIT', 'shade', 'air', 'ao', 'aoBlur', 'mix', 'mirror', 'move', 'focus', 'blur', 'fill', 'down', 'up', 'streak', 'print'];   // what the first picture needs
-const STEP_FOR = { high: 0, medium: 1, low: 2 };
+const STEP_FOR = { showcase: 0, tabletop: 0, eased: 1, light: 2 };
 
 export class Player {
   constructor(app, { replay = false } = {}) {

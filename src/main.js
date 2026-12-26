@@ -12,6 +12,7 @@ import { setLooks } from './render/palette.js';
 import { PERSONALITIES, TICK_RATE } from './config.js';
 import { decodeMap } from './sim/mapcode.js';
 import { makePaper } from './ui/paper.js';
+import { carried } from './render3d/presets.js';
 import { loadMap } from './client/maps.js';
 import { FILM_BOARD, canRejoin, haveSeen, wantsFilm } from './cinema/cuts.js';
 
@@ -163,7 +164,7 @@ function setupOf(st, me) {
 
 function loadSettings() {
   const d = { music: 0.5, sfx: 0.8, shake: true, graphics: 'auto' };
-  try { return { ...d, ...JSON.parse(localStorage.getItem('warbox2-settings') || '{}') }; } catch (e) { return d; }
+  try { const s = { ...d, ...JSON.parse(localStorage.getItem('warbox2-settings') || '{}') }; s.graphics = carried(s.graphics); return s; } catch (e) { return d; }
 }
 
 window.__app = new App(); // for automated browser checks

@@ -6,7 +6,7 @@ import { paintMap } from '../render/thumb.js';
 import { Particles } from '../render/particles.js';
 import { CHEST, RUG } from '../render/palette.js';
 import { NATION_COLORS } from '../config.js';
-import { draw, geometry, place, program, sculpted, target, texture, uniforms } from './gl.js';
+import { built, draw, finishProgram, geometry, place, sculpted, startProgram, target, texture, uniforms } from './gl.js';
 import { AO_BLUR_FS, AO_FS, BLUR_FS, FILL_FS, FOCUS_FS, GROUND_FS, GROUND_VS, OBJECT_FS, OBJECT_VS, PRINT_FS, SCREEN_VS, SHADOW_FS } from './shaders.js';
 import { buildGround, dyeOf } from './ground.js';
 import { borderLines, random, yarn } from './scenery.js';
@@ -14,6 +14,7 @@ import { Kit, metal, wood, painted } from './kit.js';
 import { GRAIN, recipe } from './recipes.js';
 import { Store } from './store.js';
 import { layTown, townSign } from './towns.js';
+import { PRESETS, SLOWER, pick } from './presets.js';
 import { arriving, lagOf, leaving, painted as repainted, parcelAt, restage, rulerAt, turnAt, turned } from './hands.js';
 import { FALL, GAP, HIGH, STAGE, TICKS, staged } from './pieces.js';
 import { lying, pinsOf, restring, settles, spread } from './wool.js';
@@ -35,17 +36,12 @@ const MM = 1 / 40;                          // tiles per millimetre
 const ELEV = 47 * PI / 180, SE = sin(ELEV), CE = cos(ELEV);
 const norm = v => { const l = sqrt(v[0] ** 2 + v[1] ** 2 + v[2] ** 2); return v.map(a => a / l); };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const SUN = norm([-0.60, 0.30, 0.74]), SUNX = norm(cross([0, 0, 1], SUN)), SUNY = cross(SUN, SUNX);
-const LIGHT = 0.14;                         // how wide the window looks from the table
+// Where the light comes from, its own two axes, and how wide it looks from the table: a window, or the lamp of Showcase, lower and smaller.
+const light = (at, wide) => { const SUN = norm(at), SUNX = norm(cross([0, 0, 1], SUN)); return { SUN, SUNX, SUNY: cross(SUN, SUNX), wide }; };
+const WINDOW = light([-0.60, 0.30, 0.74], 0.14), LAMP = light([-0.66, 0.36, 0.62], 0.10);
 export const linear = hex => { const n = parseInt(hex.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => (v / 255) ** 2.2); };
 const NOWHERE = -1000;                      // pins that were always there
 const WHITE = [1, 1, 1], EDGE = 2.6;        // the sea reaches this far past the map (tiles)
-
-export const QUALITY = {   // pixels: the most the board is drawn with; budget: triangles a picture, shadows included; bits: how much flies about
-  high: { scale: 1, msaa: 4, shadow: 4096, taps: 28, ao: true, blur: 40, pixels: 4.2e6, budget: 5e6, bits: 1 },
-  medium: { scale: 0.8, msaa: 4, shadow: 2048, taps: 16, ao: true, blur: 22, pixels: 2.2e6, budget: 2.4e6, bits: 0.6 },
-  low: { scale: 0.65, msaa: 0, shadow: 1024, taps: 8, ao: false, blur: 0, pixels: 1.1e6, budget: 1e6, bits: 0.25 },
-};
 
 const SHEER = new Set(['bit.flash', 'bit.blast', 'bit.flame', 'bit.crown', 'bit.drop']);   // clear plastic: light goes through
 
@@ -55,7 +51,6 @@ const levelFor = (key, kind, fine) => {
   if (key.startsWith('man')) { const l = GRAIN.findIndex(g => g * fine > 0.95); return l < 0 ? GRAIN.length - 1 : l; }
   if (kind === 'KIT') return fine > 2.4 ? 0 : fine > 0.95 ? 1 : 2; return fine > 1.5 ? 0 : fine > 0.85 ? 1 : fine > 0.42 ? 2 : 3;
 };
-const DOWN = { high: 'medium', medium: 'low' };
 
 // ------------------------------------------------------------------ placing things
 // A placement is three rows of [left, up, forward, position] in tiles, a tint and a random number: 16 floats.
@@ -92,34 +87,40 @@ export class ToyRenderer extends Renderer {
     if (careful && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(this.chip)) throw new Error('No graphics chip: the flat board is faster here.');
     view.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; }, { once: true });
     this.mind = new Map(); this.fallenToys = []; this.loose = []; this.waves = []; this.ghosts = []; this.piles = new Map(); this.towns3 = []; this.M = new Float32Array(16); this.N = new Float32Array(16); this.fade = 0; this.sounds = []; this.clear();
-    const P = (n, v, f, d = '') => program(gl, n, v, f, d);
-    this.prog = {}; for (const k of ['PLASTIC', 'THING', 'WOOD', 'BRUSH', 'FOAM', 'COTTON', 'PAPER', 'YARN', 'RING', 'KIT']) this.prog[k] = P(k, OBJECT_VS, OBJECT_FS, `#define ${k}`);
-    for (const k of ['LAND', 'WALL', 'SEA', 'TABLE']) this.prog[k] = P(k, GROUND_VS, GROUND_FS, `#define ${k}`);
-    this.prog.shadeObj = P('object shadows', OBJECT_VS, SHADOW_FS, '#define SHADOW'); this.prog.shadeYarn = P('yarn shadows', OBJECT_VS, SHADOW_FS, '#define SHADOW\n#define YARN'); this.prog.shadeGround = P('ground shadows', GROUND_VS, SHADOW_FS, '#define SHADOW');
-    for (const [k, f] of [['ao', AO_FS], ['aoBlur', AO_BLUR_FS], ['focus', FOCUS_FS], ['blur', BLUR_FS], ['fill', FILL_FS], ['print', PRINT_FS]]) this.prog[k] = P(k, SCREEN_VS, f);
+    this.sets = new Map(); this.prog = null; this.next = null; this.sounds = []; this.lights = [];
     this.empty = gl.createVertexArray(); this.white = texture(gl, 1, 1, { data: new Uint8Array([255, 255, 255, 255]) }); this.store = new Store(gl);
     const cmp = this.compare = gl.createSampler(); for (const [k, v] of [[gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.samplerParameteri(cmp, k, v);
     const ring = 40, pos = [], nor = [], idx = []; for (let k = 0; k < ring; k++) { const a = k / ring * 2 * PI; for (const r of [12.9, 15.3]) { pos.push(cos(a) * r, 0.5, sin(a) * r * 0.88); nor.push(0, 1, 0); } const b = k * 2, c = (k + 1) % ring * 2; idx.push(b, b + 1, c, c, b + 1, c + 1); }
     const n = pos.length / 3; this.ring = sculpted(gl, { pos: new Float32Array(pos), nor: new Float32Array(nor), col: new Uint8Array(n * 4), srf: new Uint8Array(n * 4), idx: new Uint16Array(idx) });
-    this.setQuality('high');
+  }
+  // The shaders of one look, all started at once; the browser works on them side by side while the board goes on as it is.
+  shaders(look) {
+    let S = this.sets.get(look); if (S) return S; const gl = this.gl, more = look ? `\n#define ${look}` : ''; this.sets.set(look, S = { prog: {}, todo: [] }); const P = (k, v, f, d = '') => S.todo.push([k, startProgram(gl, k, v, f, d + more)]);
+    for (const k of ['PLASTIC', 'THING', 'WOOD', 'BRUSH', 'FOAM', 'COTTON', 'PAPER', 'YARN', 'RING', 'KIT']) P(k, OBJECT_VS, OBJECT_FS, `#define ${k}`); for (const k of ['LAND', 'WALL', 'SEA', 'TABLE']) P(k, GROUND_VS, GROUND_FS, `#define ${k}`);
+    P('shadeObj', OBJECT_VS, SHADOW_FS, '#define SHADOW'); P('shadeYarn', OBJECT_VS, SHADOW_FS, '#define SHADOW\n#define YARN'); P('shadeGround', GROUND_VS, SHADOW_FS, '#define SHADOW');
+    for (const [k, f] of [['ao', AO_FS], ['aoBlur', AO_BLUR_FS], ['focus', FOCUS_FS], ['blur', BLUR_FS], ['fill', FILL_FS], ['print', PRINT_FS]]) if (look !== 'LITE' || k === 'print') P(k, SCREEN_VS, f); return S;
+  }
+  // changes to the preset picked last once its shaders are ready; now: wait for them
+  settleQuality(now = false) {
+    const q = this.next; if (!q) return true; const S = this.shaders(PRESETS[q].look || ''); while (S.todo.length && (now || built(this.gl, S.todo[0][1]))) { const [k, p] = S.todo.shift(); S.prog[k] = finishProgram(this.gl, p); } if (S.todo.length) return false;
+    this.next = null; this.quality = q; this.Q = PRESETS[q]; this.prog = S.prog; this.size = ''; this.shade = null; this.lights.length = 0; if (this.watch) this.watch.since = max(this.watch.since, performance.now() + 700); return true;
   }
   // nothing in the players' hands: no wool being laid, no toys on their way
   clear() { this.strung = new Map(); this.wool = null; this.loosed = []; this.pins = []; this.dyeing = null; this.dyeNow = null; this.ages = []; this.turns = new Map(); this.packs = []; this.packed = new Set(); }
   // a new match, or a new choice in Settings
   begin(graphics) {
     this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const auto = graphics === 'auto', q = auto ? this.found || (this.found = this.guess()) : graphics; if (q !== this.quality) this.setQuality(q);
+    const auto = graphics === 'auto', q = auto ? this.found || (this.found = this.guess()) : graphics; this.setQuality(q);
     this.auto = auto; this.watch = null; this.hopeless = false;
     this.fx = new Particles(); this.banners = []; this.pad = { l: 0, r: 0, t: 0, b: 0 }; this.bannerShape = 'swallow'; this.bannerOwner = -1; this.shake = 0; this.resize();
   }
   // Automatic quality: a first guess from the kind of machine, then lower if the pictures come too slowly
   guess() {
-    const chip = this.chip;
-    return matchMedia('(pointer: coarse)').matches || /intel|mali|adreno|powervr|videocore|radeon\(tm\) graphics/i.test(chip) && !/arc/i.test(chip) ? 'medium' : 'high';
+    return pick(this.chip, { touch: matchMedia('(pointer: coarse)').matches, small: min(screen.width, screen.height) < 600 });
   }
   keepUp() {
     const now = performance.now(), W = this.watch || (this.watch = { gaps: [], at: now, last: now, since: now + 4000, slow: 0, before: 0, done: false }), gap = now - W.last; W.last = now;
-    if (W.done || !this.auto || document.hidden || this.bare) { W.gaps.length = 0; W.at = now; return; }
+    if (W.done || !this.auto || document.hidden || this.bare || this.next) { W.gaps.length = 0; W.at = now; return; }
     if (!this.store.ready || now < W.since || (this.store.busy > 1 && now < W.since + 6000)) { W.gaps.length = 0; W.at = now; return; }   // models still being made
     W.gaps.push(gap); if (now - W.at < 2500 || W.gaps.length < 5) return;
     const mid = W.gaps.sort((a, b) => a - b)[W.gaps.length >> 1]; W.gaps.length = 0; W.at = now;
@@ -127,7 +128,7 @@ export class ToyRenderer extends Renderer {
       const helped = mid < W.before * 0.88; if (!helped && mid < 90) { this.found = W.from; this.setQuality(W.from); W.done = true; return; } W.before = 0;
     }
     W.slow = mid > 27 ? W.slow + 1 : 0; if (W.slow < 2) return; W.slow = 0;
-    const next = DOWN[this.quality]; if (next) { W.before = mid; W.from = this.quality; this.found = next; this.setQuality(next); } else if (mid > 100) this.hopeless = true; else W.done = true;
+    const next = SLOWER[this.quality]; if (next) { W.before = mid; W.from = this.quality; this.found = next; this.setQuality(next); } else if (mid > 100) this.hopeless = true; else W.done = true;
   }
   // While the workers are idle, make what each nation will need in its next age, so nobody waits for a model
   foresee(state) {
@@ -185,9 +186,9 @@ export class ToyRenderer extends Renderer {
   }
   // A photograph of a corner of another, staged board, w by h pixels and `wide` tiles across. Null until its models are made.
   photo(stage, x, y, wide, w, h) {
-    this.buffers(); if (!this.store.ready) return null; const real = { ...this };
+    this.settleQuality(!this.prog && this.store.ready); this.buffers(); if (!this.store.ready || !this.prog) return null; const real = { ...this };
     if (stage.kept) Object.assign(this, stage.kept); else { this.board = this.field = this.dye = null; this.clear(); this.map = stage.map; this.colorOf = stage.colours; this.build(); }
-    Object.assign(this, { cam: { x, y, zoom: 1 }, loose: [], fallenToys: [], waves: [], ghosts: [], mind: new Map(), afloat: null, sounds: [], bare: true, noBlur: true, fade: 1, shake: 0 });
+    Object.assign(this, { cam: { x, y, zoom: 1 }, loose: [], fallenToys: [], waves: [], ghosts: [], lights: [], mind: new Map(), afloat: null, sounds: [], bare: true, noBlur: true, fade: 1, shake: 0 });
     this.cam.zoom = min(240, this.w / wide * 0.5, this.h / (wide * h / w) * 0.8) / this.ppt; this.render(stage.state, 1, {}, 0);
     const done = [...this.piles.values()].every(p => !p.n || (this.store.have.get(p.key) || [])[p.level]), c = done && document.createElement('canvas'), k = this.W / this.w, pw = wide * this.ppt * k;
     if (done) { c.width = w; c.height = h; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(this.view, this.W / 2 - pw / 2, this.H / 2 - pw * h / w / 2, pw, pw * h / w, 0, 0, w, h); }
@@ -287,7 +288,7 @@ export class ToyRenderer extends Renderer {
   get wait() { let t = 1600; for (const P of this.packs) if (P.last) t = max(t, (P.end - this.time) * 1000 + 150); return t; }
 
   // ------------------------------------------------------------------ picture sizes
-  setQuality(q) { this.quality = q; this.Q = QUALITY[q]; this.size = ''; this.shade = null; }
+  setQuality(q) { if (!this.prog) { this.Q = PRESETS[q]; this.quality = q; } this.next = this.prog && q === this.quality ? null : q; if (this.next) this.shaders(PRESETS[q].look || ''); }
   buffers() {
     const gl = this.gl, Q = this.Q, sharp = this.sharp = this.dpr * min(Q.scale, Math.sqrt(Q.pixels / (this.w * this.h * this.dpr * this.dpr))), W = max(2, Math.round(this.w * sharp)), H = max(2, Math.round(this.h * sharp)), key = `${W}x${H}/${this.quality}`;
     if (key === this.size) return;
@@ -386,13 +387,13 @@ export class ToyRenderer extends Renderer {
 
   render(state, alpha, ui, dt) {
     const gl = this.gl; this.time += dt; this.fx.update(dt); if (!this.map || this.lost) return;
-    this.store.tend(this.time); this.keepUp(); this.buffers(); this.foresee(state);
-    if (!this.store.ready) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(0.05, 0.035, 0.03, 1); gl.clear(gl.COLOR_BUFFER_BIT); this.banners = []; this.g.setTransform(1, 0, 0, 1, 0, 0); this.g.clearRect(0, 0, this.canvas.width, this.canvas.height); return; }
+    this.store.tend(this.time); this.keepUp(); this.settleQuality(!this.prog && this.store.ready); this.buffers(); this.foresee(state);
+    if (!this.store.ready || !this.prog) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(0.05, 0.035, 0.03, 1); gl.clear(gl.COLOR_BUFFER_BIT); this.banners = []; this.g.setTransform(1, 0, 0, 1, 0, 0); this.g.clearRect(0, 0, this.canvas.width, this.canvas.height); return; }
     if (state.regions && this.terrVer !== state.terrVer) this.lay(state); if (state.regions) { this.townsOf(state); this.settle(); } this.fade = min(1, this.fade + max(dt, 0.016) * 1.8);
     let jx = 0, jy = 0; if (this.shake > 0) { if (this.shakeOn !== false) { jx = (Math.random() - 0.5) * this.shake; jy = (Math.random() - 0.5) * this.shake; } this.shake = max(0, this.shake - dt * 20); }
     const ppt = this.ppt, Q = this.Q, X = this.store.surf, vw = this.w / ppt, vh = this.h / ppt, cx = this.cam.x - jx / ppt, cy = this.cam.y - jy / ppt;
     const far = max(vw, vh) * 3.2, range = 1 / (vh * 1.6 / SE + 8);
-    const cam = [cx, cy, 2 / vw, 2 / vh], lens = [SE, CE, 1 / far, range];
+    const lamp = Q.look === 'LAMP', lite = Q.look === 'LITE', { SUN, SUNX, SUNY, wide } = lamp ? LAMP : WINDOW, cam = [cx, cy, 2 / vw, 2 / vh], lens = [SE, CE, 1 / far, range];
     // shadow box: everything in view and what can throw a shadow into it
     const pts = []; for (const x of [cx - vw / 2 - 1.5, cx + vw / 2 + 1.5]) for (const y of [-(cy - vh / 2 - 1) / SE + 1.5, -(cy + vh / 2 + 1.5) / SE - 1.5]) for (const z of [-0.4, 1.8]) pts.push([x, y, z]);
     const span = A => { const v = pts.map(p => dot(p, A)); return [min(...v), max(...v)]; }, [x0, x1] = span(SUNX), [y0, y1] = span(SUNY), [z0, z1] = span(SUN), E = max(x1 - x0, y1 - y0) * 1.02, tx = E / Q.shadow, mx = Math.round((x0 + x1) / 2 / tx) * tx, my = Math.round((y0 + y1) / 2 / tx) * tx, D = z1 - z0 + 1;
@@ -401,7 +402,7 @@ export class ToyRenderer extends Renderer {
 
     const wx0 = cx - vw / 2 - 1.5, wx1 = cx + vw / 2 + 1.5, wy0 = cy - vh / 2 - 1.5, wy1 = cy + vh / 2 + 2.4, seen = (x, y, r = 0) => x > wx0 - r && x < wx1 + r && y > wy0 - r && y < wy1 + r;
     this.wx0 = wx0; this.wx1 = wx1; this.wy0 = wy0; this.wy1 = wy1;
-    const rings = this.gather(state, alpha, ui, dt, seen), [draws, cast] = this.choose(ppt * this.sharp / 40);
+    const rings = this.gather(state, alpha, ui, dt, seen), [draws, cast] = this.choose(ppt * this.sharp / 40 * (Q.fine || 1));
     let n = 0; if (rings.length) { const d = new Float32Array(rings.length * 16); for (const [x, y, a, k = 1, c = [1.5, 1.45, 1.3], z, slim, thin = 1] of rings) { placed(this.M, x, y, z ?? this.rise(x, y), a, 0, 0, k, c, thin); if (slim) for (const i of [0, 4, 8]) this.M[i] *= slim; d.set(this.M, 16 * n++); } place(gl, this.ring, d, n); draws.push(['RING', this.ring]); }
     draws.push(['KIT', this.board.rim]); cast.push(this.board.rim); const wool = this.wool || [];
 
@@ -416,7 +417,8 @@ export class ToyRenderer extends Renderer {
 
     // the scene
     const T = this.T, F = this.F; gl.bindFramebuffer(gl.FRAMEBUFFER, F.many || F.main); gl.viewport(0, 0, this.W, this.H); gl.clearColor(0.05, 0.035, 0.025, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    const common = { uCam: cam, uLens: lens, uSun: SUN, uSunX: SUNX, uSunY: SUNY, uShade: shade, uShadow: [0, this.shadeTex], uShadowDepth: [1, this.shadeTex], uShadeSize: [1 / Q.shadow, LIGHT / E, D, Q.taps], uWear: [2, X.wear], uFelt: [3, X.felt], uSand: [4, X.sand], uFilm: [5, X.film], uCard: [6, X.card], uField: [7, this.field], uFieldBox: this.board.box, uDye: [8, this.dye || this.white], uDyeBox: [1 / this.map.w, 1 / this.map.h, this.dye ? 1 : 0], uRug: this.rug, uTime: this.time };
+    const common = { uCam: cam, uLens: lens, uSun: SUN, uSunX: SUNX, uSunY: SUNY, uShade: shade, uShadow: [0, this.shadeTex], uShadowDepth: [1, this.shadeTex], uShadeSize: [1 / Q.shadow, wide / E, D, Q.taps], uWear: [2, X.wear], uFelt: [3, X.felt], uSand: [4, X.sand], uFilm: [5, X.film], uCard: [6, X.card], uField: [7, this.field], uFieldBox: this.board.box, uDye: [8, this.dye || this.white], uDyeBox: [1 / this.map.w, 1 / this.map.h, this.dye ? 1 : 0], uRug: this.rug, uTime: this.time };
+    if (lamp) Object.assign(common, { uPool: [cx, -cy / SE, 2 / vw, 2 / vh * SE] }, this.fires(cx, cy, vw, vh));
     const use = k => { const p = this.prog[k]; gl.useProgram(p.p); uniforms(gl, p, common); return p; }; gl.bindSampler(0, this.compare);
     let last = ''; for (const [kind, geo] of draws) { if (kind !== last) { use(kind); last = kind; } this.tris += draw(gl, geo); }
     if (wool.length || this.loosed.length) { const p = use('YARN'); for (const y of wool) { uniforms(gl, p, { uWay: busy(y) ? 1 : 0 }); plain(y.tint, 0.3); this.tris += draw(gl, y.geo); } for (const y of this.loosed) { uniforms(gl, p, { uWay: -1 }); plain(y.tint, 0.3); this.tris += draw(gl, y.geo); } }
@@ -429,15 +431,24 @@ export class ToyRenderer extends Renderer {
     const pass = (k, to, ww, hh, vals) => { const p = this.prog[k]; gl.bindFramebuffer(gl.FRAMEBUFFER, to); gl.viewport(0, 0, ww, hh); gl.useProgram(p.p); uniforms(gl, p, vals); gl.drawArrays(gl.TRIANGLES, 0, 3); };
     const hw = this.W >> 1, hh = this.H >> 1, px = this.sharp;
     if (Q.ao) { pass('ao', F.aoA, hw, hh, { uDepth: [0, T.depth], uCam: cam, uLens: lens, uPixel: [1 / hw, 1 / hh] }); for (const [a, b, s] of [['aoA', 'aoB', [1 / hw, 0]], ['aoB', 'aoA', [0, 1 / hh]]]) pass('aoBlur', F[b], hw, hh, { uSrc: [0, T[a]], uDepth: [1, T.depth], uStep: s, uLens: lens }); }
+    if (lite) { pass('print', null, this.W, this.H, { uSrc: [0, T.color], uSize: [this.W, this.H], uTime: this.time, uGrain: 0.026, uFade: this.fade }); gl.bindVertexArray(null); if (!this.bare) this.marks(state, alpha, ui, jx, jy); return; }
     // tilt-shift: a sharp band across the middle, softer towards the top and bottom
     const half = vh / 2 * CE / SE, most = this.noBlur || !Q.blur ? 0 : min(4.8, 0.9 + ppt * 0.09) * px, band = max(half * 0.60, this.ppt > 95 ? 0.95 : 1.5);   // never so narrow that a figure in the middle goes soft
-    pass('focus', F.focus, this.W, this.H, { uSrc: [0, T.color], uDepth: [1, T.depth], uAo: [2, Q.ao ? T.aoA : this.white], uLens: lens, uFocus: [0.42, band, most / max(half - band, 1) * 0.95, most] });
+    pass('focus', F.focus, this.W, this.H, { uSrc: [0, T.color], uDepth: [1, T.depth], uAo: [2, Q.ao ? T.aoA : this.white], uLens: lens, uCam: cam, uFilm: [3, X.film], uTime: this.time, uFocus: [0.42, band, most / max(half - band, 1) * 0.95, most] });
     pass('blur', F.sharp, this.W, this.H, { uSrc: [0, T.focus], uPixel: [1 / this.W, 1 / this.H], uMost: most, uTaps: Q.blur });
     if (most) pass('fill', F.focus, this.W, this.H, { uSrc: [0, T.sharp], uPixel: [1 / this.W, 1 / this.H] }); const done = most ? T.focus : T.sharp;
     pass('blur', F.glow, hw, hh, { uSrc: [0, done], uPixel: [1 / this.W, 1 / this.H], uMost: 0, uTaps: 0 }); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, T.glow); gl.generateMipmap(gl.TEXTURE_2D);
     pass('print', null, this.W, this.H, { uSrc: [0, done], uGlow: [1, T.glow], uSize: [this.W, this.H], uTime: this.time, uGrain: 0.026, uFade: this.fade });
     gl.bindVertexArray(null);
     if (!this.bare) this.marks(state, alpha, ui, jx, jy);
+  }
+
+  // Showcase: the six brightest of the explosions, gun flashes and fires in view, for the shaders
+  fires(cx, cy, vw, vh) {
+    const T = this.time, on = []; this.lights = this.lights.filter(l => T - l.t0 < l.life); if (this.lights.length > 80) this.lights.splice(0, this.lights.length - 80);
+    for (const l of this.lights) { if (abs(l.x - cx) > vw / 2 + 3 || abs(l.y - cy) > vh / 2 + 4) continue; const u = (T - l.t0) / l.life, k = l.power * min(1, u * 12 + 0.4) * (1 - u) ** 1.7 * (this.calm ? 0.35 : 1); if (k > 0.004) on.push([k, l]); }
+    on.sort((a, b) => b[0] - a[0]); on.length = min(6, on.length); const at = new Float32Array(24), of = new Float32Array(18);
+    on.forEach(([k, l], i) => { const r = 1.5 + 2.4 * sqrt(l.power); at.set([l.x, -l.y / SE, l.z * MM, 1 / (r * r)], i * 4); of.set([6.4 * k, 2.1 * k, 0.42 * k], i * 3); }); return { uBlast: at, uFire: of, uBlasts: on.length };
   }
 
   // Flags, place names, order marks and the selection box: drawn over the picture, always sharp.

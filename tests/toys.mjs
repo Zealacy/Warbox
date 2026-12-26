@@ -7,6 +7,7 @@ import { PIN, pinsOf, restring, spread } from '../src/render3d/wool.js';
 import { borderLines, yarn } from '../src/render3d/scenery.js';
 import { BOX, boxAt, losersOf, packUp, toyAt } from '../src/render3d/packing.js';
 import { happen } from '../src/render3d/effects.js';
+import { CHOICES, PRESETS, SLOWER, carried, pick } from '../src/render3d/presets.js';
 import { createMatch } from '../src/sim/sim.js';
 import { MAP_TYPES, T } from '../src/config.js';
 
@@ -130,5 +131,23 @@ export async function toyChecks(check, assert) {
     assert(!r.fallenToys.length && !r.loose.some(p => p.k !== 'bit.paper'), 'the fight goes on without them'); assert(r.waves.length === 1, 'the town they still held did not change hands');
     const out = board(), still = { ...end, winner: 2, endHow: 'defeat', nations: [nation(0, 0), { ...nation(1, 1), alive: false }, nation(2, 2), nation(3, 3)] }; happen(out, still, over); happen(out, still, [{ ...fight[1], n: 3 }]); assert(out.loose.length, 'you are out, the others play on, and their guns make no smoke');
     const calm = board({ calm: true }); happen(calm, end, over); assert(!calm.packs.length && !calm.packed.size, 'the box comes in spite of reduced motion');
+  });
+
+  await check('three presets: Tabletop is the look of 2.22 on High, and settings from before are carried over', () => {
+    assert(CHOICES.map(c => c[1]).join() === 'Auto,Light,Tabletop,Showcase,Classic', 'the choices in Settings'); for (const [k] of CHOICES) assert(k === 'auto' || k === 'classic' || PRESETS[k], k + ' is not a preset');
+    const { look, ...old } = PRESETS.tabletop; assert(!look && JSON.stringify(old) === JSON.stringify({ scale: 1, msaa: 4, shadow: 4096, taps: 28, ao: true, blur: 40, pixels: 4.2e6, budget: 5e6, bits: 1 }), 'Tabletop has changed');
+    assert(PRESETS.light.budget < 1e6 && PRESETS.light.pixels <= 1.1e6 && !PRESETS.light.ao && !PRESETS.light.blur, 'Light is heavier than Low was'); assert(PRESETS.light.look && PRESETS.showcase.look && PRESETS.light.look !== PRESETS.showcase.look, 'the presets draw alike');
+    for (const [was, is] of [['high', 'tabletop'], ['medium', 'auto'], ['low', 'light'], ['classic', 'classic'], ['auto', 'auto'], ['showcase', 'showcase'], ['tabletop', 'tabletop'], ['light', 'light'], ['eased', 'auto'], [undefined, 'auto'], ['toString', 'auto'], [7, 'auto']]) assert(carried(was) === is, `${was} became ${carried(was)}`);
+    let q = 'showcase', path = []; while (q) { path.push(q); q = SLOWER[q]; } assert(path.join() === 'showcase,tabletop,eased,light', 'Auto steps down ' + path);
+  });
+
+  await check('Auto picks a preset for each kind of device', () => {
+    const desk = { touch: false, small: false }, cases = [
+      ['showcase', desk, 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)'], ['showcase', desk, 'ANGLE (AMD, AMD Radeon RX 6700 XT (0x73DF) Direct3D11 vs_5_0 ps_5_0, D3D11)'], ['showcase', desk, 'ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Pro, Unspecified Version)'], ['showcase', desk, 'ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Max, Unspecified Version)'],
+      ['tabletop', desk, 'ANGLE (NVIDIA, NVIDIA GeForce GTX 1060 6GB Direct3D11 vs_5_0 ps_5_0, D3D11)'], ['tabletop', desk, 'ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)'], ['tabletop', desk, 'Apple GPU'], ['tabletop', desk, 'GeForce GTX 980, or similar'], ['tabletop', desk, 'ANGLE (AMD, AMD Radeon RX 580 2048SP Direct3D11 vs_5_0 ps_5_0, D3D11)'],
+      ['eased', desk, 'ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x9A49) Direct3D11 vs_5_0 ps_5_0, D3D11)'], ['eased', desk, 'ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11 vs_5_0 ps_5_0, D3D11)'], ['eased', desk, 'ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)'], ['eased', desk, 'Intel(R) HD Graphics 400, or similar'],
+      ['light', desk, 'ANGLE (Intel, Intel(R) HD Graphics 4000 Direct3D11 vs_5_0 ps_5_0, D3D11)'], ['light', { touch: true, small: true }, 'Apple GPU'], ['light', { touch: true, small: true }, 'Adreno (TM) 750'], ['eased', { touch: true, small: false }, 'Apple GPU'], ['light', { touch: false, small: false }, 'Mali-G57'], ['tabletop', desk, ''],
+    ];
+    for (const [want, how, chip] of cases) assert(pick(chip, how) === want, `${chip || 'an unknown chip'} gets ${pick(chip, how)}, not ${want}`); return `${cases.length} devices`;
   });
 }
